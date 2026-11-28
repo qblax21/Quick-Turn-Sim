@@ -145,7 +145,10 @@ sees in the demo is described in `DEMO.md`.
   every 15 to 20 minutes of uncapped High. The game turns that layer off for
   itself at startup; an hour then ran clean, where the control hung in
   156 s. Also fixed: starting a session left the previous one drawn (the
-  bench's High ran on top of the Low scene).
+  bench's High ran on top of the Low scene). With vsync on (60 Hz), an
+  hour with the layer kept on did not hang, so default play was likely
+  rarely exposed. Pacing with the layer off matches it there: 1% low
+  17.19 ms over 10 min, against 17.62 ms over an hour with it on.
 - **Frame cap** (D-134): defaults to the monitor's refresh rate (or 60,
   120, 144, uncapped); physics is unaffected. Capped at 60, High uses about
   a quarter of the GPU's power of uncapped (36 W against 141 W). The bench
