@@ -122,6 +122,10 @@ sees in the demo is described in `DEMO.md`.
   the gain. Each FFB slider has a one-line explanation. Untested with a
   person at a real wheel.
 
+- **Brackenfold Hill** (D-143): a new fictional drift course, 1.10 km of
+  11 corners (26 to 48 m radius, longest straight 61 m) over 22 m of
+  climb and drop, made by `tools/make_drift_track.py`. The computer
+  drifts it cleanly (seven laps, 30 to 32 points).
 - **Tandem battle** (D-142): run 1 you chase the computer, run 2 it
   chases you, both scored by the D-137 judge; the higher chase score wins,
   and a tie within 1 point runs both again. The computer chase car keeps

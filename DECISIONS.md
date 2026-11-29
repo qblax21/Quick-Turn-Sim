@@ -3841,3 +3841,51 @@ at 100 Hz, offline, and adds only three numbers per sample.
 - **Tests:** `tandem::tests` (the order of runs, the tie and the
   winner), `tests/tandem_battle.rs` (the chase car), and the
   championship save round trip with a battle result.
+
+## D-143 Brackenfold Hill: a hillside drift course with no long straight
+
+- **What was asked:** a drift track with plenty of elevation, without
+  Harrow's long straight and big carousel: lots of small to a little
+  over medium corners.
+- **The track** (`data/tracks/brackenfold_hill.toml`, fictional, not a
+  copy of any venue) is 1.10 km with 11 corners of 26 to 48 m radius.
+  - **The longest straight is 61 m.** Harrow has 479 m and a 133 m
+    radius, 180 degree carousel.
+  - **Relief: 22 m.** It climbs through T1 to T3 to a crest at T4, dips
+    into T5, climbs again along the T6 to T8 ridge, then runs down
+    through the T9 and T10 esses to the line.
+  - **Grades:** under 7.4% between profile points. The smoothed road
+    reaches 13% on short stretches, as Ridgeline (13.6%) does.
+  - **The rest is as on Harrow:** a 14 m road, paved run-off, exit kerbs
+    and outside barriers at every corner, painted clipping points, and
+    judged zones.
+- **The generator** is `tools/make_drift_track.py`: the corner list is the
+  layout.
+  - **Closing the loop:** it solves two straights so the lap closes
+    exactly.
+  - **Spacing:** it checks that parts of the course more than 150 m apart
+    along the lap stay 52 m apart, twice the terrain corridor plus blend
+    (79 m here).
+  - **Grades:** it caps each grade between profile points at 10.5%.
+  - **Choosing the layout:** a random search over radii (20 to 50 m) and
+    angles (45 to 140 degrees) for layouts that close with that clearance
+    and no straight over 70 m. One was rounded and kept.
+- **Checked with the computer's drift driver** (`qts-sim ai --mode
+  drift`, Kestrel RC, pace 0.9). The first version zeroed most laps for
+  "opposite drift" at T9, T5 or T6.
+  - **Not the hills:** the same layout with the elevation flattened
+    failed the same way.
+  - **The cause:** the generator started every judged zone 10 m before
+    its corner, as Harrow's do. After a short link that is while the car
+    is still finishing the last corner's slide, and the judge zeroes half
+    a second of sliding the wrong way inside a zone (D-114).
+  - **The fix:** after a link under 25 m the zone starts at the corner
+    itself. 12 m and 15 m links were also put between the right-left
+    flicks T4-T5 and T8-T9.
+  - **Result:** seven laps in a row judged clean, 30.3 to 32.3 points (on
+    Harrow 27 to 31), with no resets.
+- **Seen in the game:** `--track-look=ID` is a new check that drifts a
+  track with the computer from the chase camera, opens no wheel and saves
+  screenshots.
+- **Not in the demo** (its tracks are Harrow and Ridgeline), and not one
+  of the championship's events.
