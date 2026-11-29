@@ -3713,3 +3713,78 @@ at 100 Hz, offline, and adds only three numbers per sample.
 - **Not tested:** a real wheel's cable pulled and plugged back. Whether
   DirectInput hands a re-plugged wheel the same identifier is why the
   name is tried too.
+
+## D-141 The low-end claims tested as far as this PC allows; a Linux build
+
+- **What could be done here.**
+  - **Not available:** this PC has no Linux, no WSL, no integrated GPU,
+    and no administrator rights to lock the RTX 3060's clocks.
+  - **The slow-GPU stand-in** is therefore software rendering, and the
+    Linux and Wine runs are in CI on Ubuntu.
+  - **No Steam Deck, and not Proton itself.** Wine is the base Proton is
+    built on.
+- **The CPU limit:** `tools\lowend_bench.ps1` starts the bench through
+  `start /affinity`, so Godot's own child process inherits the mask.
+  - **The mask is 0x55:** 4 threads, one on each of 4 cores of the
+    5600X.
+  - **The window is 1280x800,** the Steam Deck's size.
+- **Results on Windows at 1280x800 with 4 threads, 60 s each** (render
+  scale 0.7, so 3D drawn at 896x560):
+
+  | Run | Mean | 1% low | Physics tick | RAM peak |
+  |---|---|---|---|---|
+  | Low, Vulkan, RTX 3060 | 2.32 ms (430 fps) | 4.30 ms | 59 us | 653 MB |
+  | Very Low, OpenGL, RTX 3060 | 3.14 ms (319 fps) | 5.47 ms | 61 us | 310 MB |
+  | Low, SwiftShader on the 4 threads | 846 ms (1 fps) | 1285 ms | 119 us | 736 MB |
+
+  - **Four threads are plenty:** the CPU side of the minimum spec is met
+    with room to spare.
+  - **SwiftShader** proves only that the game runs with no GPU at all.
+    It is far slower than any real GPU, so it says nothing about the
+    minimum.
+  - **Very Low could not get a software GPU here.** It is OpenGL, and
+    SwiftShader does Vulkan only.
+- **The Linux build:**
+  - **New export presets:** "Linux" and "Linux Demo".
+  - **The runtime:** `tools/build_template.sh` builds the Linux release
+    template from the same module profile as the Windows one (D-121). It
+    leaves out Wayland (SteamOS runs X11 programs through Xwayland),
+    speech, D-Bus and fontconfig, and is optimised for size.
+  - **Why optimised for size:** built for speed the runtime was 55.7 MB,
+    and the Linux demo installed at 60.5 MB, over the 56 MB budget. The
+    budget was kept and the build changed instead. Stripping had already
+    been done; it changed nothing.
+  - **Packaging:** `tools/package.ps1 -Linux` packages it, with a
+    `run_render_bench.sh` for testers.
+  - **CI (`linux template`, `linux demo`):** the Linux demo is packaged
+    against the size budget, run headless (self-test), and benched at
+    1280x800 under Xvfb with Mesa's software renderers on the runner's 4
+    threads (EPYC 9V74):
+
+  | Run | Mean | 1% low | Physics tick |
+  |---|---|---|---|
+  | Low, lavapipe (Vulkan) | 109 ms (9 fps) | 129 ms | 80 us |
+  | Very Low, llvmpipe (OpenGL) | 76 ms (13 fps) | 92 ms | 76 us |
+
+  - **Size:** the Linux demo installs in 41.5 MB (runtime 36.7 MB) and
+    downloads in 16.9 MB.
+  - **RAM on Linux** reads 0: the bench's working-set figure is Windows
+    only. Not fixed here.
+  - **The cost of building for size** is not separated out; the only
+    Linux numbers are software-rendered.
+- **Proton's base, Wine 10.0** (Ubuntu's build), in CI: the Windows demo
+  ran the self-test (13.4 m/s after 3 s, physics at 1000 Hz).
+  - **Very Low** drew through Wine's OpenGL on llvmpipe at 95.7 ms
+    (10 fps).
+  - **Low** drew through winevulkan on lavapipe at 140.6 ms (7 fps).
+  - **Audio:** WASAPI found no device on the runner, and the game fell
+    back to silence.
+  - **Not Proton:** Proton adds DXVK and VKD3D, which a Vulkan game
+    doesn't use, plus Steam's runtime. It was not run, and neither was a
+    Deck.
+- **A bench fix:** results reported the window in the stretched canvas's
+  units (1600x1000 for a 1280x800 window). They now report real pixels.
+  For 16:9 windows, every earlier figure is unchanged.
+- **The store page** (`docs/STORE_PAGE.md`) has a "Low-end and Linux
+  checks" table, each line marked measured or unmeasured. The minimum
+  and recommended GPU lines are still estimates.

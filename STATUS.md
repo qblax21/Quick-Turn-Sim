@@ -122,6 +122,11 @@ sees in the demo is described in `DEMO.md`.
   the gain. Each FFB slider has a one-line explanation. Untested with a
   person at a real wheel.
 
+- **Low-end and Linux** (D-141): at 1280x800 on 4 threads the RTX 3060
+  runs Low at 430 fps and Very Low at 319 fps. A Linux build (demo 41.5 MB
+  installed) runs in CI on software rendering (Low 9 fps, Very Low 13
+  fps), and the Windows demo runs under Wine 10.0. Not run on a Steam
+  Deck, under Proton, or with a slowed GPU.
 - **Wheel disconnect** (D-140): a lost wheel stops the force at once,
   pauses (no tick runs on stale pedals) and shows a banner. It reconnects
   by itself with its preset and calibration, then waits for the player to
