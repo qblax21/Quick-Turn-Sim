@@ -3788,3 +3788,56 @@ at 100 Hz, offline, and adds only three numbers per sample.
 - **The store page** (`docs/STORE_PAGE.md`) has a "Low-end and Linux
   checks" table, each line marked measured or unmeasured. The minimum
   and recommended GPU lines are still estimates.
+
+## D-142 Tandem battle: both runs, a computer chase car, one more time on a tie
+
+- **The battle** (`menu: Computer car > Tandem battle`, and the
+  championship's Harrow tandem, which it replaces the D-139 pass mark in):
+  - **Run 1:** the computer leads from 10 m ahead, and you chase.
+  - **Run 2:** the computer starts 10 m behind and chases you.
+  - **Each run ends** when the chase car's lap is judged. The next run
+    starts 6 s later, with the standing shown at the top of the
+    after-lap panel.
+- **Scoring:** D-137's tandem judge, unchanged, judges both runs. It
+  scores only the chase car (proximity, angle and line against the lead,
+  less contacts), so each run gives one score, the chaser's.
+  - **The winner** has the higher chase score.
+  - **A tie,** within 1 point, runs both again: "one more time", as
+    tandem series do.
+  - **The core holds the rules:** `tandem::Battle`, the order of runs,
+    the decision and the tie. Godot only starts the runs and shows the
+    standing.
+  - **The lead run is not scored.** D-137 has no lead criteria, so
+    neither driver gets marks for how they led. Real tandem judging
+    scores the lead run too; that is not here.
+- **The computer chase car responds to proximity**
+  (`tandem::chase_speed_scale`): between zones it holds a share of its
+  planned speed.
+  - **The rule:** 1 + 0.04 for each metre off a 3 m body gap, from 0.85
+    to 1.2.
+  - **When level or ahead:** the least, 0.85.
+  - **Measured on Harrow** (`tests/tandem_battle.rs`): the computer
+    leads at pace 0.85, standing in for the player, and the computer
+    chases.
+
+    | Chase car | Score | Mean gap | Contacts |
+    |---|---|---|---|
+    | Fixed pace 0.85 | 60.5 | 1.1 m | 15 |
+    | Keeping its gap | 63.2 | 5.3 m | 1 |
+
+    - **At a fixed pace** on the same line it simply runs into the lead.
+    - **Keeping its gap** it stays off the lead, but sits wider than the
+      3 m it aims for: it lost the lead in one zone (T3).
+    - **Inside a slide** it is not adjusted; the drift controller holds
+      the slide speed.
+- **Unverified, this project's own:** the 3 m target gap, the gain, the
+  limits, the 1-point tie margin and the 6 s pause. D-137's weights and
+  bands remain unverified too.
+- **In the game** (`--battle-check`, Harrow, the computer driving your
+  car, no wheel opened): run 1 gave your chase 31.7 (that driver does not
+  chase), run 2 gave the computer's chase 48.6, and the computer won.
+  - The after-lap panel showed the standing after each run.
+  - **One more time** is covered by the unit test only; no run tied.
+- **Tests:** `tandem::tests` (the order of runs, the tie and the
+  winner), `tests/tandem_battle.rs` (the chase car), and the
+  championship save round trip with a battle result.

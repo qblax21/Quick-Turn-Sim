@@ -38,7 +38,7 @@ const DEFAULTS := {
 	"menu/auto_shift": true,
 	"menu/traction_control": true,
 	"menu/engine_damage": false,
-	# 0 none, 1 opponent, 2 tandem lead (D-122).
+	# 0 none, 1 opponent, 2 tandem lead (D-122), 3 tandem battle (D-142).
 	"menu/computer_car": 0,
 	"menu/ffb_preset": "",
 	# The offline championship (D-139).

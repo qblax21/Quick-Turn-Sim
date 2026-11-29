@@ -122,6 +122,11 @@ sees in the demo is described in `DEMO.md`.
   the gain. Each FFB slider has a one-line explanation. Untested with a
   person at a real wheel.
 
+- **Tandem battle** (D-142): run 1 you chase the computer, run 2 it
+  chases you, both scored by the D-137 judge; the higher chase score wins,
+  and a tie within 1 point runs both again. The computer chase car keeps
+  its gap to you (on Harrow 1 contact against 15 at a fixed pace). The
+  judging values are unverified.
 - **Low-end and Linux** (D-141): at 1280x800 on 4 threads the RTX 3060
   runs Low at 430 fps and Very Low at 319 fps. A Linux build (demo 41.5 MB
   installed) runs in CI on software rendering (Low 9 fps, Very Low 13

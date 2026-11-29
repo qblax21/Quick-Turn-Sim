@@ -105,9 +105,9 @@ func _ready() -> void:
 	box.add_child(damage)
 	# A computer-driven car on the same track (D-122): no contact with yours.
 	var computer := OptionButton.new()
-	for item in ["None", "Opponent (starts beside you)", "Tandem lead (starts 30 m ahead)"]:
+	for item in ["None", "Opponent (starts beside you)", "Tandem lead (starts 10 m ahead)", "Tandem battle (you chase, then it chases you)"]:
 		computer.add_item(item)
-	computer.select(clampi(settings.get_value("menu/computer_car"), 0, 2))
+	computer.select(clampi(settings.get_value("menu/computer_car"), 0, 3))
 	computer.item_selected.connect(func(i: int) -> void: settings.set_value("menu/computer_car", i))
 	_add_row(box, "Computer car", computer)
 

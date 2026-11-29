@@ -367,21 +367,28 @@ pub struct Opponent {
     /// True for a tandem lead (started ahead), judged by the tandem judge
     /// (D-137).
     pub lead: bool,
+    /// True for a tandem chase car (started behind, D-142): it keeps its
+    /// gap to the player, and the tandem judge scores it.
+    pub chase: bool,
     /// A race against the player, timed from the first step (D-139).
     pub race: Option<crate::championship::RaceJudge>,
 }
 
 impl Opponent {
     /// An opponent in `session`, starting `ahead_m` along the line from the
-    /// start (a tandem lead starts ahead of the player).
+    /// start: a tandem lead starts ahead of the player, a tandem chase car
+    /// (negative `ahead_m`) behind.
     pub fn new(mut session: Session, mut driver: crate::ai::AiDriver, ahead_m: f64) -> Self {
         if ahead_m > 0.0 {
             driver.place_ahead(&mut session, ahead_m);
+        } else if ahead_m < 0.0 {
+            driver.place_behind(&mut session, -ahead_m);
         }
         Self {
             session,
             driver,
             lead: ahead_m > 0.0,
+            chase: ahead_m < 0.0,
             race: None,
         }
     }
@@ -1123,11 +1130,22 @@ impl SimThread {
                 self.opponent_prev = opponent.as_ref().map(|o| RenderPose::of(&o.session));
                 self.opponent_cur = self.opponent_prev;
                 self.opponent = opponent;
-                self.tandem = self
-                    .opponent
-                    .as_ref()
-                    .filter(|o| o.lead)
-                    .map(|_| crate::tandem::TandemJudge::new(&self.session, self.drift.slot()));
+                // The judge scores whichever car chases (D-137, D-142).
+                self.tandem = self.opponent.as_ref().and_then(|o| {
+                    if o.lead {
+                        Some(crate::tandem::TandemJudge::new(
+                            &self.session,
+                            self.drift.slot(),
+                        ))
+                    } else if o.chase {
+                        Some(crate::tandem::TandemJudge::new(
+                            &o.session,
+                            self.drift.slot(),
+                        ))
+                    } else {
+                        None
+                    }
+                });
                 if self.tandem.is_none() {
                     lock(&self.drift.slot()).tandem = None;
                 }
@@ -1464,12 +1482,19 @@ impl SimThread {
         self.current = RenderPose::of(&self.session);
         if let Some(o) = self.opponent.as_mut() {
             use crate::drivers::Driver;
+            if o.chase {
+                o.driver.speed_scale = crate::tandem::chase_speed_scale(&o.session, &self.session);
+            }
             let f = o.driver.frame(&o.session);
             o.session.step(&f);
             self.opponent_prev = self.opponent_cur;
             self.opponent_cur = Some(RenderPose::of(&o.session));
             if let Some(j) = self.tandem.as_mut() {
-                j.observe(&self.session, &o.session);
+                if o.chase {
+                    j.observe(&o.session, &self.session);
+                } else {
+                    j.observe(&self.session, &o.session);
+                }
             }
             if let Some(r) = o.race.as_mut() {
                 r.observe(&self.session, &o.session);

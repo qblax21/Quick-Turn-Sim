@@ -24,7 +24,8 @@ pub enum EventKind {
         /// Laps, the first from the grid.
         laps: u32,
     },
-    /// One judged tandem lap chasing the computer's lead (D-137).
+    /// A tandem battle (D-142): a judged lap chasing the computer's lead,
+    /// then one leading it with the computer chasing.
     Tandem,
 }
 
@@ -67,9 +68,6 @@ pub const LIMITS_PENALTY_S: f64 = 5.0;
 /// Seconds the race waits for the second car after the first finishes;
 /// a car not home by then is classified second.
 pub const FINISH_WAIT_S: f64 = 60.0;
-/// The chase score (out of 100) that beats the computer's lead in the
-/// tandem event. Unverified, this project's own.
-pub const TANDEM_PASS: f64 = 60.0;
 
 // ---------------------------------------------------------------- pace table
 
@@ -465,26 +463,38 @@ impl Championship {
         Ok(())
     }
 
-    /// Records the tandem event from the player's chase score.
-    pub fn record_tandem(&mut self, index: usize, score: f64) -> Result<(), String> {
+    /// Records the tandem event from a decided battle (D-142).
+    pub fn record_battle(
+        &mut self,
+        index: usize,
+        battle: &crate::tandem::Battle,
+    ) -> Result<(), String> {
+        use crate::tandem::{BattleOutcome, Driver};
         if index >= EVENTS.len() {
             return Err("no such event".into());
         }
-        let winner = if score >= TANDEM_PASS {
-            Winner::Player
-        } else {
-            Winner::Computer
+        let winner = match battle.outcome {
+            Some(BattleOutcome::Winner(Driver::Player)) => Winner::Player,
+            Some(BattleOutcome::Winner(Driver::Computer)) => Winner::Computer,
+            _ => return Err("the battle is not decided".into()),
         };
         let (p, c) = points_for(winner);
         self.results[index] = Some(EventResult {
             player_points: p,
             computer_points: c,
             summary: format!(
-                "{}: chase score {score:.1} (beats the lead from {TANDEM_PASS:.0})",
+                "{}: your chase {:.1}, computer's chase {:.1}{}",
                 if winner == Winner::Player {
                     "Won"
                 } else {
                     "Lost"
+                },
+                battle.player_chase.unwrap_or(0.0),
+                battle.computer_chase.unwrap_or(0.0),
+                if battle.replays > 0 {
+                    format!(" after {} one-more-time", battle.replays)
+                } else {
+                    String::new()
                 }
             ),
         });
@@ -600,7 +610,10 @@ mod tests {
             ..RaceState::default()
         };
         c.record_race(0, "car", &race).unwrap();
-        c.record_tandem(2, 41.0).unwrap();
+        let mut b = crate::tandem::Battle::default();
+        b.record(41.0);
+        b.record(60.0);
+        c.record_battle(2, &b).unwrap();
         assert_eq!(c.standings(), (25 + 18, 18 + 25));
         assert_eq!(c.next_event(), Some(1));
         assert_eq!(c.best_lap("car", "ridgeline_circuit"), Some(74.5));

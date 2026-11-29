@@ -67,6 +67,13 @@ var champ_kind := ""
 var champ_pace := 0.85
 var champ_note := ""
 var champ_screen
+# The tandem battle (D-142): on, this session's run recorded, when the next
+# run (or the championship) follows, and the standing.
+var battle_mode := false
+var battle_run_done := false
+var battle_next_ms := 0
+var battle_text := ""
+var battle_check := false
 var session_track := ""
 var world
 var car_view
@@ -208,6 +215,8 @@ func _ready() -> void:
 			_render_bench.call_deferred(arg.get_slice("=", 1))
 		elif arg.begins_with("--steam-kit="):
 			_steam_kit.call_deferred(arg.get_slice("=", 1))
+		elif arg.begins_with("--battle-check"):
+			_battle_check.call_deferred()
 		elif arg.begins_with("--wheel-loss-check"):
 			_wheel_loss_check.call_deferred()
 		elif arg.begins_with("--championship-check"):
@@ -665,6 +674,42 @@ func _memory_check() -> void:
 	get_tree().quit(0)
 
 
+# --battle-check (D-142): a tandem battle on Harrow end to end, with the
+# computer driving your car (no wheel is opened): run 1 chasing the
+# computer's lead, run 2 leading its chase car, and one more time on a
+# tie. Prints each standing; screenshots in user://bench.
+func _battle_check() -> void:
+	self_testing = true
+	battle_check = true
+	var kept: Dictionary = settings.values.duplicate()
+	settings.set_value("menu/computer_car", 3)
+	sim.battle_reset()
+	_close_overlays()
+	_start_driving("coupe_kestrel_rc", "harrow_drift_park", false, false, settings.get_value("menu/ffb_preset"), "", false)
+	sim.set_ai_driver("drift", 0.9)
+	var began := Time.get_ticks_msec()
+	var shown := ""
+	var shots := 0
+	DirAccess.make_dir_recursive_absolute("user://bench")
+	while Time.get_ticks_msec() - began < 900000:
+		await get_tree().process_frame
+		if battle_text != shown:
+			shown = battle_text
+			print("battle check: %.0f s\n%s" % [(Time.get_ticks_msec() - began) / 1000.0, shown])
+			for i in 5:
+				await get_tree().process_frame
+			shots += 1
+			get_viewport().get_texture().get_image().save_png("user://bench/battle_%d.png" % shots)
+		var b: Dictionary = sim.battle()
+		if (b.outcome == "player" or b.outcome == "computer") and battle_next_ms == 0:
+			break
+	var b: Dictionary = sim.battle()
+	print("battle check: outcome=%s player_chase=%.1f computer_chase=%.1f replays=%d" % [b.outcome, b.player_chase, b.computer_chase, b.replays])
+	settings.values = kept
+	settings.save()
+	get_tree().quit(0 if b.outcome == "player" or b.outcome == "computer" else 1)
+
+
 # --wheel-loss-check (D-140): drives on a device that goes nowhere (id
 # `null`), unplugs it in software, checks the session stops and the banner
 # shows, plugs it back, checks it reconnects, resumes and checks the car
@@ -862,6 +907,7 @@ func _start_championship_event(index: int, car_id: String, pace: float, note: St
 				device = d.id
 				break
 	_close_overlays()
+	sim.battle_reset()
 	champ_index = index
 	champ_kind = event.kind
 	champ_pace = pace
@@ -882,14 +928,61 @@ func _check_championship() -> void:
 		sim.championship_record_race(champ_index, session_car)
 		text = _race_report(race)
 	else:
-		var drift: Dictionary = sim.drift()
-		if not drift.get("has_tandem", false) or drift.tandem.get("laps", 0) < 1:
-			return
-		var score: float = drift.tandem.lap_total
-		sim.championship_record_tandem(champ_index, score)
-		text = "Tandem chase score %.1f." % score
+		# The tandem battle decides it (D-142), in _check_battle.
+		return
 	_clear_session()
 	_show_championship(text)
+
+
+# The tandem battle (D-142). Each run ends when the chase car's lap is
+# judged; the core records it and decides the battle. Run 2, or both runs
+# again after a tie, follow after a few seconds with the standing shown.
+const BATTLE_PAUSE_MS := 6000
+
+
+func _check_battle() -> void:
+	if not battle_mode or sim == null:
+		return
+	if battle_next_ms > 0:
+		if Time.get_ticks_msec() < battle_next_ms:
+			return
+		battle_next_ms = 0
+		var b: Dictionary = sim.battle()
+		if champ_index >= 0 and (b.outcome == "player" or b.outcome == "computer"):
+			sim.championship_record_battle(champ_index)
+			_clear_session()
+			_show_championship(battle_text)
+		elif b.outcome != "player" and b.outcome != "computer":
+			_restart_session()
+			if battle_check:
+				sim.set_ai_driver("drift", 0.9)
+		return
+	if battle_run_done or not sim.is_running():
+		return
+	var d: Dictionary = sim.drift()
+	if not d.get("has_tandem", false) or d.tandem.get("laps", 0) < 1:
+		return
+	battle_run_done = true
+	var b: Dictionary = sim.battle_record(d.tandem.lap_total)
+	battle_text = _battle_report(b)
+	if hud:
+		hud.drift_hud.show_battle(battle_text, d)
+	if b.outcome == "" or b.outcome == "one more time" or champ_index >= 0:
+		battle_next_ms = Time.get_ticks_msec() + BATTLE_PAUSE_MS
+
+
+func _battle_report(b: Dictionary) -> String:
+	var lines: Array[String] = []
+	var you := "your chase %.1f" % b.player_chase if b.player_chase >= 0.0 else ""
+	match b.outcome:
+		"":
+			lines.append("BATTLE run 1: %s. Run 2 next: you lead, the computer chases." % you)
+		"one more time":
+			lines.append("BATTLE tied within 1 point: one more time (%d). Run 1 next." % b.replays)
+		_:
+			lines.append("BATTLE: %s wins" % ("you" if b.outcome == "player" else "the computer"))
+			lines.append("%s, the computer's chase %.1f" % [you, b.computer_chase])
+	return "\n".join(lines)
 
 
 func _race_report(race: Dictionary) -> String:
@@ -914,7 +1007,9 @@ func _show_select() -> void:
 	_close_overlays()
 	menu = Menu.new()
 	menu.setup(sim, settings)
-	menu.drive_requested.connect(_start_driving)
+	menu.drive_requested.connect(func(car_id: String, track_id: String, auto_clutch: bool, auto_shift: bool, ffb_preset: String, device_id: String, direct_steering: bool) -> void:
+		sim.battle_reset()
+		_start_driving(car_id, track_id, auto_clutch, auto_shift, ffb_preset, device_id, direct_steering))
 	menu.back_requested.connect(_show_menu)
 	add_child(menu)
 
@@ -1318,6 +1413,7 @@ func _process(delta: float) -> void:
 	var values: Dictionary = sim.hud()
 	_note_laps(values)
 	_check_championship()
+	_check_battle()
 	if not sim.is_running():
 		return
 	_update_wheel_link()
@@ -1349,11 +1445,17 @@ func _process(delta: float) -> void:
 func _add_computer_car(info: Dictionary) -> void:
 	var choice: int = settings.get_value("menu/computer_car")
 	if champ_index >= 0:
-		choice = 1 if champ_kind == "race" else 2
-	if choice == 0 or (self_testing and champ_index < 0):
+		choice = 1 if champ_kind == "race" else 3
+	battle_mode = choice == 3
+	battle_run_done = false
+	battle_next_ms = 0
+	if choice == 0 or (self_testing and champ_index < 0 and not battle_check):
 		return
-	# D-137: 10 m, inside the tandem judge's 15 m "lost the lead" gap.
-	var ahead := 10.0 if choice == 2 else 0.0
+	# D-137: 10 m, inside the tandem judge's 15 m "lost the lead" gap. In a
+	# battle's run 2 the computer starts 10 m behind and chases (D-142).
+	var ahead := 10.0 if choice >= 2 else 0.0
+	if battle_mode and sim.battle().run == 2:
+		ahead = -10.0
 	if champ_index >= 0 and champ_kind == "race":
 		# D-139: grip laps beside you, racing over the event's laps.
 		var laps: int = sim.championship().events[champ_index].laps

@@ -135,7 +135,7 @@ pub struct Footprint {
 }
 
 impl Footprint {
-    fn of(session: &Session) -> Self {
+    pub(crate) fn of(session: &Session) -> Self {
         let car = session.car();
         let st = &car.state;
         let b = &car.params().body;
@@ -494,6 +494,114 @@ impl TandemJudge {
     }
 }
 
+// ---------------------------------------------------------------- battle
+
+/// Gap a computer chase car aims for, body to body, m (D-142): inside
+/// the second proximity band. UNVERIFIED, this project's own.
+pub const CHASE_TARGET_GAP_M: f64 = 3.0;
+/// How much of its planned speed a chase car gains or gives up per metre
+/// off that gap, and the limits. UNVERIFIED, this project's own.
+pub const CHASE_GAIN_PER_M: f64 = 0.04;
+/// Slowest and fastest share of its planned speed.
+pub const CHASE_SCALE: (f64, f64) = (0.85, 1.2);
+/// Chase scores closer than this are a tie, and the battle is run one
+/// more time. UNVERIFIED, this project's own.
+pub const TIE_MARGIN: f64 = 1.0;
+
+/// The share of its planned speed a computer chase car should hold to
+/// keep [`CHASE_TARGET_GAP_M`] to the lead (D-142): more when the gap
+/// opens, less when it closes, and its least when it has drawn level or
+/// passed.
+pub fn chase_speed_scale(chase: &Session, lead: &Session) -> f64 {
+    let (c, l) = (Footprint::of(chase), Footprint::of(lead));
+    let d = [l.centre[0] - c.centre[0], l.centre[1] - c.centre[1]];
+    let lead_in_front = d[0] * c.forward[0] + d[1] * c.forward[1] > c.half_length;
+    if !lead_in_front {
+        return CHASE_SCALE.0;
+    }
+    (1.0 + CHASE_GAIN_PER_M * (c.gap(&l) - CHASE_TARGET_GAP_M)).clamp(CHASE_SCALE.0, CHASE_SCALE.1)
+}
+
+/// Who drives which car.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Driver {
+    /// The person playing.
+    Player,
+    /// The computer.
+    Computer,
+}
+
+/// How a battle ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BattleOutcome {
+    /// The higher chase score.
+    Winner(Driver),
+    /// Within [`TIE_MARGIN`]: both runs again.
+    OneMoreTime,
+}
+
+/// A tandem battle (D-142): run 1 the player chases the computer's lead,
+/// run 2 the computer chases the player. The tandem judge (D-137) scores
+/// only the chase car, so each run gives one score, the chaser's; the
+/// battle sets the two side by side and the higher chase score wins.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Battle {
+    /// The player's chase score (run 1), once run.
+    pub player_chase: Option<f64>,
+    /// The computer's chase score (run 2), once run.
+    pub computer_chase: Option<f64>,
+    /// One-more-time rounds run so far.
+    pub replays: u32,
+    /// The last result, once both runs are in.
+    pub outcome: Option<BattleOutcome>,
+}
+
+impl Battle {
+    /// Who chases in the next run.
+    pub fn next_chaser(&self) -> Driver {
+        if self.player_chase.is_none() {
+            Driver::Player
+        } else {
+            Driver::Computer
+        }
+    }
+
+    /// The next run's number, 1 or 2.
+    pub fn run(&self) -> u32 {
+        if self.player_chase.is_none() {
+            1
+        } else {
+            2
+        }
+    }
+
+    /// Records the chase score of the run just driven. After run 2 it
+    /// decides the battle; a tie clears both scores for one more time.
+    pub fn record(&mut self, chase_score: f64) -> Option<BattleOutcome> {
+        if self.player_chase.is_none() {
+            self.player_chase = Some(chase_score);
+            self.outcome = None;
+            return None;
+        }
+        self.computer_chase = Some(chase_score);
+        let p = self.player_chase.unwrap_or(0.0);
+        let outcome = if (p - chase_score).abs() < TIE_MARGIN {
+            BattleOutcome::OneMoreTime
+        } else if p > chase_score {
+            BattleOutcome::Winner(Driver::Player)
+        } else {
+            BattleOutcome::Winner(Driver::Computer)
+        };
+        self.outcome = Some(outcome);
+        if outcome == BattleOutcome::OneMoreTime {
+            self.replays += 1;
+            self.player_chase = None;
+            self.computer_chase = None;
+        }
+        Some(outcome)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -506,6 +614,22 @@ mod tests {
             half_length: 2.2,
             half_width: 0.9,
         }
+    }
+
+    #[test]
+    fn a_battle_is_won_on_the_higher_chase_score_and_a_tie_runs_again() {
+        let mut b = Battle::default();
+        assert_eq!((b.run(), b.next_chaser()), (1, Driver::Player));
+        assert_eq!(b.record(62.0), None);
+        assert_eq!((b.run(), b.next_chaser()), (2, Driver::Computer));
+        assert_eq!(b.record(61.5), Some(BattleOutcome::OneMoreTime));
+        assert_eq!((b.run(), b.replays), (1, 1));
+        b.record(40.0);
+        assert_eq!(
+            b.record(55.0),
+            Some(BattleOutcome::Winner(Driver::Computer))
+        );
+        assert_eq!(b.player_chase, Some(40.0));
     }
 
     #[test]
