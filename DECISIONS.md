@@ -3645,3 +3645,71 @@ at 100 Hz, offline, and adds only three numbers per sample.
     - a target between two table points is driven within 1.5 s;
   - unit tests for interpolation, clamping, points and the save file.
 - **Size:** the pace table is 4 KB, and the championship adds no assets.
+
+## D-140 Losing the wheel mid-session, and getting it back
+
+- **What the input layer did before** (read first, as asked):
+  - **Force feedback** (`host.rs`): a failed torque command dropped the
+    device for good. It was never reopened, and the session drove on with
+    no force.
+  - **Steering from the force-feedback device:** a failed read fell back
+    to the front end's steering, silently.
+  - **Controls read on the physics thread** (D-131): a device that failed
+    a read kept its last state. Pedals unplugged at full throttle would
+    have held full throttle.
+  - **DirectInput** (`dinput.rs`) re-acquires once after `INPUTLOST` or
+    `NOTACQUIRED`, which covers another program taking the device, not a
+    pulled cable.
+  - **Godot's own joypad path:** an unplugged device read as zero, with
+    no pause and no message.
+  - **No pause and no message** anywhere.
+- **Now** (`crates/qts-sim/src/wheel_link.rs`, `host.rs`):
+  - **Any failed read or force command** counts as the wheel gone. The
+    host stops the force at once and lets the devices go.
+  - **The session pauses.** A physics-thread read that fails stops that
+    very tick before it is stepped, so no stale pedal reaches the car.
+  - **Reconnecting:** every half second the host tries the devices
+    again. It opens the force-feedback device by its identifier, then by
+    its name if the identifier changed. It opens the input devices from
+    the map it kept.
+  - **The preset and calibration** come back unchanged. The
+    force-feedback preset lives in the host's pipeline, and the
+    calibration in that map; neither is touched by the loss.
+  - **Resuming:** once the wheel is back the session waits for the
+    player. Asking to resume while it is still gone does nothing.
+  - **Godot's joypad path:** losing a mapped joypad pauses the same way.
+    When a device with the same name comes back, the mappings move to
+    whatever index it now has.
+- **The front end:** the pause menu opens, with a banner:
+  - while the wheel is gone: "Wheel disconnected: name", with "force
+    feedback is off, the session is paused, it reconnects by itself";
+  - once it is back: "Wheel reconnected", with "preset and calibration
+    restored, resume when ready".
+- **Tested through a software unplug,** not a real cable; no wheel was
+  attached here.
+  - **The unplug:** `HostCommand::SimulateUnplug` (the bridge's
+    `simulate_wheel_unplug`). It makes every device the host opened fail
+    the way a missing device does, and makes reopening fail until it is
+    plugged back.
+  - **Test devices:** the opener can be swapped for a test's own. The id
+    `null` opens a device that goes nowhere, for checking the game with
+    no wheel.
+  - **`tests/wheel_link.rs`:**
+    - full throttle from test pedals, plus force to a test wheel;
+    - unplugged: the force is stopped, the session pauses after at most
+      the one tick that found the loss, and nothing runs while it is gone,
+      even when a resume is asked for;
+    - plugged back: it reopens by itself and waits;
+    - resumed: force and throttle drive again, and the preset's gain is
+      unchanged.
+  - **`--wheel-loss-check`** (in the game, on the `null` device): the
+    session stood still for 1 s, the pause menu and banner showed, and
+    the error read "wheel disconnected".
+    - Plugged back after 1.5 s: "reconnected", with the same preset.
+    - After resume: 1936 ticks in 2 s, and the car drove on.
+    - **The status line's FFB output** still showed the last computed
+      value while the wheel was gone; no device was open, so nothing was
+      sent.
+- **Not tested:** a real wheel's cable pulled and plugged back. Whether
+  DirectInput hands a re-plugged wheel the same identifier is why the
+  name is tried too.

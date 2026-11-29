@@ -122,6 +122,10 @@ sees in the demo is described in `DEMO.md`.
   the gain. Each FFB slider has a one-line explanation. Untested with a
   person at a real wheel.
 
+- **Wheel disconnect** (D-140): a lost wheel stops the force at once,
+  pauses (no tick runs on stale pedals) and shows a banner. It reconnects
+  by itself with its preset and calibration, then waits for the player to
+  resume. Tested through a software unplug, not a real cable.
 - **Offline championship** (D-139): three events against the computer
   (Ridgeline race, Harrow race, Harrow tandem), 25/18 points, saved
   locally. The computer's pace is set on a slider or matched to your best
