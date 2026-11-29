@@ -231,9 +231,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 wine64 || sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 wine
           cd out/windows-demo
           export WINEDEBUG=-all
-          wine --version
-          xvfb-run -a wine QuickTurnSimDemo.exe --headless --self-test
+          WINE=$(command -v wine || command -v wine64 || ls /usr/lib/wine/wine64 2>/dev/null || true)
+          echo "wine: $WINE"
+          "$WINE" --version
+          xvfb-run -a "$WINE" QuickTurnSimDemo.exe --headless --self-test
           export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
-          xvfb-run -a -s "-screen 0 1280x800x24" wine QuickTurnSimDemo.exe --resolution 1280x800 --rendering-method gl_compatibility --rendering-driver opengl3 -- --render-bench=VeryLow --bench-seconds=60 || echo "Very Low under Wine failed: $?"
-          xvfb-run -a -s "-screen 0 1280x800x24" wine QuickTurnSimDemo.exe --resolution 1280x800 -- --render-bench=Low --bench-seconds=60 || echo "Low under Wine failed: $?"
+          xvfb-run -a -s "-screen 0 1280x800x24" "$WINE" QuickTurnSimDemo.exe --resolution 1280x800 --rendering-method gl_compatibility --rendering-driver opengl3 -- --render-bench=VeryLow --bench-seconds=60 || echo "Very Low under Wine failed: $?"
+          xvfb-run -a -s "-screen 0 1280x800x24" "$WINE" QuickTurnSimDemo.exe --resolution 1280x800 -- --render-bench=Low --bench-seconds=60 || echo "Low under Wine failed: $?"
           cat render_bench_*.txt || true
