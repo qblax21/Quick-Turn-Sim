@@ -134,3 +134,106 @@ jobs:
       - name: Frame time check
         shell: pwsh
         run: ./tools/bench_check.ps1 -Results tools/bench_reference.txt
+
+      # The Windows demo, for running under Wine on Linux (D-141).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-demo
+          path: out/QuickTurnSimDemo
+
+  # The slimmed Godot Linux release template (D-141), from the same
+  # profile, rebuilt only when it or its build script changes.
+  linux-template:
+    name: linux template
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore the template
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: out/godot-template-linux
+          key: godot-template-linux-4.7.2-${{ hashFiles('tools/godot_template/custom.py', 'tools/build_template.sh') }}
+
+      - name: Build the template
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -m pip install scons
+          sh tools/build_template.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-template-linux
+          path: out/godot-template-linux/godot_template_release.x86_64
+
+  # The Linux demo (D-141): packaged against the demo size budget, run on
+  # the runner's 4 CPU threads with Mesa's software Vulkan (lavapipe) and
+  # OpenGL (llvmpipe) at Steam Deck size, and the Windows demo run under
+  # Wine, the base Proton is built on (not Proton itself).
+  linux-demo:
+    name: linux demo
+    needs: [linux-template, demo-size]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: godot-template-linux
+          path: out/godot-template-linux
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-demo
+          path: out/windows-demo
+
+      - name: Install the stable toolchain
+        run: |
+          rustup update stable
+          rustup default stable
+
+      - name: Install Godot, Mesa, Xvfb and Wine
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers libgl1-mesa-dri xvfb wine64 wine
+          curl -sSL -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          nproc
+
+      - name: Package the Linux demo and check its size
+        shell: pwsh
+        run: |
+          $godot = (Get-ChildItem "$env:RUNNER_TEMP/godot" -Filter "Godot_v*" | Select-Object -First 1).FullName
+          chmod +x $godot
+          & $godot --headless --path godot --import
+          ./tools/package.ps1 -Linux -Demo -CheckBudget -Godot $godot -Template out/godot-template-linux/godot_template_release.x86_64 -Out out/linux
+
+      - name: Run the Linux demo
+        run: |
+          cd out/linux/QuickTurnSimDemo
+          ./QuickTurnSimDemo.x86_64 --headless --self-test
+
+      - name: Bench the Linux demo at 1280x800 in software
+        timeout-minutes: 20
+        run: |
+          cd out/linux/QuickTurnSimDemo
+          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
+          xvfb-run -a -s "-screen 0 1280x800x24" ./QuickTurnSimDemo.x86_64 --resolution 1280x800 -- --render-bench=Low --bench-seconds=60 || echo "Low bench failed: $?"
+          xvfb-run -a -s "-screen 0 1280x800x24" ./QuickTurnSimDemo.x86_64 --resolution 1280x800 --rendering-method gl_compatibility --rendering-driver opengl3 -- --render-bench=VeryLow --bench-seconds=60 || echo "Very Low bench failed: $?"
+          cat render_bench_*.txt || true
+
+      - name: Run the Windows demo under Wine
+        timeout-minutes: 20
+        continue-on-error: true
+        run: |
+          cd out/windows-demo
+          export WINEDEBUG=-all
+          wine --version
+          xvfb-run -a wine QuickTurnSimDemo.exe --headless --self-test
+          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
+          xvfb-run -a -s "-screen 0 1280x800x24" wine QuickTurnSimDemo.exe --resolution 1280x800 --rendering-method gl_compatibility --rendering-driver opengl3 -- --render-bench=VeryLow --bench-seconds=60 || echo "Very Low under Wine failed: $?"
+          xvfb-run -a -s "-screen 0 1280x800x24" wine QuickTurnSimDemo.exe --resolution 1280x800 -- --render-bench=Low --bench-seconds=60 || echo "Low under Wine failed: $?"
+          cat render_bench_*.txt || true
