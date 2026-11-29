@@ -77,6 +77,8 @@ Copy-Item -Force $library (Join-Path $root "godot/bin")
 if ($Linux -and -not $Template) { Write-Error "The Linux build needs -Template (tools/build_template.sh)." }
 
 if (-not $Out) { $Out = Join-Path $root "out" }
+# Godot resolves a relative export path from the project folder.
+if (-not [IO.Path]::IsPathRooted($Out)) { $Out = Join-Path $root $Out }
 if ($Demo) { $name = "${name}Demo" }
 $exeName = if ($Linux) { "$name.x86_64" } else { "$name.exe" }
 $dist = Join-Path $Out $name
