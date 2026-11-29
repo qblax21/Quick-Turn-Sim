@@ -414,7 +414,8 @@ func _bench_one(preset: String, low_end: bool, limit: float) -> Dictionary:
 	if not sim.is_running():
 		printerr("render bench: session did not start: " + sim.last_error())
 		return {}
-	var size := get_viewport().get_visible_rect().size
+	# Real pixels (D-141): the visible rect is in the stretched canvas's units.
+	var size := Vector2(DisplayServer.window_get_size())
 	if low_end and size.y > LOW_END_HEIGHT:
 		# The 3D drawn at 1280x720 (or less), whatever the window.
 		get_viewport().scaling_3d_scale = minf(settings.get_value("display/render_scale"), LOW_END_HEIGHT / size.y)
@@ -853,10 +854,13 @@ func _show_championship(result_text: String) -> void:
 func _start_championship_event(index: int, car_id: String, pace: float, note: String) -> void:
 	var event: Dictionary = sim.championship().events[index]
 	var device := ""
-	for d in sim.ffb_devices():
-		if d.force_feedback:
-			device = d.id
-			break
+	# A check (the computer driving) never opens a real wheel: it would turn
+	# the player's wheel with the computer's forces.
+	if not self_testing:
+		for d in sim.ffb_devices():
+			if d.force_feedback:
+				device = d.id
+				break
 	_close_overlays()
 	champ_index = index
 	champ_kind = event.kind

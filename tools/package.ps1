@@ -31,7 +31,10 @@ param(
     [switch]$Ship,
     # A release template to use as the runtime instead of the stock one,
     # such as the slimmed build from tools\build_template.ps1 (D-121).
-    [string]$Template = ""
+    [string]$Template = "",
+    # The Linux build (D-141), for Linux and the Steam Deck: run on Linux,
+    # with -Template the Linux release template (tools/build_template.sh).
+    [switch]$Linux
 )
 
 # The demo slice: a drift car and a grip car, a drift track and a circuit.
@@ -44,7 +47,7 @@ Set-Location $root
 
 # The product name lives in one constants file; the folder and executable
 # take their name from it.
-$constants = Get-Content (Join-Path $root "crates\qts-core\src\constants.rs") -Raw
+$constants = Get-Content (Join-Path $root "crates/qts-core/src/constants.rs") -Raw
 if ($constants -notmatch 'PRODUCT_NAME: &str = "([^"]+)"') {
     Write-Error "Could not read the product name from constants.rs."
 }
@@ -68,14 +71,17 @@ if (-not $Godot -or -not (Test-Path $Godot)) {
 $cargoProfile = if ($Demo -or $Ship) { "dist" } else { "release" }
 cargo build --profile $cargoProfile -p qts-godot
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-$library = Join-Path $root "target\$cargoProfile\qts_godot.dll"
-New-Item -ItemType Directory -Force -Path (Join-Path $root "godot\bin") | Out-Null
-Copy-Item -Force $library (Join-Path $root "godot\bin")
+$library = if ($Linux) { Join-Path $root "target/$cargoProfile/libqts_godot.so" } else { Join-Path $root "target/$cargoProfile/qts_godot.dll" }
+New-Item -ItemType Directory -Force -Path (Join-Path $root "godot/bin") | Out-Null
+Copy-Item -Force $library (Join-Path $root "godot/bin")
+if ($Linux -and -not $Template) { Write-Error "The Linux build needs -Template (tools/build_template.sh)." }
 
 if (-not $Out) { $Out = Join-Path $root "out" }
 if ($Demo) { $name = "${name}Demo" }
+$exeName = if ($Linux) { "$name.x86_64" } else { "$name.exe" }
 $dist = Join-Path $Out $name
-$preset = if ($Demo) { "Windows Demo" } else { "Windows Desktop" }
+$os = if ($Linux) { "Linux" } else { "Windows" }
+$preset = if ($Demo) { "$os Demo" } elseif ($Linux) { "Linux" } else { "Windows Desktop" }
 if (Test-Path $dist) { Remove-Item -Recurse -Force -Confirm:$false $dist }
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 
@@ -91,7 +97,8 @@ if ($Template) {
     # The pack, beside a copy of the custom runtime: the same pair a release
     # export makes, without the stock template.
     & $Godot --headless --path $project --export-pack $preset (Join-Path $dist "$name.pck") | Out-Null
-    Copy-Item -Force $Template (Join-Path $dist "$name.exe")
+    Copy-Item -Force $Template (Join-Path $dist $exeName)
+    if ($Linux) { chmod +x (Join-Path $dist $exeName) }
     $kind = "release (custom template)"
 } elseif (Test-Path $stockTemplate) {
     & $Godot --headless --path $project --export-release $preset (Join-Path $dist "$name.exe") | Out-Null
@@ -111,9 +118,9 @@ Copy-Item -Force $library $dist
 Copy-Item -Recurse -Force (Join-Path $root "data") (Join-Path $dist "data")
 if ($Demo) {
     # Only the demo's cars and tracks; the validation targets are for tests.
-    Remove-Item -Recurse -Force -Confirm:$false (Join-Path $dist "data\validation")
+    Remove-Item -Recurse -Force -Confirm:$false (Join-Path $dist "data/validation")
     foreach ($pair in @(@("cars", $demoCars), @("tracks", $demoTracks))) {
-        Get-ChildItem (Join-Path $dist "data\$($pair[0])") -Filter *.toml |
+        Get-ChildItem (Join-Path $dist "data/$($pair[0])") -Filter *.toml |
             Where-Object { $pair[1] -notcontains $_.BaseName } |
             Remove-Item -Force -Confirm:$false
     }
@@ -124,9 +131,15 @@ foreach ($file in @("LICENSE", "LICENSE-ASSETS", "README.md")) {
 
 # One double-click for a tester (D-125): the render bench at Low and High,
 # and the low-end run; each writes render_bench_<date>.txt beside the game.
+if ($Linux) {
+    # The same runs for a Linux tester or a Steam Deck (D-141).
+    $sh = "#!/bin/sh`n# About 10 minutes: the computer drives a lap of Harrow at Low, then at High.`n# The results file is render_bench_*.txt in this folder. Please send it back.`ncd `"`$(dirname `"`$0`")`"`n./$exeName -- --render-bench=all`n"
+    Set-Content -NoNewline -Encoding ascii -Path (Join-Path $dist "run_render_bench.sh") -Value $sh
+    chmod +x (Join-Path $dist "run_render_bench.sh")
+}
 $benchNote = "echo.`r`necho The results file is render_bench_*.txt in this folder. Please send it back.`r`npause`r`n"
-Set-Content -Encoding ascii -Path (Join-Path $dist "Run render bench.bat") -Value ("@echo off`r`nrem About 10 minutes: the computer drives a lap of Harrow at Low, then at High.`r`n`"%~dp0$name.exe`" -- --render-bench=all`r`n" + $benchNote)
-Set-Content -Encoding ascii -Path (Join-Path $dist "Run render bench (low-end).bat") -Value ("@echo off`r`nrem Low preset with the 3D capped at 1280x720, on a second GPU if there is one.`r`n`"%~dp0$name.exe`" --gpu-index 1 -- --render-bench=Low --bench-low-end`r`n" + $benchNote)
+if (-not $Linux) { Set-Content -Encoding ascii -Path (Join-Path $dist "Run render bench.bat") -Value ("@echo off`r`nrem About 10 minutes: the computer drives a lap of Harrow at Low, then at High.`r`n`"%~dp0$name.exe`" -- --render-bench=all`r`n" + $benchNote)
+Set-Content -Encoding ascii -Path (Join-Path $dist "Run render bench (low-end).bat") -Value ("@echo off`r`nrem Low preset with the 3D capped at 1280x720, on a second GPU if there is one.`r`n`"%~dp0$name.exe`" --gpu-index 1 -- --render-bench=Low --bench-low-end`r`n" + $benchNote) }
 
 # Both builds are zipped and measured (the full game since D-132): the zip
 # stands in for the download, since Steam compresses what it sends in its
@@ -137,7 +150,7 @@ if ($true) {
     Compress-Archive -Path $dist -DestinationPath $zip -CompressionLevel Optimal
     $files = Get-ChildItem -Recurse -File $dist
     $install = ($files | Measure-Object Length -Sum).Sum
-    $runtime = (Get-Item (Join-Path $dist "$name.exe")).Length
+    $runtime = (Get-Item (Join-Path $dist $exeName)).Length
     $shipped = $install - $runtime
     $mb = { param($b) "{0:N1} MB" -f ($b / 1MB) }
     Write-Host ""
@@ -150,7 +163,7 @@ if ($true) {
     Write-Host "Shipped by this project (all but the Godot runtime): $(& $mb $shipped)"
     if ($Demo -and $CheckBudget) {
         $limits = @{}
-        foreach ($line in Get-Content (Join-Path $root "tools\demo_budget.txt")) {
+        foreach ($line in Get-Content (Join-Path $root "tools/demo_budget.txt")) {
             if ($line -match '^\s*(shipped|install)\s+([\d.]+)') { $limits[$Matches[1]] = [double]$Matches[2] }
         }
         $checks = @(, @("shipped", $shipped))
@@ -168,7 +181,7 @@ if ($true) {
 
 Write-Host ""
 Write-Host "Packaged a $kind build in $dist"
-Write-Host "Run $name.exe from that folder."
+Write-Host "Run $exeName from that folder."
 if ($kind -eq "development") {
     Write-Host ""
     Write-Host "Export templates for Godot $version are not installed, so this folder"
