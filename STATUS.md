@@ -122,6 +122,14 @@ sees in the demo is described in `DEMO.md`.
   the gain. Each FFB slider has a one-line explanation. Untested with a
   person at a real wheel.
 
+- **Car-to-car contact** (D-144): your car and the computer's now touch.
+  The bodies push apart through a soft spring at bumper height, so a
+  hit rolls the body and goes through the tyres (no rigid stop), and
+  replays store the push so they still reproduce. The computer racing
+  you leaves a car's width, holds its side instead of turning in, and
+  backs out of a corner it has lost: in 20 side-by-side corners on
+  Ridgeline it touched 0 times, against 23 with that sense off. The
+  contact values and racing margins are unverified.
 - **Brackenfold Hill** (D-143): a new fictional drift course, 1.10 km of
   11 corners (26 to 48 m radius, longest straight 61 m) over 22 m of
   climb and drop, made by `tools/make_drift_track.py`. The computer

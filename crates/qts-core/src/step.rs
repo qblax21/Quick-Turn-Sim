@@ -24,6 +24,17 @@ pub trait Simulation: Snapshot {
         1.0 / f64::from(self.tick_rate_hz())
     }
 
+    /// Sets an outside push for the next step only, such as another car
+    /// leaning on this one (D-144): six numbers whose meaning belongs to
+    /// the simulation. Replays store it with the input frame. The default
+    /// ignores it.
+    fn set_push(&mut self, _push: Option<[f64; 6]>) {}
+
+    /// The push the last step ran with, if any, for the replay recorder.
+    fn last_push(&self) -> Option<[f64; 6]> {
+        None
+    }
+
     /// Simulated time in seconds, derived from the tick count.
     fn sim_time(&self) -> f64 {
         self.tick() as f64 * self.tick_dt()

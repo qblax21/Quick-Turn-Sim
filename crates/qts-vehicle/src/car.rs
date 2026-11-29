@@ -329,6 +329,10 @@ pub struct Car {
     output: CarOutput,
     initial_tire_temp_c: f64,
     legacy_steering: Option<f64>,
+    /// A force from outside the car for the next step only (D-144): the
+    /// point it acts at, relative to the centre of mass in world axes, and
+    /// the force, N, in world axes. Not state: it is an input.
+    external: Option<(Vec3, Vec3)>,
 }
 
 impl std::fmt::Debug for Car {
@@ -476,6 +480,7 @@ impl Car {
             output: CarOutput::default(),
             initial_tire_temp_c: tire_temp_c,
             legacy_steering: None,
+            external: None,
         };
         car.refresh_static_output();
         Ok(car)
@@ -499,6 +504,14 @@ impl Car {
     /// The drivetrain module.
     pub fn drivetrain(&self) -> &dyn Drivetrain {
         self.drivetrain.as_ref()
+    }
+
+    /// Applies `force` (N, world axes) at `offset` from the centre of mass
+    /// (world axes) during the next step only, as another car pushing on
+    /// the body does (D-144). It reaches the road through the suspension
+    /// and tyres like any other load on the body.
+    pub fn push_once(&mut self, offset: Vec3, force: Vec3) {
+        self.external = Some((offset, force));
     }
 
     /// Switches to the steering-torque model from before D-075 (a fixed
@@ -627,6 +640,11 @@ impl Car {
 
         let mut force = g_body * m_s;
         let mut torque = Vec3::ZERO;
+        if let Some((offset, f)) = self.external.take() {
+            let f_body = rot.inverse_rotate(f);
+            force += f_body;
+            torque += rot.inverse_rotate(offset).cross(f_body);
+        }
 
         // Aerodynamics.
         let q = 0.5 * p.aero.air_density_kg_per_m3;
