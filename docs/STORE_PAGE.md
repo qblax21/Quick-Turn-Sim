@@ -68,12 +68,26 @@ GPU lines are scaled from it by FP32 throughput, which is crude.
 
 | | Minimum: Very Low (OpenGL), 720p, about 45 fps | Recommended: Medium or High (Vulkan), 1080p, 60 fps | Status |
 |---|---|---|---|
-| OS | Windows 10 64-bit | Windows 10/11 64-bit | **[UNMEASURED]** only Windows 11 has been run |
+| OS | Windows 10 64-bit | Windows 10/11 64-bit | **[UNMEASURED]** only Windows 11 has been run on hardware. The Windows demo also runs under Wine 10.0 on Linux [measured: D-141, CI, software rendering]; Proton itself is **[UNMEASURED]** |
 | CPU | 4 threads (Core i3-6100 / Ryzen 3 1200 class) | 6 threads (Ryzen 5 2600 / Core i5-8400 class) | **[ESTIMATE]** physics is 45 us of each 1 ms tick on one 5600X core; drawing 2.2 ms (Vulkan) to 2.9 ms (OpenGL) a frame on another [measured, D-136] |
 | RAM | 4 GB | 8 GB | Peaks: Very Low 0.32 GB, Low 0.66 GB, High 0.67 GB [measured, D-128, D-136] |
 | GPU | OpenGL 3.3, 1 GB (Intel UHD 620 class) | Vulkan 1.3, 2 GB (GTX 1050 Ti / RX 570 class) | **[ESTIMATE]** RTX 3060 GPU time per frame: Very Low 0.68-0.76 ms, Low 0.47-0.67 ms, High 2.2 ms at 1600x900 [measured, D-134, D-136], scaled about 30 and 6 times. Video memory by the driver: Very Low 82 MB, Medium 0.56 GB, High 0.82 GB [measured] |
 | Storage | 100 MB | 100 MB | The full game installs in 51.1 MB [measured, D-136]; the line leaves room for settings, replays and updates |
 | Input | Keyboard, gamepad or a DirectInput wheel | A force-feedback wheel | Wheels **[UNMEASURED]** on hardware |
+
+### Low-end and Linux checks (D-141)
+
+None of these is a real low-end PC or a Steam Deck. They bound the claims
+above from two sides:
+
+| Check | Result | Status |
+|---|---|---|
+| 1280x800 (Steam Deck size), held to 4 CPU threads, RTX 3060 | Low 430 fps mean, 1% low 233 fps, RAM 653 MB; Very Low 319 fps, 1% low 183 fps, RAM 310 MB; physics tick about 60 us | **[measured]** `tools\lowend_bench.ps1`. The CPU side of the minimum is met with room to spare; the GPU is not limited |
+| The same, drawn by SwiftShader (software Vulkan) on those 4 threads | Low 1 fps | **[measured]** It runs with no GPU at all; far slower than any real GPU, so it bounds nothing |
+| Linux build (demo), 4-thread CI runner, Mesa software rendering at 1280x800 | Low (lavapipe) 9 fps, Very Low (llvmpipe) 13 fps, physics 80 us | **[measured]** It runs on Linux; the frame rates are the software renderer's, not a GPU's |
+| Linux build size | Demo installs in 41.5 MB, downloads in 16.9 MB | **[measured]** within the 56 MB install budget |
+| Steam Deck | Expected to run the Linux build (x86_64, Vulkan) at Low | **[UNMEASURED]**: not run on a Deck. The GPU figures above are still scaled estimates |
+| GPU with its clock lowered | Not done: locking the RTX 3060's clocks needs administrator rights this PC's session does not have | **[UNMEASURED]** |
 
 ## Media
 
