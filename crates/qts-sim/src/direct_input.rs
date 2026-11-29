@@ -377,6 +377,22 @@ impl DirectInputs {
         )
     }
 
+    /// Wraps each open device, keeping its place (D-140).
+    pub fn wrap_devices(
+        &mut self,
+        mut wrap: impl FnMut(Box<dyn InputSource>) -> Box<dyn InputSource>,
+    ) {
+        self.devices = std::mem::take(&mut self.devices)
+            .into_iter()
+            .map(&mut wrap)
+            .collect();
+    }
+
+    /// True when at least one device is open.
+    pub fn has_devices(&self) -> bool {
+        !self.devices.is_empty()
+    }
+
     /// The map in use, after dropping bindings to devices that would not
     /// open.
     pub fn map(&self) -> &DirectInputMap {

@@ -85,6 +85,15 @@ var show_ghost := true
 # Track map: 0 off, 1 whole track, 2 zoomed north up, 3 zoomed heading up.
 var map_mode := 1
 var paused := false
+# A lost wheel (D-140): the banner, and a wheel read through Godot's own
+# joypad input (not the physics-thread path) that went away: its name and
+# the index it had.
+var wheel_banner: CanvasLayer
+var wheel_label: Label
+var joy_lost := ""
+var joy_lost_index := -1
+var joy_back := false
+var joy_names := {}
 var telemetry_on := false
 var replay_on := false
 # Set by the self-test in place of the player's controls.
@@ -98,6 +107,9 @@ func _ready() -> void:
 		_fatal("The simulation library is not loaded.\nBuild it first (see README), then restart.")
 		return
 	sim = ClassDB.instantiate("SimBridge")
+	for pad in Input.get_connected_joypads():
+		joy_names[pad] = Input.get_joy_name(pad)
+	Input.joy_connection_changed.connect(_on_joy_connection)
 	get_window().title = sim.product_name()
 	var data_dir := _find_data_dir()
 	if data_dir == "" or not sim.set_data_dir(data_dir):
@@ -196,6 +208,8 @@ func _ready() -> void:
 			_render_bench.call_deferred(arg.get_slice("=", 1))
 		elif arg.begins_with("--steam-kit="):
 			_steam_kit.call_deferred(arg.get_slice("=", 1))
+		elif arg.begins_with("--wheel-loss-check"):
+			_wheel_loss_check.call_deferred()
 		elif arg.begins_with("--championship-check"):
 			_championship_check.call_deferred()
 		elif arg.begins_with("--memory-check"):
@@ -648,6 +662,57 @@ func _memory_check() -> void:
 	for line in r.textures:
 		print("memory check texture: ", line)
 	get_tree().quit(0)
+
+
+# --wheel-loss-check (D-140): drives on a device that goes nowhere (id
+# `null`), unplugs it in software, checks the session stops and the banner
+# shows, plugs it back, checks it reconnects, resumes and checks the car
+# drives on. Screenshots in user://bench.
+func _wheel_loss_check() -> void:
+	self_testing = true
+	_close_overlays()
+	_start_driving("hatch_tern_gt", "test_track", true, true, settings.get_value("menu/ffb_preset"), "null", false)
+	sim.set_ai_driver("grip", 0.8)
+	var ok := true
+	await get_tree().create_timer(4.0).timeout
+	var s: Dictionary = sim.status()
+	print("wheel check: before: wheel=%s device=%s speed=%.1f" % [s.get("wheel"), s.get("device_name"), sim.hud().get("speed", 0.0)])
+	ok = ok and s.get("wheel") == "connected"
+	sim.simulate_wheel_unplug(true)
+	await get_tree().create_timer(1.0).timeout
+	var tick_a: int = sim.hud().get("tick", 0)
+	await get_tree().create_timer(1.0).timeout
+	var tick_b: int = sim.hud().get("tick", 0)
+	s = sim.status()
+	print("wheel check: unplugged: wheel=%s device_open=%s ffb_output=%.3f ticks in 1 s=%d pause_menu=%s banner=%s error=%s" % [
+		s.get("wheel"), s.get("device_open"), s.get("ffb_output", 0.0), tick_b - tick_a, pause_menu != null,
+		wheel_banner != null and wheel_banner.visible, s.get("error")])
+	ok = ok and s.get("wheel") == "lost" and tick_b == tick_a and pause_menu != null and not s.get("device_open")
+	DirAccess.make_dir_recursive_absolute("user://bench")
+	get_viewport().get_texture().get_image().save_png("user://bench/wheel_lost.png")
+	# Resume asked for while it is gone: nothing moves.
+	if pause_menu:
+		pause_menu.resume_requested.emit()
+	await get_tree().create_timer(0.5).timeout
+	ok = ok and sim.hud().get("tick", 0) == tick_b
+	sim.simulate_wheel_unplug(false)
+	await get_tree().create_timer(1.5).timeout
+	s = sim.status()
+	print("wheel check: plugged back: wheel=%s device=%s ffb preset=%s pause_menu=%s" % [
+		s.get("wheel"), s.get("device_name"), sim.ffb_config().get("id", ""), pause_menu != null])
+	ok = ok and s.get("wheel") == "reconnected" and s.get("device_open")
+	get_viewport().get_texture().get_image().save_png("user://bench/wheel_back.png")
+	if pause_menu:
+		pause_menu.resume_requested.emit()
+	var tick_c: int = sim.hud().get("tick", 0)
+	await get_tree().create_timer(2.0).timeout
+	s = sim.status()
+	var moved: int = sim.hud().get("tick", 0) - tick_c
+	print("wheel check: resumed: wheel=%s ticks in 2 s=%d speed=%.1f banner=%s" % [
+		s.get("wheel"), moved, sim.hud().get("speed", 0.0), wheel_banner.visible if wheel_banner else false])
+	ok = ok and s.get("wheel") == "connected" and moved > 1500
+	print("wheel check: ", "PASS" if ok else "FAIL")
+	get_tree().quit(0 if ok else 1)
 
 
 # --championship-check (D-139): the championship screen, then its Harrow
@@ -1251,6 +1316,7 @@ func _process(delta: float) -> void:
 	_check_championship()
 	if not sim.is_running():
 		return
+	_update_wheel_link()
 	car_view.update(car_xform, sim.wheel_states(), values.get("steering_wheel_angle", 0.0))
 	world.update_cones(sim.cones_down())
 	skid_marks.update(car_xform, sim.wheel_states(), values)
@@ -1438,6 +1504,86 @@ func _open_photo_mode() -> void:
 	add_child(photo_mode)
 
 
+# A lost wheel (D-140). The core stops the force, pauses and reconnects the
+# devices it reads; a wheel read through Godot's joypads is followed here.
+# Either way the pause menu is open while it is gone, and the banner says
+# what is happening.
+func _update_wheel_link() -> void:
+	var state: String = sim.status().get("wheel", "none")
+	if joy_lost != "":
+		state = "lost"
+	elif joy_back and state != "lost":
+		state = "reconnected"
+	if state == "lost" and not pause_menu and not photo_mode:
+		_open_pause_menu()
+	if state == "reconnected" and not pause_menu:
+		# Resumed from the pause menu.
+		joy_back = false
+	if state != "lost" and state != "reconnected":
+		if wheel_banner:
+			wheel_banner.visible = false
+		return
+	if not wheel_banner:
+		wheel_banner = CanvasLayer.new()
+		wheel_banner.layer = 20
+		var panel := PanelContainer.new()
+		panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 24)
+		panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		wheel_label = Label.new()
+		wheel_label.add_theme_font_size_override("font_size", 22)
+		wheel_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		panel.add_child(wheel_label)
+		wheel_banner.add_child(panel)
+		add_child(wheel_banner)
+	wheel_banner.visible = true
+	var name: String = sim.status().get("wheel_name", "")
+	if joy_lost != "" or joy_back:
+		name = joy_lost if joy_lost != "" else name
+	if name == "":
+		name = "the wheel"
+	if state == "lost":
+		wheel_label.text = "Wheel disconnected: %s\nForce feedback is off and the session is paused. Plug it back in; it reconnects by itself." % name
+		wheel_label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.45))
+	else:
+		wheel_label.text = "Wheel reconnected: %s\nIts force-feedback preset and calibration are restored. Resume when ready." % name
+		wheel_label.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6))
+
+
+# A joypad came or went. One the controls are mapped to, going while
+# driving, pauses; the same device coming back (by name) takes up the old
+# mappings, under whatever index it now has.
+func _on_joy_connection(device: int, connected: bool) -> void:
+	if connected:
+		var name := Input.get_joy_name(device)
+		joy_names[device] = name
+		if joy_lost != "" and name == joy_lost:
+			_remap_joypad(joy_lost_index, device)
+			joy_lost = ""
+			joy_back = true
+		return
+	var was: String = joy_names.get(device, "")
+	joy_names.erase(device)
+	if sim == null or not sim.is_running() or not _joypad_mapped(device):
+		return
+	joy_lost = was if was != "" else "the wheel"
+	joy_lost_index = device
+
+
+func _joypad_mapped(device: int) -> bool:
+	for m in reader.axes.values() + reader.buttons.values():
+		if m.device == device:
+			return true
+	return false
+
+
+func _remap_joypad(from: int, to: int) -> void:
+	if from == to:
+		return
+	for m in reader.axes.values() + reader.buttons.values():
+		if m.device == from:
+			m.device = to
+
+
 func _open_pause_menu() -> void:
 	if pause_menu:
 		return
@@ -1446,7 +1592,10 @@ func _open_pause_menu() -> void:
 	pause_menu.resume_requested.connect(func() -> void:
 		pause_menu.queue_free()
 		pause_menu = null
-		sim.set_paused(paused))
+		# While a wheel is lost the core keeps the session paused, and the
+		# menu opens again next frame.
+		if joy_lost == "":
+			sim.set_paused(paused))
 	pause_menu.restart_requested.connect(_restart_session)
 	pause_menu.end_requested.connect(_end_session)
 	pause_menu.quit_requested.connect(_show_menu)

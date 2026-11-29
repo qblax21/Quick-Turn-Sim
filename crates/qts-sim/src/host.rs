@@ -17,6 +17,7 @@ use crate::ghost::{GhostLap, GhostRecorder};
 use crate::lap_telemetry::LapRecorder;
 use crate::session::Session;
 use crate::telemetry;
+use crate::wheel_link::{DeviceOpener, Plug, WheelLink};
 use qts_core::input::{InputFrame, AXIS_MAX};
 use qts_core::replay::ReplayRecorder;
 use qts_core::step::{FixedStepDriver, Simulation};
@@ -289,6 +290,10 @@ impl DelayWindow {
 pub struct HostStatus {
     /// The open steering device, if any.
     pub device: Option<DeviceInfo>,
+    /// Whether the wheel is there (D-140).
+    pub wheel: WheelLink,
+    /// Name of the wheel being reconnected or last connected.
+    pub wheel_name: String,
     /// Last device or file error, cleared when the next related command
     /// succeeds.
     pub last_error: Option<String>,
@@ -401,6 +406,9 @@ pub enum HostCommand {
     SetAiDriver(Option<crate::ai::AiConfig>),
     /// Add a computer-driven car beside the player's, or remove it.
     SetOpponent(Option<Box<Opponent>>),
+    /// Unplug every device in software (true) or plug them back (false),
+    /// to check the handling of a lost wheel (D-140).
+    SimulateUnplug(bool),
     /// Open a steering device by identifier. `window` is the native handle
     /// of the application window.
     OpenDevice {
@@ -479,6 +487,7 @@ impl std::fmt::Debug for HostCommand {
             HostCommand::StopReplay { .. } => "StopReplay",
             HostCommand::SetAiDriver(_) => "SetAiDriver",
             HostCommand::SetOpponent(_) => "SetOpponent",
+            HostCommand::SimulateUnplug(_) => "SimulateUnplug",
             HostCommand::SaveReplay { .. } => "SaveReplay",
             HostCommand::SetPaused(_) => "SetPaused",
             HostCommand::StartFfbLog { .. } => "StartFfbLog",
@@ -762,18 +771,52 @@ impl SteppedHost {
     /// host thread: runs the ticks that are due and returns each tick's
     /// force-feedback sample.
     pub fn advance(&mut self, elapsed_s: f64) -> Vec<FfbSample> {
-        let ticks = self.driver.advance(elapsed_s);
-        (0..ticks)
-            .map(|_| {
-                self.sim.tick();
-                self.sim.last_sample
-            })
-            .collect()
+        self.sim.service_link();
+        let ticks = if self.sim.paused {
+            0
+        } else {
+            self.driver.advance(elapsed_s)
+        };
+        let mut out = Vec::new();
+        for _ in 0..ticks {
+            if self.sim.paused {
+                break;
+            }
+            self.sim.tick();
+            out.push(self.sim.last_sample);
+        }
+        out
     }
 
     /// The session being stepped.
     pub fn session(&self) -> &Session {
         &self.sim.session
+    }
+
+    /// Opens devices with `opener` instead of the platform's (D-140).
+    pub fn set_device_opener(&mut self, opener: DeviceOpener) {
+        self.sim.opener = self.sim.plug.opener(opener);
+    }
+
+    /// The force-feedback configuration in use.
+    pub fn ffb_config(&self) -> &FfbConfig {
+        self.sim.pipeline.config()
+    }
+
+    /// Runs a command as the real-time host's thread would.
+    pub fn command(&mut self, command: HostCommand) {
+        self.sim.handle(command);
+    }
+
+    /// The wheel's state and whether the session is paused.
+    pub fn wheel(&self) -> (WheelLink, bool) {
+        (self.sim.link, self.sim.paused)
+    }
+
+    /// Tries to reconnect a lost wheel now rather than at the next retry.
+    pub fn retry_wheel_now(&mut self) {
+        self.sim.retry_at = None;
+        self.sim.service_link();
     }
 
     /// Mean and worst tick time since the last call, microseconds.
@@ -788,6 +831,18 @@ struct SimThread {
     options: HostOptions,
     shared: Arc<Shared>,
     device: Option<Box<dyn FfbDevice>>,
+    // Keeping hold of the wheel (D-140).
+    opener: DeviceOpener,
+    plug: Plug,
+    link: WheelLink,
+    wheel_name: String,
+    /// The force-feedback device asked for: identifier, window, name.
+    ffb_target: Option<(String, Option<isize>, String)>,
+    /// The input map asked for, calibration included.
+    direct_map: Option<crate::direct_input::DirectInputMap>,
+    retry_at: Option<Instant>,
+    /// Set when a device failed during a tick.
+    wheel_failed: Option<String>,
     ffb_enabled: bool,
     direct_steering: bool,
     match_rotation: bool,
@@ -858,6 +913,7 @@ impl SimThread {
         options: HostOptions,
         shared: Arc<Shared>,
     ) -> Self {
+        let plug = Plug::default();
         let pose = RenderPose::of(&session);
         let rate = f64::from(session.tick_rate_hz());
         let device_divider = (rate / options.ffb.device_update_rate_hz).round().max(1.0) as u32;
@@ -937,22 +993,101 @@ impl SimThread {
             step_sum_s: 0.0,
             step_n: 0,
             step_worst_s: 0.0,
+            opener: plug.opener(DeviceOpener::default()),
+            plug,
+            link: WheelLink::None,
+            wheel_name: String::new(),
+            ffb_target: None,
+            direct_map: None,
+            retry_at: None,
+            wheel_failed: None,
         }
+    }
+
+    /// The wheel stopped answering (D-140): force off at once, the session
+    /// paused so the car is not driven on stale or missing inputs, and the
+    /// devices let go so they can be opened afresh.
+    fn lose_wheel(&mut self, why: String) {
+        self.silence_device();
+        self.device = None;
+        self.angle_valid = false;
+        self.direct = None;
+        self.paused = true;
+        self.link = WheelLink::Lost;
+        self.retry_at = None;
+        self.last_error = Some(format!("wheel disconnected: {why}"));
+    }
+
+    /// Reconnects a lost wheel: every half second, the force-feedback
+    /// device by identifier and then by name, and the input devices of the
+    /// map. The pipeline's preset and the map's calibration were kept.
+    fn service_link(&mut self) {
+        if self.link != WheelLink::Lost {
+            return;
+        }
+        let now = Instant::now();
+        if self.retry_at.is_some_and(|t| now < t) {
+            return;
+        }
+        self.retry_at = Some(now + Duration::from_millis(500));
+        let mut device = None;
+        if let Some((id, window, name)) = self.ffb_target.clone() {
+            let by_name = || {
+                (self.opener.list)()
+                    .into_iter()
+                    .find(|d| d.name == name)
+                    .ok_or_else(|| qts_ffb::FfbError::NotFound(name.clone()))
+                    .and_then(|d| (self.opener.ffb)(&d.id, window))
+            };
+            match (self.opener.ffb)(&id, window).or_else(|_| by_name()) {
+                Ok(d) => device = Some(d),
+                Err(_) => return,
+            }
+        }
+        let mut direct = None;
+        if let Some(map) = self.direct_map.clone() {
+            let open = &self.opener.input;
+            let (d, errors) = DirectInputs::open(map, |id| open(id).map_err(|e| e.to_string()));
+            if !errors.is_empty() {
+                return;
+            }
+            direct = Some(Box::new(d));
+        }
+        if let Some(d) = device {
+            self.wheel_name = d.info().name.clone();
+            self.device = Some(d);
+        }
+        if let Some(mut d) = direct {
+            d.set_compare_steering(true);
+            self.direct = Some(d);
+        }
+        self.link = WheelLink::Reconnected;
+        self.last_error = None;
     }
 
     fn handle(&mut self, command: HostCommand) {
         match command {
             HostCommand::OpenDevice { id, window } => {
                 self.close_device();
-                match qts_ffb::platform::open(&id, window) {
+                match (self.opener.ffb)(&id, window) {
                     Ok(device) => {
+                        self.wheel_name = device.info().name.clone();
+                        self.ffb_target = Some((id, window, self.wheel_name.clone()));
                         self.device = Some(device);
+                        self.link = WheelLink::Connected;
                         self.last_error = None;
                     }
                     Err(e) => self.last_error = Some(e.to_string()),
                 }
             }
-            HostCommand::CloseDevice => self.close_device(),
+            HostCommand::CloseDevice => {
+                self.close_device();
+                self.ffb_target = None;
+                if self.direct_map.is_none() {
+                    self.link = WheelLink::None;
+                }
+            }
+            HostCommand::SimulateUnplug(on) => self.plug.set_unplugged(on),
             HostCommand::SetFfbConfig(config) => {
                 let rate = f64::from(self.session.tick_rate_hz());
                 self.device_divider = (rate / config.device_update_rate_hz).round().max(1.0) as u32;
@@ -1057,7 +1192,18 @@ impl SimThread {
                 self.ffb_log = Some(FfbLogger::arm(path, &self.session));
             }
             HostCommand::SetDirectInputs(direct) => {
+                let plug = self.plug.clone();
+                self.direct_map = direct
+                    .as_ref()
+                    .filter(|d| d.has_devices())
+                    .map(|d| d.map().clone());
+                if self.direct_map.is_some() {
+                    self.link = WheelLink::Connected;
+                } else if self.ffb_target.is_none() {
+                    self.link = WheelLink::None;
+                }
                 self.direct = direct.map(|mut d| {
+                    d.wrap_devices(|dev| plug.input(dev));
                     d.set_compare_steering(true);
                     d
                 });
@@ -1068,6 +1214,13 @@ impl SimThread {
                 }
             }
             HostCommand::SetPaused(paused) => {
+                // A lost wheel keeps the session paused until it is back.
+                if !paused && self.link == WheelLink::Lost {
+                    return;
+                }
+                if !paused && self.link == WheelLink::Reconnected {
+                    self.link = WheelLink::Connected;
+                }
                 self.paused = paused;
                 if paused {
                     self.silence_device();
@@ -1157,7 +1310,7 @@ impl SimThread {
                     }
                     Ok(None) => self.angle_valid = false,
                     Err(e) => {
-                        self.last_error = Some(e.to_string());
+                        self.wheel_failed = Some(e.to_string());
                         self.angle_valid = false;
                     }
                 }
@@ -1187,7 +1340,14 @@ impl SimThread {
         let read_at = Instant::now();
         let mut direct_steer = None;
         if let Some(direct) = self.direct.as_mut() {
-            direct_steer = direct.apply(&mut frame).steer;
+            let report = direct.apply(&mut frame);
+            if !report.ok {
+                // Not stepped on a frame with a device's controls missing.
+                let why = direct.last_error().unwrap_or("read failed").to_string();
+                self.lose_wheel(why);
+                return;
+            }
+            direct_steer = report.steer;
         }
         let rotation = self.pipeline.config().device_rotation_rad;
         let lock = self.session.car().params().steering.max_wheel_angle_rad;
@@ -1274,12 +1434,14 @@ impl SimThread {
             if let Some(device) = self.device.as_mut() {
                 let command = sample.device_command(self.pipeline.config());
                 if let Err(e) = device.set_torque(command) {
-                    // A device that fails once is dropped rather than retried
-                    // a thousand times a second.
-                    self.last_error = Some(e.to_string());
-                    self.close_device();
+                    // A device that fails once is let go and reconnected
+                    // (D-140) rather than retried a thousand times a second.
+                    self.wheel_failed = Some(e.to_string());
                 }
             }
+        }
+        if let Some(why) = self.wheel_failed.take() {
+            self.lose_wheel(why);
         }
         self.device_phase = (self.device_phase + 1) % self.device_divider;
 
@@ -1373,7 +1535,11 @@ impl SimThread {
             } else {
                 driver.advance(elapsed)
             };
+            self.service_link();
             for _ in 0..ticks {
+                if self.paused {
+                    break;
+                }
                 self.tick();
             }
             window_ticks += ticks;
@@ -1434,6 +1600,8 @@ impl SimThread {
             {
                 let mut s = lock(&self.shared.status);
                 s.device = self.device.as_ref().map(|d| d.info().clone());
+                s.wheel = self.link;
+                s.wheel_name.clone_from(&self.wheel_name);
                 s.last_error = self.last_error.clone();
                 s.ffb_enabled = self.ffb_enabled;
                 s.ffb = self.last_sample;

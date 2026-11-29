@@ -1716,6 +1716,14 @@ impl SimBridge {
         });
     }
 
+    /// Unplugs every device in software (true) or plugs them back (false),
+    /// to check the handling of a lost wheel (D-140). Device id `null`
+    /// opens a device that goes nowhere, for doing this with no wheel.
+    #[func]
+    fn simulate_wheel_unplug(&self, on: bool) {
+        self.send(HostCommand::SimulateUnplug(on));
+    }
+
     /// Releases the steering device.
     #[func]
     fn ffb_close(&self) {
@@ -1881,6 +1889,8 @@ impl SimBridge {
             None => (String::new(), false),
         };
         vd! {
+            "wheel" => gstr(s.wheel.as_str()),
+            "wheel_name" => gstr(&s.wheel_name),
             "device_name" => gstr(&device_name),
             "device_open" => s.device.is_some(),
             "device_force_feedback" => has_ffb,
