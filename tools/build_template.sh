@@ -21,8 +21,11 @@ if [ ! -f "$src/SConstruct" ]; then
 fi
 cd "$src"
 # The command line wins over the profile's platform. No Wayland: SteamOS's
-# game mode runs X11 programs through Xwayland, as do Linux desktops.
-python3 -m SCons "profile=$root/tools/godot_template/custom.py" platform=linuxbsd wayland=no "-j$(nproc)"
+# game mode runs X11 programs through Xwayland, as do Linux desktops. No
+# text-to-speech, D-Bus or system fonts, none of which the game uses.
+# Optimised for size: built for speed it came to 55.7 MB, which with the
+# game went over the demo's 56 MB install budget (the Windows one is 48 MB).
+python3 -m SCons "profile=$root/tools/godot_template/custom.py" platform=linuxbsd     wayland=no speechd=no dbus=no fontconfig=no optimize=size "-j$(nproc)"
 mkdir -p "$out"
 cp bin/godot.linuxbsd.template_release.x86_64 "$out/godot_template_release.x86_64"
 ls -l "$out/godot_template_release.x86_64"
