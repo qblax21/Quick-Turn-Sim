@@ -101,7 +101,12 @@ if ($Template) {
     # export makes, without the stock template.
     & $Godot --headless --path $project --export-pack $preset (Join-Path $dist "$name.pck") | Out-Null
     Copy-Item -Force $Template (Join-Path $dist $exeName)
-    if ($Linux) { chmod +x (Join-Path $dist $exeName) }
+    if ($Linux) {
+        chmod +x (Join-Path $dist $exeName)
+        # Godot's Linux build keeps its symbol table; a release has no use
+        # for it (the Windows linker leaves it out of the .exe already).
+        strip --strip-all (Join-Path $dist $exeName)
+    }
     $kind = "release (custom template)"
 } elseif ($stockTemplate -and (Test-Path $stockTemplate)) {
     & $Godot --headless --path $project --export-release $preset (Join-Path $dist "$name.exe") | Out-Null
