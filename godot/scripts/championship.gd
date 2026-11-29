@@ -129,7 +129,7 @@ func _ready() -> void:
 	buttons.add_child(back)
 
 	var foot := Label.new()
-	foot.text = "Points 25 and 18, 5 s added for each lap off the track limits, and a chase score of 60 to beat the lead in the tandem: the game's own values, not taken from a series."
+	foot.text = "Points 25 and 18, 5 s added for each lap off the track limits, and the tandem a battle won on the higher chase score (a tie within 1 point runs again): the game's own values, not taken from a series."
 	foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	foot.add_theme_font_size_override("font_size", 13)
 	box.add_child(foot)
@@ -173,7 +173,7 @@ func _pace() -> Array:
 		return [manual, ""]
 	var e: Dictionary = state.events[state.next]
 	if e.kind != "race":
-		return [0.85, "The tandem lead drifts at its fixed judging pace (0.85, D-137); the slider applies to the races."]
+		return [0.85, "The tandem is a battle (you chase, then the computer chases you) at its fixed judging pace (0.85, D-137); the slider applies to the races."]
 	if not match_box.button_pressed:
 		return [manual, "Set by hand."]
 	var best: float = sim.championship_best_lap(_car(), e.track)

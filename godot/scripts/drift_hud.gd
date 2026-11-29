@@ -18,6 +18,8 @@ var rows: VBoxContainer
 var serial := -1
 var hide_at := 0.0
 var pinned := false
+# The tandem battle's standing (D-142), shown at the top of the panel.
+var battle_text := ""
 
 
 func _ready() -> void:
@@ -36,6 +38,14 @@ func _ready() -> void:
 	panel.visible = false
 	add_child(panel)
 	visible = false
+
+
+# Shows the battle's standing after a judged run, with the run's zones.
+func show_battle(text: String, d: Dictionary) -> void:
+	battle_text = text
+	_build(d)
+	panel.visible = true
+	hide_at = Time.get_ticks_msec() / 1000.0 + SHOW_AFTER_LAP_S
 
 
 func toggle_panel() -> void:
@@ -95,6 +105,9 @@ func update_from(d: Dictionary) -> void:
 func _build(d: Dictionary) -> void:
 	for c in rows.get_children():
 		c.queue_free()
+	if battle_text != "":
+		for line in battle_text.split("\n"):
+			_row(line, 20, Color(0.6, 1.0, 0.7))
 	var best: float = d.get("best", -1.0)
 	_row("Drift lap  %.1f / 100%s%s" % [d.lap_total, "" if d.lap_counted else "   (lap not counted)",
 		("   best %.1f" % best) if best >= 0.0 else ""], 20, Color(1.0, 0.85, 0.4))

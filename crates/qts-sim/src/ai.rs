@@ -143,6 +143,9 @@ pub struct AiDriver {
     stuck_t: f64,
     /// Times it pressed reset after getting stuck.
     pub resets: u32,
+    /// Share of its planned speed it holds outside a slide: 1 normally,
+    /// moved by a chase car keeping its gap to the lead (D-142).
+    pub speed_scale: f64,
 }
 
 impl AiDriver {
@@ -200,6 +203,7 @@ impl AiDriver {
             zone_gear_speed: None,
             stuck_t: 0.0,
             resets: 0,
+            speed_scale: 1.0,
         };
         ai.plan_speeds();
         Ok(ai)
@@ -230,6 +234,15 @@ impl AiDriver {
         let ground = session.track().ground_height(a[0], a[1]);
         session.car_mut().place(a[0], a[1], heading, ground);
         self.nearest = i;
+    }
+
+    /// Places the car `behind_m` back along its line from the start, for a
+    /// tandem chase car (D-142).
+    pub fn place_behind(&mut self, session: &mut Session, behind_m: f64) {
+        self.sync(session);
+        let n = self.line.len();
+        let back = ((behind_m / LINE_STEP_M) as usize) % n.max(1);
+        self.place_ahead(session, (n - back) as f64 * LINE_STEP_M);
     }
 
     /// The line it follows, world x and y every metre.
@@ -605,7 +618,7 @@ impl Driver for AiDriver {
         // Speed held by the pedals: planned speed a little way ahead.
         let ahead = (self.nearest + (speed * 0.3) as usize) % n;
         // Running wide of the line means more speed than grip: ease off.
-        let want = self.speed[ahead] - 2.0 * (side.abs() - 1.0).max(0.0);
+        let want = self.speed[ahead] * self.speed_scale - 2.0 * (side.abs() - 1.0).max(0.0);
         let error = want - speed;
         let (mut throttle, mut brake) = if error >= 0.0 {
             (clamp(0.25 + 0.35 * error, 0.0, 1.0), 0.0)

@@ -180,6 +180,8 @@ pub struct SimBridge {
     session_setup: Setup,
     /// The offline championship (D-139) and where it is saved.
     championship: Championship,
+    /// The tandem battle in progress (D-142).
+    battle: qts_sim::tandem::Battle,
     championship_path: Option<std::path::PathBuf>,
     pace_table: Option<PaceTable>,
     base: Base<RefCounted>,
@@ -1185,11 +1187,50 @@ impl SimBridge {
         self.after_record(r)
     }
 
-    /// Records the tandem event `index` from the chase score.
+    /// Records the tandem event `index` from the decided battle.
     #[func]
-    fn championship_record_tandem(&mut self, index: i64, score: f64) -> bool {
-        let r = self.championship.record_tandem(index as usize, score);
+    fn championship_record_battle(&mut self, index: i64) -> bool {
+        let r = self
+            .championship
+            .record_battle(index as usize, &self.battle);
         self.after_record(r)
+    }
+
+    /// Starts a tandem battle afresh (D-142).
+    #[func]
+    fn battle_reset(&mut self) {
+        self.battle = qts_sim::tandem::Battle::default();
+    }
+
+    /// Records the chase score of the run just driven, and returns
+    /// [`Self::battle`].
+    #[func]
+    fn battle_record(&mut self, chase_score: f64) -> VarDictionary {
+        self.battle.record(chase_score);
+        self.battle()
+    }
+
+    /// The battle: `run` (1 or 2, the next to drive), `chaser` ("player"
+    /// or "computer", next), `player_chase` and `computer_chase` (-1 until
+    /// driven), `replays`, `outcome` ("" until decided, "player",
+    /// "computer" or "one more time").
+    #[func]
+    fn battle(&self) -> VarDictionary {
+        use qts_sim::tandem::{BattleOutcome, Driver};
+        let b = &self.battle;
+        vd! {
+            "run" => i64::from(b.run()),
+            "chaser" => gstr(if b.next_chaser() == Driver::Player { "player" } else { "computer" }),
+            "player_chase" => b.player_chase.unwrap_or(-1.0),
+            "computer_chase" => b.computer_chase.unwrap_or(-1.0),
+            "replays" => i64::from(b.replays),
+            "outcome" => gstr(match b.outcome {
+                None => "",
+                Some(BattleOutcome::Winner(Driver::Player)) => "player",
+                Some(BattleOutcome::Winner(Driver::Computer)) => "computer",
+                Some(BattleOutcome::OneMoreTime) => "one more time",
+            }),
+        }
     }
 
     /// Clears every result and best lap.
