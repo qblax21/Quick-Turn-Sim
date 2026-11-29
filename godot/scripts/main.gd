@@ -215,6 +215,8 @@ func _ready() -> void:
 			_render_bench.call_deferred(arg.get_slice("=", 1))
 		elif arg.begins_with("--steam-kit="):
 			_steam_kit.call_deferred(arg.get_slice("=", 1))
+		elif arg.begins_with("--track-look="):
+			_track_look.call_deferred(arg.get_slice("=", 1))
 		elif arg.begins_with("--battle-check"):
 			_battle_check.call_deferred()
 		elif arg.begins_with("--wheel-loss-check"):
@@ -671,6 +673,23 @@ func _memory_check() -> void:
 		r.ram_peak_mb, r.ram_excl_video_mb, r.vram_godot_mb, r.vram_driver_mb, r.software_gpu, r.render_3d, r.frames])
 	for line in r.textures:
 		print("memory check texture: ", line)
+	get_tree().quit(0)
+
+
+# --track-look=ID (D-143): the computer drifts the Kestrel RC round a track
+# from the chase camera (no wheel is opened), with screenshots every 12 s
+# to user://bench/look_ID_N.png, for seeing a new track without driving it.
+func _track_look(track_id: String) -> void:
+	self_testing = true
+	_close_overlays()
+	_start_driving("coupe_kestrel_rc", track_id, false, false, settings.get_value("menu/ffb_preset"), "", false)
+	sim.set_ai_driver("drift", 0.9)
+	cockpit_view = false
+	DirAccess.make_dir_recursive_absolute("user://bench")
+	for i in 7:
+		await get_tree().create_timer(12.0).timeout
+		get_viewport().get_texture().get_image().save_png("user://bench/look_%s_%d.png" % [track_id, i + 1])
+	print("track look: shots in ", ProjectSettings.globalize_path("user://bench"))
 	get_tree().quit(0)
 
 
