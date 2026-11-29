@@ -410,6 +410,103 @@ fn cmd_cold_start(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
+/// Measures the computer's grip lap time against its pace on the
+/// championship's race tracks (D-139) and writes `data/ai/pace.toml`.
+fn cmd_pace_table() -> Result<(), String> {
+    use qts_sim::championship::measure_lap;
+    let root = data_root()?;
+    let cars = root.list("cars").map_err(|e| e.to_string())?;
+    let tracks = ["ridgeline_circuit", "harrow_drift_park"];
+    let paces: Vec<f64> = (0..=10).map(|i| 0.5 + 0.05 * f64::from(i)).collect();
+    let mut jobs = Vec::new();
+    for car in &cars {
+        for track in tracks {
+            for &pace in &paces {
+                jobs.push((jobs.len(), car.clone(), track.to_string(), pace));
+            }
+        }
+    }
+    let jobs = std::sync::Mutex::new(jobs);
+    let done = std::sync::Mutex::new(Vec::new());
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| loop {
+                let job = jobs.lock().unwrap_or_else(|p| p.into_inner()).pop();
+                let Some((i, car, track, pace)) = job else {
+                    break;
+                };
+                let lap = measure_lap(&root, &car, &track, pace);
+                eprintln!("{car} {track} {pace:.2}: {lap:?}");
+                done.lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .push((i, car, track, pace, lap));
+            });
+        }
+    });
+    let mut done = done.into_inner().unwrap_or_else(|p| p.into_inner());
+    done.sort_by_key(|d| d.0);
+    let mut out = String::from(
+        "# The computer's grip lap time against its pace (D-139), for matching\n\
+         # its pace to the player's best lap in the championship.\n\
+         # source: measured with `qts-sim pace-table`: an out lap from the\n\
+         # standing start, then one timed lap, no assists, default setup.\n\
+         # Paces whose lap broke the track limits or needed a reset are left out.\n\
+         # confidence: measured (in this simulator; re-measure when the physics changes)\n\
+         id = \"pace\"\n",
+    );
+    for (_, car, track, pace, lap) in done {
+        match lap? {
+            Some(t) => {
+                out += &format!(
+                    "\n[[row]]\ncar = \"{car}\"\ntrack = \"{track}\"\npace = {pace:.2}\nlap_s = {t:.3}\n"
+                );
+            }
+            None => println!("left out: {car} {track} pace {pace:.2}"),
+        }
+    }
+    let path = root.path().join("ai").join("pace.toml");
+    std::fs::create_dir_all(root.path().join("ai")).map_err(|e| e.to_string())?;
+    std::fs::write(&path, out).map_err(|e| e.to_string())?;
+    println!("wrote {}", path.display());
+    Ok(())
+}
+
+/// Checks the pace table: for each target lap time, the pace it gives and
+/// the lap the computer then drives (D-139).
+fn cmd_pace_check(args: &Args) -> Result<(), String> {
+    use qts_sim::championship::{measure_lap, PaceTable};
+    let root = data_root()?;
+    let car = args.required("car")?;
+    let track = args.required("track")?;
+    let table = PaceTable::load(&root)?;
+    let targets: Vec<f64> = args
+        .required("targets")?
+        .split(',')
+        .map(|t| t.trim().parse::<f64>().map_err(|e| e.to_string()))
+        .collect::<Result<_, _>>()?;
+    println!("target_s  pace   predicted_s  driven_s  error_s");
+    for t in targets {
+        let fit = table
+            .pace_for(car, track, t)
+            .ok_or_else(|| format!("no table for {car} on {track}"))?;
+        let lap = measure_lap(&root, car, track, fit.pace)?;
+        let driven = lap.map_or("  no lap".to_string(), |l| format!("{l:8.3}"));
+        let err = lap.map_or(String::new(), |l| format!("{:+7.3}", l - t));
+        println!(
+            "{t:8.3}  {:.3}  {:11.3}  {driven}  {err}{}",
+            fit.pace,
+            fit.predicted_s,
+            if fit.clamped {
+                "  (outside the table)"
+            } else {
+                ""
+            }
+        );
+    }
+    Ok(())
+}
+
 fn cmd_ai(args: &Args) -> Result<(), String> {
     use qts_sim::ai::{run_laps_recorded, AiConfig, AiDriver};
     let root = data_root()?;
@@ -1547,6 +1644,8 @@ fn main() -> ExitCode {
         "lap-compare" => cmd_lap_compare(&args).map(|()| true),
         "coach" => cmd_coach(&args).map(|()| true),
         "ai" => cmd_ai(&args).map(|()| true),
+        "pace-table" => cmd_pace_table().map(|()| true),
+        "pace-check" => cmd_pace_check(&args).map(|()| true),
         "cold-start" => cmd_cold_start(&args).map(|()| true),
         "setup-sheet" => cmd_setup_sheet(&args).map(|()| true),
         "tire-plots" => cmd_tire_plots(&args).map(|()| true),

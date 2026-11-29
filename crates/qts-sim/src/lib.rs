@@ -16,6 +16,7 @@
 //! The `qts-sim` binary in this crate is a thin command-line wrapper.
 
 pub mod ai;
+pub mod championship;
 pub mod coach;
 pub mod cold_start;
 pub mod data;

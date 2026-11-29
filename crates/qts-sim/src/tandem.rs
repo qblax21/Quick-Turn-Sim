@@ -221,6 +221,8 @@ pub struct TandemState {
     pub last_lap_total: f64,
     /// The zone that cost the most, in words.
     pub coach: Option<String>,
+    /// Laps judged so far (D-139).
+    pub laps: u32,
     /// Live gap to the lead, m.
     pub gap_m: f64,
 }
@@ -486,6 +488,7 @@ impl TandemJudge {
         let st = s.tandem.get_or_insert_with(TandemState::default);
         st.last_lap = lap;
         st.last_lap_total = total;
+        st.laps += 1;
         st.coach = coach;
         st.lap_so_far = 0.0;
     }

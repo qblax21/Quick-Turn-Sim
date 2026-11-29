@@ -122,6 +122,12 @@ sees in the demo is described in `DEMO.md`.
   the gain. Each FFB slider has a one-line explanation. Untested with a
   person at a real wheel.
 
+- **Offline championship** (D-139): three events against the computer
+  (Ridgeline race, Harrow race, Harrow tandem), 25/18 points, saved
+  locally. The computer's pace is set on a slider or matched to your best
+  lap through a measured pace table, which put its laps within 0.2 s of
+  the target on the Tern GT. Offered for the cars it laps cleanly (the
+  Tern GT and Tern GT LSD). The rule values are unverified.
 - **Render bench for testers** (D-125): `Run render bench.bat` in a
   packaged build writes a results file (machine, frame times, 1 % lows)
   to send back; a low-end variant caps the 3D at 720p. Since D-128 it also

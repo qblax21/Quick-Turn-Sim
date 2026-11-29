@@ -21,6 +21,7 @@ const ReplayPicker := preload("res://scripts/replay_picker.gd")
 const ReplayView := preload("res://scripts/replay_view.gd")
 const SteamKit := preload("res://scripts/steam_kit.gd")
 const Title := preload("res://scripts/title.gd")
+const ChampionshipScreen := preload("res://scripts/championship.gd")
 const PauseMenu := preload("res://scripts/pause_menu.gd")
 const Results := preload("res://scripts/results.gd")
 # Automatically saved session replays kept; older ones are deleted.
@@ -60,6 +61,12 @@ var session_replay := ""
 var replay_picker
 var replay_view
 var session_car := ""
+# The championship event being driven (D-139), -1 for none.
+var champ_index := -1
+var champ_kind := ""
+var champ_pace := 0.85
+var champ_note := ""
+var champ_screen
 var session_track := ""
 var world
 var car_view
@@ -98,6 +105,7 @@ func _ready() -> void:
 		return
 	sim.set_ghost_dir(ProjectSettings.globalize_path("user://ghosts"))
 	sim.set_setup_dir(ProjectSettings.globalize_path("user://setups"))
+	sim.championship_open(ProjectSettings.globalize_path("user://championship.txt"))
 
 	settings = Settings.new()
 	add_child(settings)
@@ -188,6 +196,8 @@ func _ready() -> void:
 			_render_bench.call_deferred(arg.get_slice("=", 1))
 		elif arg.begins_with("--steam-kit="):
 			_steam_kit.call_deferred(arg.get_slice("=", 1))
+		elif arg.begins_with("--championship-check"):
+			_championship_check.call_deferred()
 		elif arg.begins_with("--memory-check"):
 			_memory_check.call_deferred()
 		elif arg.begins_with("--title-shot="):
@@ -640,6 +650,51 @@ func _memory_check() -> void:
 	get_tree().quit(0)
 
 
+# --championship-check (D-139): the championship screen, then its Harrow
+# race end to end with the computer driving your car at pace 0.9 against
+# the computer car at the slider's pace, then the screen with the result.
+# Uses a save of its own, with the first event already run.
+func _championship_check() -> void:
+	self_testing = true
+	var path := ProjectSettings.globalize_path("user://championship_check.txt")
+	# --champ-match: a best lap on file (from an earlier check run) and the
+	# computer's pace matched to it.
+	var matching := "--champ-match" in OS.get_cmdline_user_args()
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	# --champ-tandem: both races already run, so the tandem is next, with
+	# your car drifting.
+	var tandem := "--champ-tandem" in OS.get_cmdline_user_args()
+	f.store_string("qts-championship 1\nresult 0 18 25 Lost: set by the check\n" + ("best hatch_tern_gt__harrow_drift_park 72.553\n" if matching else "") + ("result 1 25 18 Won: set by the check\n" if tandem else ""))
+	f.close()
+	sim.championship_open(path)
+	var kept: Dictionary = settings.values.duplicate()
+	settings.set_value("championship/match_best", matching)
+	settings.set_value("menu/car", "hatch_tern_gt")
+	_show_championship("")
+	for i in 3:
+		await get_tree().process_frame
+	DirAccess.make_dir_recursive_absolute("user://bench")
+	get_viewport().get_texture().get_image().save_png("user://bench/championship_before.png")
+	champ_screen._on_start()
+	sim.set_ai_driver("drift" if tandem else "grip", 0.9)
+	var began := Time.get_ticks_msec()
+	while champ_screen == null and Time.get_ticks_msec() - began < 400000:
+		await get_tree().process_frame
+	if champ_screen == null:
+		print("championship check: no result after 400 s")
+		get_tree().quit(1)
+		return
+	for i in 3:
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("user://bench/championship_after.png")
+	print("championship check: result\n", champ_screen.last_result)
+	print("championship check: save\n", FileAccess.get_file_as_string(path))
+	print("championship check: shots in ", ProjectSettings.globalize_path("user://bench"))
+	settings.values = kept
+	settings.save()
+	get_tree().quit(0)
+
+
 # One plain-text file a tester can send back: the machine, then one block
 # per preset.
 func _write_bench_results(results: Array, low_end: bool) -> String:
@@ -703,16 +758,87 @@ func _fatal(message: String) -> void:
 
 # The title screen is where every other screen returns to.
 func _show_menu() -> void:
+	champ_index = -1
 	_clear_session()
 	_close_overlays()
 	_show_scenery()
 	title = Title.new()
 	title.setup(sim)
 	title.drive_requested.connect(_show_select)
+	title.championship_requested.connect(_show_championship.bind(""))
 	title.replays_requested.connect(_show_replays)
 	title.controls_requested.connect(_show_input_setup)
 	title.settings_requested.connect(_show_settings)
 	add_child(title)
+
+
+# The offline championship (D-139). `result_text` tells how the event just
+# driven went.
+func _show_championship(result_text: String) -> void:
+	champ_index = -1
+	_close_overlays()
+	_show_scenery()
+	champ_screen = ChampionshipScreen.new()
+	champ_screen.setup(sim, settings, result_text)
+	champ_screen.start_requested.connect(_start_championship_event)
+	champ_screen.back_requested.connect(_show_menu)
+	add_child(champ_screen)
+
+
+func _start_championship_event(index: int, car_id: String, pace: float, note: String) -> void:
+	var event: Dictionary = sim.championship().events[index]
+	var device := ""
+	for d in sim.ffb_devices():
+		if d.force_feedback:
+			device = d.id
+			break
+	_close_overlays()
+	champ_index = index
+	champ_kind = event.kind
+	champ_pace = pace
+	champ_note = note
+	_start_driving(car_id, event.track, settings.get_value("menu/auto_clutch"), settings.get_value("menu/auto_shift"), settings.get_value("menu/ffb_preset"), device, false)
+
+
+# Ends the championship event once the core has a result: the race is
+# finished, or the tandem lap judged.
+func _check_championship() -> void:
+	if champ_index < 0:
+		return
+	var text := ""
+	if champ_kind == "race":
+		var race: Dictionary = sim.race()
+		if not race.get("finished", false):
+			return
+		sim.championship_record_race(champ_index, session_car)
+		text = _race_report(race)
+	else:
+		var drift: Dictionary = sim.drift()
+		if not drift.get("has_tandem", false) or drift.tandem.get("laps", 0) < 1:
+			return
+		var score: float = drift.tandem.lap_total
+		sim.championship_record_tandem(champ_index, score)
+		text = "Tandem chase score %.1f." % score
+	_clear_session()
+	_show_championship(text)
+
+
+func _race_report(race: Dictionary) -> String:
+	var lines: Array[String] = []
+	var who: String = race.winner
+	lines.append("You won." if who == "player" else ("Dead heat." if who == "dead heat" else "The computer won."))
+	for side in [["You", "player"], ["Computer", "computer"]]:
+		var laps: PackedFloat64Array = race[side[1] + "_laps"]
+		var parts: Array[String] = []
+		for t in laps:
+			parts.append(ChampionshipScreen._clock(t))
+		var total: float = race[side[1] + "_time"]
+		lines.append("%s: %s, laps %s%s" % [side[0],
+			ChampionshipScreen._clock(total) if total >= 0.0 else "did not finish",
+			", ".join(parts),
+			", %d off the limits (+5 s each)" % race[side[1] + "_invalid"] if race[side[1] + "_invalid"] > 0 else ""])
+	lines.append("Computer pace %.2f. %s" % [champ_pace, champ_note])
+	return "\n".join(lines)
 
 
 func _show_select() -> void:
@@ -796,9 +922,10 @@ func _scenery_point(s_index: float) -> Vector3:
 # Removes the title, selection, pause and results screens.
 func _close_overlays() -> void:
 	_close_menu()
-	for node in [title, pause_menu, results]:
+	for node in [title, pause_menu, results, champ_screen]:
 		if node:
 			node.queue_free()
+	champ_screen = null
 	title = null
 	pause_menu = null
 	results = null
@@ -1121,6 +1248,9 @@ func _process(delta: float) -> void:
 	var car_xform: Transform3D = sim.car_transform()
 	var values: Dictionary = sim.hud()
 	_note_laps(values)
+	_check_championship()
+	if not sim.is_running():
+		return
 	car_view.update(car_xform, sim.wheel_states(), values.get("steering_wheel_angle", 0.0))
 	world.update_cones(sim.cones_down())
 	skid_marks.update(car_xform, sim.wheel_states(), values)
@@ -1148,11 +1278,19 @@ func _process(delta: float) -> void:
 # zones, grip laps elsewhere.
 func _add_computer_car(info: Dictionary) -> void:
 	var choice: int = settings.get_value("menu/computer_car")
-	if choice == 0 or self_testing:
+	if champ_index >= 0:
+		choice = 1 if champ_kind == "race" else 2
+	if choice == 0 or (self_testing and champ_index < 0):
 		return
 	# D-137: 10 m, inside the tandem judge's 15 m "lost the lead" gap.
 	var ahead := 10.0 if choice == 2 else 0.0
-	if not sim.set_opponent(session_car, "drift", 0.85, ahead):
+	if champ_index >= 0 and champ_kind == "race":
+		# D-139: grip laps beside you, racing over the event's laps.
+		var laps: int = sim.championship().events[champ_index].laps
+		if not sim.set_race_opponent(session_car, champ_pace, laps):
+			push_warning("championship race: " + sim.last_error())
+			return
+	elif not sim.set_opponent(session_car, "drift", 0.85, ahead):
 		if not sim.set_opponent(session_car, "grip", 0.85, ahead):
 			push_warning("computer car: " + sim.last_error())
 			return
