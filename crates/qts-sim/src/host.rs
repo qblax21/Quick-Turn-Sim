@@ -362,6 +362,8 @@ pub struct Opponent {
     /// True for a tandem lead (started ahead), judged by the tandem judge
     /// (D-137).
     pub lead: bool,
+    /// A race against the player, timed from the first step (D-139).
+    pub race: Option<crate::championship::RaceJudge>,
 }
 
 impl Opponent {
@@ -375,7 +377,15 @@ impl Opponent {
             session,
             driver,
             lead: ahead_m > 0.0,
+            race: None,
         }
+    }
+
+    /// The same, racing the player over `laps` laps (D-139).
+    #[must_use]
+    pub fn racing(mut self, laps: u32) -> Self {
+        self.race = Some(crate::championship::RaceJudge::new(laps));
+        self
     }
 }
 
@@ -495,6 +505,7 @@ struct Published {
     cones_down: Vec<bool>,
     ghost: Option<RenderPose>,
     opponent: Option<RenderPose>,
+    race: Option<crate::championship::RaceState>,
     ghost_time_s: f64,
     ghost_score: Option<f64>,
     ghost_delta_s: Option<f64>,
@@ -528,6 +539,7 @@ impl Shared {
                 cones_down: session.timing().cone_down.clone(),
                 ghost: None,
                 opponent: None,
+                race: None,
                 ghost_time_s: 0.0,
                 ghost_score: None,
                 ghost_delta_s: None,
@@ -667,6 +679,11 @@ impl RealtimeHost {
     /// Pose of the computer-driven car, if there is one (D-122).
     pub fn opponent(&self) -> Option<RenderPose> {
         lock(&self.shared.published).opponent
+    }
+
+    /// The race against the computer, if one is on (D-139).
+    pub fn race(&self) -> Option<crate::championship::RaceState> {
+        lock(&self.shared.published).race.clone()
     }
 
     /// Drift score of the ghost's lap, on a track with judged corners.
@@ -1292,6 +1309,9 @@ impl SimThread {
             if let Some(j) = self.tandem.as_mut() {
                 j.observe(&self.session, &o.session);
             }
+            if let Some(r) = o.race.as_mut() {
+                r.observe(&self.session, &o.session);
+            }
         }
         let score = self.drift.just_counted();
         if self
@@ -1397,6 +1417,11 @@ impl SimThread {
                     (Some(a), Some(b)) => Some(RenderPose::lerp(&a, &b, p.alpha)),
                     _ => None,
                 };
+                p.race = self
+                    .opponent
+                    .as_ref()
+                    .and_then(|o| o.race.as_ref())
+                    .map(|r| r.state().clone());
                 p.ghost_time_s = self.ghost.best().map_or(0.0, GhostLap::seconds);
                 p.ghost_delta_s = self.ghost.delta_s();
                 p.ghost_score = self.ghost.best().and_then(|b| b.drift_score);

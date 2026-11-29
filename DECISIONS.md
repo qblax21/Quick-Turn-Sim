@@ -3563,3 +3563,85 @@ at 100 Hz, offline, and adds only three numbers per sample.
   - The baseline and CI reference were updated from this run.
 - **New bench options:** `--bench-soak` (drive to `--bench-seconds`, up to
   an hour, past the lap's end) and `--bench-vsync`.
+
+## D-139 An offline championship against the computer
+
+- **What it is:** a "Championship" entry on the title screen.
+  - **Three events, in order:** Ridgeline race (3 laps), Harrow race (3
+    laps) and Harrow tandem (one judged lap chasing the computer's lead,
+    D-137).
+  - **Races:** from a standing start beside the computer car (D-122),
+    with no contact between the two. A lap is each pass of the line, the
+    first from the grid. The race ends when both cars are home, or 60 s
+    after the first one; a car not home by then is second.
+  - **Points:** 25 for first and 18 for second.
+  - **Penalty:** 5 s added for each lap that broke the track limits.
+  - **Tandem:** the event is won with a chase score of 60 or more.
+  - **Your car:** you pick it, and the computer drives the same model.
+  - **The core does the work** (`crates/qts-sim/src/championship.rs`):
+    the timing, results and points. Godot shows the screen.
+  - **Saved locally** to `user://championship.txt`, in plain text, after
+    each result. Nothing goes online.
+- **Unverified rule values, all this project's own:** the race length,
+  the 60 s wait, the 5 s penalty and the tandem pass mark.
+  - The 25/18 split is Formula One's top two places, borrowed for a field
+    of two.
+  - The tandem pass mark is a stand-in until the battle mode (next item)
+    replaces it.
+- **The computer's pace.**
+  - **A slider** from 0.3 to 1: a share of its estimated grip limit
+    (D-122).
+  - **Or "match my best lap":** on each race track it takes your best
+    clean championship lap there. Failing that, it takes your saved
+    best-lap ghost, except on a drift track, where the ghost is the
+    best-scored lap rather than the fastest.
+  - **The tandem lead** keeps its 0.85 judging pace (D-137).
+- **Matching, measured not searched:** the computer laps at about 11
+  times real time headless, so finding a pace by trial laps would take
+  minutes.
+  - **The pace table:** `qts-sim pace-table` drives every car at paces
+    0.5 to 1 in steps of 0.05 on both race tracks, an out lap then one
+    timed lap. It took about 4 minutes on 12 threads, and the results are
+    kept in `data/ai/pace.toml`.
+  - **Matching** interpolates the table between the two measured points
+    around your lap. A lap faster or slower than the table covers takes
+    its nearest end, and the screen says so.
+  - **When to re-measure:** the table is in this simulator's own terms,
+    so it should be measured again when the physics changes. The test
+    below fails when it drifts.
+- **How well the pace matches** (`qts-sim pace-check`: the pace the table
+  gives for a target lap, then the computer's lap at that pace).
+
+  | Car, track | Targets | Driven minus target |
+  |---|---|---|
+  | Tern GT, Ridgeline | 105.5 to 125 s (5) | -0.075 to +0.020 s |
+  | Tern GT, Harrow | 72 to 86 s (5) | -0.187 to +0.053 s |
+  | Halden E4, Ridgeline | 106 to 120 s (3) | -0.083 to -0.021 s |
+  | Halden E4, either | 103.5 s Ridgeline, 72 s Harrow | no lap: the computer lost it |
+
+  - **In the game** (`--championship-check`, Harrow race, Tern GT, with
+    the computer driving your car at pace 0.9 as a stand-in player):
+    - **By hand, pace 0.80:** the computer lapped 74.880 and 74.936 s,
+      against the table's 74.9 s.
+    - **Matched to your best, 72.553 s:** the table gave pace 0.90, and
+      the computer lapped 72.542 and 72.654 s, within 0.11 s.
+    - **The lap from the grid** was 2.4 s quicker for the computer
+      (79.5 s against 82.0 s). Your car keeps its assists (automatic
+      clutch and gears), and the computer has none.
+  - **No real person drove these laps.** A person's laps vary more from
+    lap to lap than the computer's do.
+- **Cars offered:** only those the computer laps cleanly at all 11
+  measured paces on both race tracks. These are the Tern GT and the
+  Tern GT LSD (the demo has the Tern GT).
+  - **Kestrel RC (rear drive):** on grip laps the computer needs resets
+    on Ridgeline and lost the lap at every pace.
+  - **Halden E4:** it lost the lap at 3 paces on Ridgeline and 4 on
+    Harrow, and at some paces in between that the table had covered.
+  - Both are limits of the grip driver (D-122), not of the championship.
+- **Tests:**
+  - `tests/championship.rs`:
+    - two computer cars race two laps of Harrow, and the faster one
+      wins;
+    - a target between two table points is driven within 1.5 s;
+  - unit tests for interpolation, clamping, points and the save file.
+- **Size:** the pace table is 4 KB, and the championship adds no assets.

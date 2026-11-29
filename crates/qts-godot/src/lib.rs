@@ -27,6 +27,7 @@ use qts_core::input::{InputFrame, GEAR_NO_REQUEST};
 use qts_ffb::FfbConfig;
 use qts_ffb::InputSource;
 use qts_sim::ai::{AiConfig, AiDriver};
+use qts_sim::championship::{Championship, EventKind, PaceTable, RaceState, Winner, EVENTS};
 use qts_sim::direct_input::{
     AxisAction, AxisBinding, ButtonAction, ButtonBinding, DirectInputMap, DirectInputs, PedalShape,
 };
@@ -177,6 +178,10 @@ pub struct SimBridge {
     next_setup: Setup,
     /// Setup of the running session.
     session_setup: Setup,
+    /// The offline championship (D-139) and where it is saved.
+    championship: Championship,
+    championship_path: Option<std::path::PathBuf>,
+    pace_table: Option<PaceTable>,
     base: Base<RefCounted>,
 }
 
@@ -923,6 +928,7 @@ impl SimBridge {
                 "lap_so_far" => t.lap_so_far,
                 "lap_total" => t.last_lap_total,
                 "coach" => gstr(t.coach.as_deref().unwrap_or("")),
+                "laps" => i64::from(t.laps),
                 "zones" => zones,
             }
         });
@@ -1043,10 +1049,42 @@ impl SimBridge {
     /// tandem lead. It has no assists and no contact with the player's car.
     #[func]
     fn set_opponent(&mut self, car_id: GString, mode: GString, pace: f64, ahead_m: f64) -> bool {
+        self.make_opponent(&car_id.to_string(), &mode.to_string(), pace, ahead_m, 0)
+    }
+
+    /// A computer car on grip laps beside the player, racing over `laps`
+    /// laps (D-139); [`Self::race`] reads how it stands.
+    #[func]
+    fn set_race_opponent(&mut self, car_id: GString, pace: f64, laps: i64) -> bool {
+        let laps = u32::try_from(laps.clamp(1, 50)).unwrap_or(1);
+        self.make_opponent(&car_id.to_string(), "grip", pace, 0.0, laps)
+    }
+
+    /// The race against the computer (D-139): `active`, `laps`,
+    /// `player_laps` and `computer_laps` (seconds, the first from the
+    /// grid), `player_time` and `computer_time` (with penalties, -1 until
+    /// home), `player_invalid`, `computer_invalid`, `finished`, `winner`
+    /// ("player", "computer", "dead heat" or "").
+    #[func]
+    fn race(&self) -> VarDictionary {
+        let Some(r) = self.host.as_ref().and_then(RealtimeHost::race) else {
+            return vd! { "active" => false };
+        };
+        race_dict(&r)
+    }
+
+    fn make_opponent(
+        &mut self,
+        car_id: &str,
+        mode: &str,
+        pace: f64,
+        ahead_m: f64,
+        laps: u32,
+    ) -> bool {
         if self.host.is_none() {
             return false;
         }
-        let config = match ai_config(&mode.to_string(), pace) {
+        let config = match ai_config(mode, pace) {
             Ok(Some(c)) => c,
             Ok(None) => {
                 self.send_opponent(None);
@@ -1065,16 +1103,12 @@ impl SimBridge {
             .as_ref()
             .map(|l| l.track.def().id.clone())
             .unwrap_or_default();
-        let made = Session::from_data(
-            &root,
-            &car_id.to_string(),
-            &track_id,
-            AiDriver::session_config(),
-        )
-        .and_then(|session| {
-            let driver = AiDriver::new(session.track(), config)?;
-            Ok(Opponent::new(session, driver, ahead_m))
-        });
+        let made = Session::from_data(&root, car_id, &track_id, AiDriver::session_config())
+            .and_then(|session| {
+                let driver = AiDriver::new(session.track(), config)?;
+                let o = Opponent::new(session, driver, ahead_m);
+                Ok(if laps > 0 { o.racing(laps) } else { o })
+            });
         match made {
             Ok(o) => {
                 self.send_opponent(Some(Box::new(o)));
@@ -1084,6 +1118,150 @@ impl SimBridge {
                 self.last_error = e;
                 false
             }
+        }
+    }
+
+    /// Opens the championship saved at `path` (D-139), or starts a fresh
+    /// one there. Progress is saved after each result.
+    #[func]
+    fn championship_open(&mut self, path: GString) -> bool {
+        let path = std::path::PathBuf::from(path.to_string());
+        self.championship = match std::fs::read_to_string(&path) {
+            Ok(text) => match Championship::from_text(&text) {
+                Ok(c) => c,
+                Err(e) => {
+                    self.last_error = format!("{}: {e}", path.display());
+                    Championship::default()
+                }
+            },
+            Err(_) => Championship::default(),
+        };
+        self.championship_path = Some(path);
+        true
+    }
+
+    /// The championship: `events` (each `name`, `track`, `kind` "race" or
+    /// "tandem", `laps`, `done`, `summary`, `player_points`,
+    /// `computer_points`), `player` and `computer` points, `next` (index
+    /// of the next event, -1 when all are done).
+    #[func]
+    fn championship(&self) -> VarDictionary {
+        let mut events: Array<VarDictionary> = Array::new();
+        for (e, r) in EVENTS.iter().zip(&self.championship.results) {
+            let (kind, laps) = match e.kind {
+                EventKind::Race { laps } => ("race", i64::from(laps)),
+                EventKind::Tandem => ("tandem", 1),
+            };
+            events.push(&vd! {
+                "name" => gstr(e.name),
+                "track" => gstr(e.track),
+                "kind" => gstr(kind),
+                "laps" => laps,
+                "done" => r.is_some(),
+                "summary" => gstr(r.as_ref().map_or("", |r| r.summary.as_str())),
+                "player_points" => r.as_ref().map_or(0, |r| i64::from(r.player_points)),
+                "computer_points" => r.as_ref().map_or(0, |r| i64::from(r.computer_points)),
+            });
+        }
+        let (p, c) = self.championship.standings();
+        vd! {
+            "events" => events,
+            "player" => i64::from(p),
+            "computer" => i64::from(c),
+            "next" => self.championship.next_event().map_or(-1, |i| i as i64),
+        }
+    }
+
+    /// Records the finished race of the running session as event `index`.
+    #[func]
+    fn championship_record_race(&mut self, index: i64, car_id: GString) -> bool {
+        let Some(race) = self.host.as_ref().and_then(RealtimeHost::race) else {
+            self.last_error = "no race is running".into();
+            return false;
+        };
+        let r = self
+            .championship
+            .record_race(index as usize, &car_id.to_string(), &race);
+        self.after_record(r)
+    }
+
+    /// Records the tandem event `index` from the chase score.
+    #[func]
+    fn championship_record_tandem(&mut self, index: i64, score: f64) -> bool {
+        let r = self.championship.record_tandem(index as usize, score);
+        self.after_record(r)
+    }
+
+    /// Clears every result and best lap.
+    #[func]
+    fn championship_reset(&mut self) -> bool {
+        self.championship = Championship::default();
+        self.after_record(Ok(()))
+    }
+
+    /// The player's best lap on `car_id` and `track_id`, seconds, or 0: a
+    /// clean championship race lap, else the saved best-lap ghost on a
+    /// track without judged corners (there the ghost is the best-scored
+    /// lap, not the fastest).
+    #[func]
+    fn championship_best_lap(&self, car_id: GString, track_id: GString) -> f64 {
+        let (car, track) = (car_id.to_string(), track_id.to_string());
+        if let Some(t) = self.championship.best_lap(&car, &track) {
+            return t;
+        }
+        self.ghost_dir
+            .as_ref()
+            .and_then(|d| std::fs::read(d.join(format!("{car}__{track}.ghost"))).ok())
+            .and_then(|b| qts_sim::ghost::GhostLap::from_bytes(&b).ok())
+            .filter(|g| g.drift_score.is_none())
+            .map_or(0.0, |g| g.seconds())
+    }
+
+    /// Cars the championship offers (D-139): those the computer laps
+    /// cleanly at every measured pace on both race tracks.
+    #[func]
+    fn championship_cars(&mut self) -> PackedStringArray {
+        let Some(root) = self.root() else {
+            return PackedStringArray::new();
+        };
+        if self.pace_table.is_none() {
+            self.pace_table = PaceTable::load(&root).ok();
+        }
+        let all = root.list("cars").unwrap_or_default();
+        let cars = self
+            .pace_table
+            .as_ref()
+            .map(|t| Championship::cars(t, &all))
+            .unwrap_or_default();
+        cars.iter().map(|c| GString::from(c.as_str())).collect()
+    }
+
+    /// The computer's pace for a target lap time (D-139), from the
+    /// measured pace table: `ok`, `pace`, `predicted` (seconds), `clamped`
+    /// (the target is outside the table), or `ok` false.
+    #[func]
+    fn ai_pace_for(&mut self, car_id: GString, track_id: GString, target_s: f64) -> VarDictionary {
+        if self.pace_table.is_none() {
+            let Some(root) = self.root() else {
+                return vd! { "ok" => false };
+            };
+            match PaceTable::load(&root) {
+                Ok(t) => self.pace_table = Some(t),
+                Err(e) => {
+                    self.last_error = e;
+                    return vd! { "ok" => false };
+                }
+            }
+        }
+        let fit = self
+            .pace_table
+            .as_ref()
+            .and_then(|t| t.pace_for(&car_id.to_string(), &track_id.to_string(), target_s));
+        match fit {
+            Some(f) => vd! {
+                "ok" => true, "pace" => f.pace, "predicted" => f.predicted_s, "clamped" => f.clamped,
+            },
+            None => vd! { "ok" => false },
         }
     }
 
@@ -2257,6 +2435,27 @@ impl SimBridge {
 }
 
 /// AI settings from a mode name (D-122): "" for none.
+fn race_dict(r: &RaceState) -> VarDictionary {
+    let laps = |v: &[f64]| PackedFloat64Array::from(v);
+    vd! {
+        "active" => true,
+        "laps" => i64::from(r.laps),
+        "player_laps" => laps(&r.player_laps),
+        "computer_laps" => laps(&r.computer_laps),
+        "player_time" => r.player_time.unwrap_or(-1.0),
+        "computer_time" => r.computer_time.unwrap_or(-1.0),
+        "player_invalid" => i64::from(r.player_invalid),
+        "computer_invalid" => i64::from(r.computer_invalid),
+        "finished" => r.finished,
+        "winner" => gstr(match r.winner {
+            Some(Winner::Player) => "player",
+            Some(Winner::Computer) => "computer",
+            Some(Winner::DeadHeat) => "dead heat",
+            None => "",
+        }),
+    }
+}
+
 fn ai_config(mode: &str, pace: f64) -> Result<Option<AiConfig>, String> {
     match mode {
         "" => Ok(None),
@@ -2267,6 +2466,26 @@ fn ai_config(mode: &str, pace: f64) -> Result<Option<AiConfig>, String> {
 }
 
 impl SimBridge {
+    fn after_record(&mut self, r: Result<(), String>) -> bool {
+        if let Err(e) = r {
+            self.last_error = e;
+            return false;
+        }
+        let Some(path) = &self.championship_path else {
+            return true;
+        };
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        match std::fs::write(path, self.championship.to_text()) {
+            Ok(()) => true,
+            Err(e) => {
+                self.last_error = format!("{}: {e}", path.display());
+                false
+            }
+        }
+    }
+
     fn send_opponent(&self, opponent: Option<Box<Opponent>>) {
         if let Some(host) = &self.host {
             host.send(HostCommand::SetOpponent(opponent));

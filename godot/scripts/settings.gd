@@ -41,6 +41,9 @@ const DEFAULTS := {
 	# 0 none, 1 opponent, 2 tandem lead (D-122).
 	"menu/computer_car": 0,
 	"menu/ffb_preset": "",
+	# The offline championship (D-139).
+	"championship/pace": 0.8,
+	"championship/match_best": true,
 	"ffb/wheel_model": "",
 	"ffb/match_rotation": true,
 	"input/wizard_done": false,
