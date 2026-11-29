@@ -357,8 +357,7 @@ pub struct HostStatus {
 
 /// A second car driven by the computer (D-122): an opponent or a tandem
 /// lead. It runs its own session on the same track, stepped with the
-/// player's, and does not touch the player's car: there is no contact
-/// between the two.
+/// player's. Since D-144 the two bodies touch: see [`crate::contact`].
 pub struct Opponent {
     /// Its session.
     pub session: Session,
@@ -862,6 +861,8 @@ struct SimThread {
     opponent: Option<Box<Opponent>>,
     opponent_prev: Option<RenderPose>,
     opponent_cur: Option<RenderPose>,
+    /// Contact with the other car this tick (D-144).
+    contact: Option<crate::contact::Contact>,
     coach: crate::coach::CoachRecorder,
     drift: crate::drift::DriftJudge,
     tandem: Option<crate::tandem::TandemJudge>,
@@ -950,6 +951,7 @@ impl SimThread {
             opponent: None,
             opponent_prev: None,
             opponent_cur: None,
+            contact: None,
             ghost: if session.track().def().drift.is_some() {
                 GhostRecorder::by_drift_score(saved)
             } else {
@@ -1396,6 +1398,12 @@ impl SimThread {
                 frame.steer = (steer * f64::from(AXIS_MAX)).round() as i16;
             }
         }
+        // Contact with the other car (D-144), from both states before
+        // either steps.
+        self.contact = match self.opponent.as_mut() {
+            Some(o) => crate::contact::apply(&mut self.session, &mut o.session),
+            None => None,
+        };
         self.session.step(&frame);
         self.last_frame = frame;
         let stepped = Instant::now();
@@ -1485,6 +1493,7 @@ impl SimThread {
             if o.chase {
                 o.driver.speed_scale = crate::tandem::chase_speed_scale(&o.session, &self.session);
             }
+            o.driver.rival = Some(crate::ai::Rival::of(&self.session));
             let f = o.driver.frame(&o.session);
             o.session.step(&f);
             self.opponent_prev = self.opponent_cur;

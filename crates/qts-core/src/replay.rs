@@ -18,7 +18,7 @@ use std::fmt;
 pub const REPLAY_MAGIC: [u8; 4] = *b"SRPL";
 
 /// Version of the replay container layout.
-pub const REPLAY_FORMAT_VERSION: u32 = 2;
+pub const REPLAY_FORMAT_VERSION: u32 = 3;
 
 /// Metadata stored at the start of a replay.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,6 +54,9 @@ pub struct Replay {
     /// State hash after ticks `hash_interval`, `2 * hash_interval`, …
     /// counted from the start of the recording.
     pub hashes: Vec<u64>,
+    /// Outside pushes (D-144), by frame index, as the bits of the six
+    /// numbers: only the frames that had one. Added in format version 3.
+    pub pushes: Vec<(u64, [u64; 6])>,
 }
 
 /// Error from decoding or verifying a replay.
@@ -127,6 +130,7 @@ impl ReplayRecorder {
                 initial_snapshot: snapshot_bytes(sim),
                 frames: Vec::new(),
                 hashes: Vec::new(),
+                pushes: Vec::new(),
             },
         }
     }
@@ -134,6 +138,10 @@ impl ReplayRecorder {
     /// Records the frame that was just simulated. Call once per tick,
     /// immediately after `sim.step(&frame)`.
     pub fn record<S: Simulation>(&mut self, frame: InputFrame, sim: &S) {
+        if let Some(p) = sim.last_push() {
+            let index = self.replay.frames.len() as u64;
+            self.replay.pushes.push((index, p.map(f64::to_bits)));
+        }
         self.replay.frames.push(frame);
         let n = self.replay.frames.len() as u64;
         if n % u64::from(self.replay.header.hash_interval) == 0 {
@@ -180,6 +188,13 @@ impl Replay {
         for &h in &self.hashes {
             w.write_u64(h);
         }
+        w.write_u64(self.pushes.len() as u64);
+        for (i, p) in &self.pushes {
+            w.write_u64(*i);
+            for &b in p {
+                w.write_u64(b);
+            }
+        }
         w.into_bytes()
     }
 
@@ -223,12 +238,28 @@ impl Replay {
         for _ in 0..hash_count {
             hashes.push(r.read_u64()?);
         }
+        let mut pushes = Vec::new();
+        if version >= 3 {
+            let count = r.read_u64()? as usize;
+            if count > r.remaining() / 56 {
+                return Err(ReplayError::Corrupt(SnapshotError::UnexpectedEnd));
+            }
+            for _ in 0..count {
+                let i = r.read_u64()?;
+                let mut p = [0u64; 6];
+                for b in &mut p {
+                    *b = r.read_u64()?;
+                }
+                pushes.push((i, p));
+            }
+        }
         r.finish()?;
         Ok(Self {
             header,
             initial_snapshot,
             frames,
             hashes,
+            pushes,
         })
     }
 
@@ -250,7 +281,17 @@ impl Replay {
         let interval = u64::from(self.header.hash_interval.max(1));
         let mut first_mismatch = None;
         let mut checkpoints = 0usize;
+        let mut pushes = self.pushes.iter().peekable();
         for (i, frame) in self.frames.iter().enumerate() {
+            let push = match pushes.peek() {
+                Some((at, p)) if *at == i as u64 => {
+                    let p = p.map(f64::from_bits);
+                    pushes.next();
+                    Some(p)
+                }
+                _ => None,
+            };
+            sim.set_push(push);
             sim.step(frame);
             let n = i as u64 + 1;
             if n % interval == 0 {
@@ -420,9 +461,14 @@ front.camber_deg = -1.5
         let back = Replay::from_bytes(&replay.to_bytes()).unwrap();
         assert_eq!(back, replay);
 
-        // A version 1 file is the same without the setup string.
+        // A version 2 file is a version 3 one without the push list (here
+        // empty: its 8-byte count), and version 1 is that without the
+        // setup string.
         replay.header.setup = String::new();
-        let v2 = replay.to_bytes();
+        let v3 = replay.to_bytes();
+        let mut v2 = v3[..v3.len() - 8].to_vec();
+        v2[4..8].copy_from_slice(&2u32.to_le_bytes());
+        assert_eq!(Replay::from_bytes(&v2).unwrap(), replay);
         let mut w = StateWriter::recording();
         w.write_str(&replay.header.build_id);
         let build_len = w.into_bytes().len();
@@ -440,5 +486,13 @@ front.camber_deg = -1.5
         v1.extend_from_slice(&v2[setup_at + empty_len..]);
         v1[4..8].copy_from_slice(&1u32.to_le_bytes());
         assert_eq!(Replay::from_bytes(&v1).unwrap(), replay);
+    }
+
+    #[test]
+    fn pushes_are_stored_by_frame() {
+        let (mut replay, _) = record(30);
+        replay.pushes = vec![(3, [1.5f64, -2.0, 0.1, 900.0, -40.0, 0.0].map(f64::to_bits))];
+        let back = Replay::from_bytes(&replay.to_bytes()).unwrap();
+        assert_eq!(back, replay);
     }
 }

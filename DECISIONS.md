@@ -3889,3 +3889,76 @@ at 100 Hz, offline, and adds only three numbers per sample.
   screenshots.
 - **Not in the demo** (its tracks are Harrow and Ridgeline), and not one
   of the championship's events.
+
+## D-144 Car-to-car contact through the bodies, and clean computer racing
+
+- **What was asked:** physical contact between the player and the
+  computer's car through the tyres and suspension, not a whole-car rigid
+  stop; a computer driver that leaves a car's width, does not turn in on
+  you and backs out of a lost corner; a test of 20 side-by-side corners
+  on Ridgeline counting contacts; replays still reproducing.
+- **Before:** the two cars did not touch at all (D-122). Each ran its
+  own session and the computer's passed through yours. Trees and
+  barriers use a rigid impulse (D-097), which was not reused.
+- **The contact** (`qts-sim/src/contact.rs`):
+  - **Geometry:** each body is the rectangle already used for trees and
+    barriers. Every corner of one inside the other is a contact along
+    the nearest side.
+  - **The force:** a spring of 8.0e5 N/m and a damper of 1.4e4 N·s/m
+    (about 0.3 of critical for two 1300 kg cars), friction 0.3 across
+    the contact, and at most 1.5e5 N per corner so a deep overlap does
+    not fling the cars apart.
+  - **Through the suspension:** the summed force acts on each sprung
+    body at 0.45 m above the road (bumper and sill height), at the
+    force-weighted contact point. It rolls and pitches the body on its
+    springs, and the tyres take it to the road like any other load
+    (`Car::push_once`).
+  - **Order-independent:** both pushes come from the two states at the
+    start of a tick and are applied in that tick's steps.
+  - **Unverified:** stiffness, damping, friction, cap and height were
+    chosen so a 5 m/s swipe stops within about 0.15 m and bounces a
+    little. None is measured from a car.
+- **Replays:** the push is an input to a session, like the controls. The
+  `Simulation` trait gains `set_push` and `last_push`. The replay format
+  goes to version 3, storing each tick's push by frame (only frames that
+  have one). A replay of your car reproduces without the computer's car,
+  and version 1 and 2 files still read.
+- **The computer's racing sense** (`AiDriver::rival`, set every tick by
+  the host):
+  - **Room:** alongside (overlapping lengthwise), it keeps both half
+    widths plus 0.8 m between the bodies.
+  - **No turning in:** it never moves closer to the other car than it is
+    now while alongside, even where its line turns in.
+  - **Room left on the road:** racing, it may use the road to within
+    0.3 m of the edge.
+  - **Backing out:** if the road runs out for it within the next 40 m,
+    or the other car's nose is more than 1 m ahead into a corner, it
+    gives the corner up. It holds 4 m/s under the other car's speed
+    until it is behind.
+  - **Close behind:** it keeps a short gap (2 m plus 0.25 s) and does
+    not drive into the other car's back.
+  - **Unverified:** all of these margins.
+  - **Alone on the track** nothing changes: no rival means its old
+    driving exactly.
+- **The test** (`tests/car_contact.rs`):
+  - **Setup:** Ridgeline's 9 corners, three times over. Each pair starts
+    standing 140 m before the corner, 2.8 m apart across the road: level,
+    then the computer 1 m behind, then 1 m ahead.
+  - **The "player":** the computer on its racing line taking no notice
+    of the other car, standing in for a player holding their line.
+  - **Racing sense on:** 0 touches in 20 corners. The two ran 0 to 8.6 s
+    overlapping above 8 m/s, so it races alongside rather than giving
+    every corner up at once.
+  - **Racing sense off:** 23 touches.
+  - **The threshold** (no more than 2 corners in 20 with a touch) is
+    unverified.
+  - **The test's own first bug:** the first version put the computer
+    2.8 m off the line on the narrow side of the road. Steering back
+    onto the road, it ran into the player at about 3 m/s just after the
+    start, in 7 corners. Now it starts on whichever side has the road.
+- **A side swipe:** one car rolled at 6 m/s and 20 degrees into the side
+  of one standing still. The overlap peaked at 0.10 m, the struck body
+  rolled 2.6 degrees, and it was pushed 3.7 m. Its replay, with the
+  stored pushes, verifies exactly.
+- **Still not done:** contact damage, and sound and wheel force for a
+  car-to-car hit (the barrier hit kick is not triggered by it).

@@ -222,6 +222,10 @@ pub struct Session {
     /// The controls the last tick ran with, for the drift coach (D-127).
     /// Not simulated state: it is the input, already in every replay.
     controls: DriverControls,
+    /// A push from another car for the next step, and the one the last
+    /// step ran with (D-144). Inputs, not state: replays store them.
+    push: Option<[f64; 6]>,
+    last_push: Option<[f64; 6]>,
 }
 
 /// Highest average speed a timed run may have and still count, m/s. Well
@@ -307,6 +311,8 @@ impl Session {
             yaw_inertia,
             setup_notes,
             controls: DriverControls::default(),
+            push: None,
+            last_push: None,
         })
     }
 
@@ -589,6 +595,28 @@ impl Session {
         }
     }
 
+    /// The body outline seen from above, for contact between cars (D-144):
+    /// centre x and y, heading, half length and half width, m and rad.
+    pub fn outline(&self) -> [f64; 5] {
+        let (x, y) = self.box_center();
+        [
+            x,
+            y,
+            self.car.state.rot.yaw(),
+            self.half_length,
+            self.half_width,
+        ]
+    }
+
+    /// Velocity of the body at world point `x`, `y` in the ground plane,
+    /// m/s.
+    pub fn point_velocity(&self, x: f64, y: f64) -> [f64; 2] {
+        let s = &self.car.state;
+        let spin = s.rot.rotate(s.ang_vel);
+        let (rx, ry) = (x - s.pos.x, y - s.pos.y);
+        [s.vel.x - spin.z * ry, s.vel.y + spin.z * rx]
+    }
+
     /// Centre of the body outline in the world.
     fn box_center(&self) -> (f64, f64) {
         let s = &self.car.state;
@@ -738,6 +766,11 @@ impl Simulation for Session {
             },
         };
         let before = [self.car.state.pos.x, self.car.state.pos.y];
+        self.last_push = self.push.take();
+        if let Some(p) = self.last_push {
+            self.car
+                .push_once(Vec3::new(p[0], p[1], p[2]), Vec3::new(p[3], p[4], p[5]));
+        }
         self.car.step(
             &controls,
             &self.config.assists,
@@ -757,6 +790,14 @@ impl Simulation for Session {
 
     fn tick(&self) -> u64 {
         self.tick
+    }
+
+    fn set_push(&mut self, push: Option<[f64; 6]>) {
+        self.push = push;
+    }
+
+    fn last_push(&self) -> Option<[f64; 6]> {
+        self.last_push
     }
 
     fn tick_rate_hz(&self) -> u32 {

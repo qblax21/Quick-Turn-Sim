@@ -19,6 +19,7 @@ pub mod ai;
 pub mod championship;
 pub mod coach;
 pub mod cold_start;
+pub mod contact;
 pub mod data;
 pub mod direct_input;
 pub mod drift;

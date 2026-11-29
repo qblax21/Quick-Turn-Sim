@@ -94,6 +94,44 @@ const SHIFT_GAP_S: f64 = 0.45;
 const LAUNCH_S: f64 = 1.2;
 /// Handbrake pull that starts a slide, s.
 const HANDBRAKE_S: f64 = 0.3;
+/// Room it leaves beside another car, m, on top of both half widths
+/// (D-144). Unverified.
+pub const SIDE_ROOM_M: f64 = 0.8;
+/// How far the other car's nose must be ahead, m, for it to own the
+/// corner and the computer to back out (D-144). Unverified.
+pub const LOST_CORNER_M: f64 = 1.0;
+/// How much slower than the other car it goes to drop in behind, m/s
+/// (D-144). Unverified.
+pub const BACK_OUT_M_S: f64 = 4.0;
+/// Speed drop that counts as a corner coming, m/s (D-144). Unverified.
+const CORNER_DROP_M_S: f64 = 2.0;
+
+/// Where the other car on the track is, for racing it cleanly (D-144).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rival {
+    /// Body outline centre, world x and y, m.
+    pub pos: [f64; 2],
+    /// Heading, rad.
+    pub yaw: f64,
+    /// Speed over the ground, m/s.
+    pub speed: f64,
+    /// Half length and half width of its body, m.
+    pub half: [f64; 2],
+}
+
+impl Rival {
+    /// The car of `session`, as the other car sees it.
+    pub fn of(session: &Session) -> Self {
+        let o = session.outline();
+        let v = session.car().state.vel;
+        Self {
+            pos: [o[0], o[1]],
+            yaw: o[2],
+            speed: fm::hypot(v.x, v.y),
+            half: [o[3], o[4]],
+        }
+    }
+}
 
 /// A judged zone as the driver plans it.
 #[derive(Clone, Debug)]
@@ -146,6 +184,11 @@ pub struct AiDriver {
     /// Share of its planned speed it holds outside a slide: 1 normally,
     /// moved by a chase car keeping its gap to the lead (D-142).
     pub speed_scale: f64,
+    /// The other car, set each tick by the host, or `None` alone on the
+    /// track (D-144).
+    pub rival: Option<Rival>,
+    /// Half the road's width, m.
+    road_half: f64,
 }
 
 impl AiDriver {
@@ -204,6 +247,8 @@ impl AiDriver {
             stuck_t: 0.0,
             resets: 0,
             speed_scale: 1.0,
+            rival: None,
+            road_half: half_width,
         };
         ai.plan_speeds();
         Ok(ai)
@@ -248,6 +293,12 @@ impl AiDriver {
     /// The line it follows, world x and y every metre.
     pub fn line(&self) -> &[[f64; 2]] {
         &self.line
+    }
+
+    /// Offset of line point `i` from the middle of the road, m, left
+    /// positive.
+    pub fn road_offset(&self, i: usize) -> f64 {
+        self.offsets[i % self.offsets.len()]
     }
 
     /// Distance along the track path at the car, m.
@@ -313,6 +364,76 @@ impl AiDriver {
             }
         }
         self.nearest = best;
+    }
+
+    /// How far to sit to the left of its line, m, and the most speed to
+    /// carry, m/s, with the other car where it is (D-144). Alongside, it
+    /// keeps a car's width and a margin between them instead of turning in
+    /// on it; if the road leaves no room, or the other car is ahead into a
+    /// corner, it gives the corner up and drops in behind; close behind,
+    /// it does not drive into the back of it.
+    fn make_room(
+        &self,
+        session: &Session,
+        look: usize,
+        side: f64,
+        speed: f64,
+        ahead: usize,
+    ) -> (f64, f64) {
+        let Some(r) = self.rival else {
+            return (0.0, f64::INFINITY);
+        };
+        let o = session.outline();
+        let (sin, cos) = (fm::sin(o[2]), fm::cos(o[2]));
+        let (dx, dy) = (r.pos[0] - o[0], r.pos[1] - o[1]);
+        let along = dx * cos + dy * sin;
+        let across = -dx * sin + dy * cos;
+        let length = o[3] + r.half[0];
+        let need = o[4] + r.half[1] + SIDE_ROOM_M;
+        if along.abs() > length + 2.0 + 0.3 * speed || across.abs() > need + 3.0 {
+            return (0.0, f64::INFINITY);
+        }
+        let n = self.line.len();
+        // The other car's side of the line where it is, and the room on
+        // the road at the point being aimed at.
+        let rival_side = side + across;
+        // Racing, it may use the road to within a short margin of the edge.
+        let room = self.road_half - o[4] - 0.3;
+        let base = self.offsets[(self.nearest + look) % n];
+        let (lo, hi) = (-room - base, room - base);
+        let corner_coming = self.speed[(ahead + 25) % n] < speed - CORNER_DROP_M_S;
+        let overlapping = along.abs() < length + 0.5;
+        let mut cap = f64::INFINITY;
+        let mut aside = 0.0;
+        if overlapping && across.abs() < need + 1.0 {
+            // Alongside: hold the gap.
+            // Never closer to it than now while alongside, and at least
+            // the gap away.
+            let want = if across > 0.0 {
+                (rival_side - need).min(side)
+            } else {
+                (rival_side + need).max(side)
+            };
+            aside = clamp(want, lo, hi);
+            // Out of road now or over the next 40 m of its line, if the
+            // other car keeps its place beside the line.
+            let squeezed = (0..=4).any(|k| {
+                let b = self.offsets[(self.nearest + look + 10 * k) % n];
+                (want - clamp(want, -room - b, room - b)).abs() > 0.15
+            });
+            let beaten = along > LOST_CORNER_M && corner_coming;
+            if (squeezed && along > -0.5 * length) || beaten {
+                // Give the corner up: off the pedal and in behind.
+                cap = (r.speed - BACK_OUT_M_S).max(0.0);
+            }
+        } else if along > 0.0 && across.abs() < need {
+            // Behind it in its path: no closer than a short gap.
+            let gap = along - length;
+            if gap < 2.0 + 0.25 * speed {
+                cap = (r.speed - 0.5 * (2.0 + 0.25 * speed - gap)).max(0.0);
+            }
+        }
+        (aside, cap)
     }
 
     fn zone_ahead(&self, s: f64) -> Option<(usize, &Zone)> {
@@ -612,13 +733,30 @@ impl Driver for AiDriver {
         let hl = fm::sqrt(hx * hx + hy * hy).max(1e-9);
         let side = (hx * (y - here[1]) - hy * (x - here[0])) / hl;
         self.last_side = side;
+        // Racing another car (D-144): off the line by `aside` to leave it
+        // room, and a speed cap to drop back when it has the corner.
+        let ahead = (self.nearest + (speed * 0.3) as usize) % n;
+        let (aside, cap) = self.make_room(session, look as usize, side, speed, ahead);
+        let (err, dist) = if aside == 0.0 {
+            (err, dist)
+        } else {
+            let ti = (self.nearest + look as usize) % n;
+            let tn = self.line[(ti + 1) % n];
+            let h = fm::atan2(tn[1] - target[1], tn[0] - target[0]);
+            let (tx, ty) = (tx - fm::sin(h) * aside, ty + fm::cos(h) * aside);
+            (
+                wrap(fm::atan2(ty, tx) - course),
+                fm::sqrt(tx * tx + ty * ty).max(1.0),
+            )
+        };
+        let side = side - aside;
         let pursuit = fm::atan2(2.0 * p.body.wheelbase_m * fm::sin(err), dist)
             - clamp(0.6 * side / (speed + 5.0), -0.08, 0.08);
 
         // Speed held by the pedals: planned speed a little way ahead.
-        let ahead = (self.nearest + (speed * 0.3) as usize) % n;
         // Running wide of the line means more speed than grip: ease off.
-        let want = self.speed[ahead] * self.speed_scale - 2.0 * (side.abs() - 1.0).max(0.0);
+        let want =
+            (self.speed[ahead] * self.speed_scale - 2.0 * (side.abs() - 1.0).max(0.0)).min(cap);
         let error = want - speed;
         let (mut throttle, mut brake) = if error >= 0.0 {
             (clamp(0.25 + 0.35 * error, 0.0, 1.0), 0.0)
