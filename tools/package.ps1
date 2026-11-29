@@ -89,7 +89,8 @@ New-Item -ItemType Directory -Force -Path $dist | Out-Null
 $reported = & $Godot --version
 $first = $reported | Where-Object { $_ -match '^\d' } | Select-Object -First 1
 $version = "$first" -replace '^(\d+(\.\d+)+\.[a-z0-9]+).*$', '$1'
-$stockTemplate = Join-Path $env:APPDATA "Godot\export_templates\$version\windows_release_x86_64.exe"
+# Linux has no APPDATA, and is only packaged with -Template.
+$stockTemplate = if ($env:APPDATA) { Join-Path $env:APPDATA "Godot\export_templates\$version\windows_release_x86_64.exe" } else { "" }
 $project = Join-Path $root "godot"
 
 if ($Template) {
@@ -100,7 +101,7 @@ if ($Template) {
     Copy-Item -Force $Template (Join-Path $dist $exeName)
     if ($Linux) { chmod +x (Join-Path $dist $exeName) }
     $kind = "release (custom template)"
-} elseif (Test-Path $stockTemplate) {
+} elseif ($stockTemplate -and (Test-Path $stockTemplate)) {
     & $Godot --headless --path $project --export-release $preset (Join-Path $dist "$name.exe") | Out-Null
     $kind = "release"
 } else {
