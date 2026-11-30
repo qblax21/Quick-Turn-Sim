@@ -21,6 +21,7 @@ use crate::device::{
     DeviceInfo, FfbDevice, FfbError, InputSource, RawInputState, INPUT_AXES, INPUT_BUTTONS,
 };
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 use windows::core::w;
 use windows::core::GUID;
 use windows::Win32::Devices::HumanInterfaceDevice::{
@@ -80,6 +81,41 @@ fn id_to_guid(id: &str) -> Option<GUID> {
 fn wide_to_string(text: &[u16]) -> String {
     let end = text.iter().position(|c| *c == 0).unwrap_or(text.len());
     String::from_utf16_lossy(&text[..end])
+}
+
+/// One lock for the whole process around making, enumerating, opening and
+/// releasing DirectInput objects (D-147). Several threads doing that at
+/// once (the test harness runs tests in parallel; the game enumerates on
+/// the main thread while the sim thread opens) intermittently corrupted
+/// the heap on Windows Server runners.
+///
+/// Taking it again on a thread that holds it (a half-opened device dropped
+/// inside `open`) is a no-op.
+fn di_lock() -> DiLock {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    if HELD.with(std::cell::Cell::get) {
+        return DiLock(None);
+    }
+    let guard = LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    HELD.with(|h| h.set(true));
+    DiLock(Some(guard))
+}
+
+thread_local! {
+    static HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The held [`di_lock`]; `None` inside an outer hold on the same thread.
+struct DiLock(Option<std::sync::MutexGuard<'static, ()>>);
+
+impl Drop for DiLock {
+    fn drop(&mut self) {
+        if self.0.is_some() {
+            HELD.with(|h| h.set(false));
+        }
+    }
 }
 
 fn create_direct_input() -> Result<IDirectInput8W, FfbError> {
@@ -145,6 +181,7 @@ fn enumerate_with(di: &IDirectInput8W, flags: u32) -> Result<Vec<(GUID, String)>
 
 /// Lists attached game controllers, marking those with force feedback.
 pub fn enumerate() -> Result<Vec<DeviceInfo>, FfbError> {
+    let _lock = di_lock();
     let di = create_direct_input()?;
     let all = enumerate_with(&di, DIEDFL_ATTACHEDONLY)?;
     let with_ffb = enumerate_with(&di, DIEDFL_ATTACHEDONLY | DIEDFL_FORCEFEEDBACK)?;
@@ -162,10 +199,12 @@ pub fn enumerate() -> Result<Vec<DeviceInfo>, FfbError> {
 /// An acquired DirectInput device with a running constant-force effect.
 pub struct DInputDevice {
     info: DeviceInfo,
-    device: IDirectInputDevice8W,
+    // Released by hand in `drop`, before the window (D-147).
+    device: ManuallyDrop<IDirectInputDevice8W>,
     effect: Option<IDirectInputEffect>,
-    // Kept alive because the device refers to it for as long as it exists.
-    _direct_input: IDirectInput8W,
+    // Kept alive because the device refers to it for as long as it exists;
+    // released after it, in `drop`.
+    direct_input: ManuallyDrop<IDirectInput8W>,
     last_magnitude: i32,
     // Hidden window created when the caller had none to offer.
     owned_window: Option<HWND>,
@@ -184,6 +223,7 @@ impl DInputDevice {
     /// window is created and owned by the device.
     pub fn open(id: &str, window: Option<isize>) -> Result<Self, FfbError> {
         let guid = id_to_guid(id).ok_or_else(|| FfbError::NotFound(id.to_string()))?;
+        let _lock = di_lock();
         let di = create_direct_input()?;
         let listed = enumerate_with(&di, DIEDFL_ATTACHEDONLY)?;
         let name = listed
@@ -294,9 +334,9 @@ impl DInputDevice {
                     has_force_feedback: has_ffb,
                     backend: BACKEND,
                 },
-                device,
+                device: ManuallyDrop::new(device),
                 effect: None,
-                _direct_input: di,
+                direct_input: ManuallyDrop::new(di),
                 last_magnitude: 0,
                 owned_window,
             };
@@ -415,8 +455,9 @@ pub struct DInputReader {
     info: DeviceInfo,
     axes_present: [bool; INPUT_AXES],
     buttons: usize,
-    device: IDirectInputDevice8W,
-    _direct_input: IDirectInput8W,
+    // Released by hand in `drop`, before the window (D-147).
+    device: ManuallyDrop<IDirectInputDevice8W>,
+    direct_input: ManuallyDrop<IDirectInput8W>,
     window: Option<HWND>,
 }
 
@@ -428,6 +469,7 @@ impl DInputReader {
     /// Opens a device by the identifier [`enumerate`] returned.
     pub fn open(id: &str) -> Result<Self, FfbError> {
         let guid = id_to_guid(id).ok_or_else(|| FfbError::NotFound(id.to_string()))?;
+        let _lock = di_lock();
         let di = create_direct_input()?;
         let (_, name) = enumerate_with(&di, DIEDFL_ATTACHEDONLY)?
             .into_iter()
@@ -533,8 +575,8 @@ impl DInputReader {
                 },
                 axes_present,
                 buttons,
-                device,
-                _direct_input: di,
+                device: ManuallyDrop::new(device),
+                direct_input: ManuallyDrop::new(di),
                 window: Some(window),
             })
         }
@@ -588,13 +630,33 @@ impl InputSource for DInputReader {
 
 impl Drop for DInputReader {
     fn drop(&mut self) {
-        // SAFETY: plain COM and window calls on objects this struct owns.
+        let _lock = di_lock();
+        // SAFETY: COM and window calls on objects this struct owns. The
+        // device and DirectInput are released here and never used again.
         unsafe {
             let _ = self.device.Unacquire();
-            if let Some(window) = self.window.take() {
-                let _ = DestroyWindow(window);
-            }
+            release(&mut self.device, &mut self.direct_input, self.window.take());
         }
+    }
+}
+
+/// Releases a device, then DirectInput, then the window its cooperative
+/// level was set on (D-147). DirectInput hooks that window; releasing the
+/// device after the window was destroyed, as the fields' own drop order
+/// did, leaves it unhooking a window that is gone.
+///
+/// # Safety
+///
+/// `device` and `direct_input` must not be used afterwards.
+unsafe fn release(
+    device: &mut ManuallyDrop<IDirectInputDevice8W>,
+    direct_input: &mut ManuallyDrop<IDirectInput8W>,
+    window: Option<HWND>,
+) {
+    ManuallyDrop::drop(device);
+    ManuallyDrop::drop(direct_input);
+    if let Some(window) = window {
+        let _ = DestroyWindow(window);
     }
 }
 
@@ -647,16 +709,21 @@ impl FfbDevice for DInputDevice {
 
 impl Drop for DInputDevice {
     fn drop(&mut self) {
-        // SAFETY: plain COM calls on objects this struct owns.
+        let _lock = di_lock();
+        // SAFETY: COM calls on objects this struct owns; the effect goes
+        // first, then the device, DirectInput and the window, none used
+        // again.
         unsafe {
             if let Some(effect) = self.effect.take() {
                 let _ = effect.Stop();
                 let _ = effect.Unload();
             }
             let _ = self.device.Unacquire();
-            if let Some(window) = self.owned_window.take() {
-                let _ = DestroyWindow(window);
-            }
+            release(
+                &mut self.device,
+                &mut self.direct_input,
+                self.owned_window.take(),
+            );
         }
     }
 }
@@ -685,6 +752,24 @@ mod tests {
         assert_eq!(std::mem::size_of::<DIPROPDWORD>(), 20);
         assert_eq!(std::mem::size_of::<DIPROPRANGE>(), 24);
         assert_eq!(std::mem::size_of::<DICONSTANTFORCE>(), 4);
+    }
+
+    /// DirectInput and the hidden window a device's cooperative level is
+    /// set on, made and released fifty times in a row in the order a
+    /// device releases them (D-147). Opens no device.
+    #[test]
+    fn direct_input_comes_and_goes_fifty_times() {
+        for _ in 0..50 {
+            let _lock = di_lock();
+            let di = create_direct_input().expect("DirectInput");
+            let window = hidden_window().expect("window");
+            let _ = enumerate_with(&di, DIEDFL_ATTACHEDONLY).expect("enumerate");
+            drop(di);
+            // SAFETY: the window was made on this thread just above.
+            unsafe {
+                DestroyWindow(window).expect("DestroyWindow");
+            }
+        }
     }
 
     #[test]
