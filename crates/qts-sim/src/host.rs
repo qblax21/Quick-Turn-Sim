@@ -1389,6 +1389,12 @@ impl SimThread {
         // player's devices made, gear lever included.
         if let Some(ai) = self.ai.as_mut() {
             use crate::drivers::Driver;
+            // The computer at the player's wheel races the other car as
+            // cleanly as the other car races it (D-146).
+            ai.rival = self
+                .opponent
+                .as_ref()
+                .map(|o| crate::ai::Rival::of(&o.session));
             frame = ai.frame(&self.session);
         }
         if self.direct_steering && self.ai.is_none() {

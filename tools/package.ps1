@@ -37,9 +37,10 @@ param(
     [switch]$Linux
 )
 
-# The demo slice: a drift car and a grip car, a drift track and a circuit.
+# The demo slice: a drift car and a grip car, two drift tracks (Brackenfold
+# Hill since D-146) and a circuit.
 $demoCars = @("coupe_kestrel_rc", "hatch_tern_gt")
-$demoTracks = @("harrow_drift_park", "ridgeline_circuit")
+$demoTracks = @("harrow_drift_park", "ridgeline_circuit", "brackenfold_hill")
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 extends CanvasLayer
-# The offline championship (D-139): three events against the computer, the
+# The offline championship (D-139): four events against the computer, the
 # standings, and the computer's pace, set by hand or matched to your best
 # lap on each track. Points, timing and the pace table live in the core;
 # this screen only shows them. Progress is saved on this computer.
@@ -63,7 +63,7 @@ func _ready() -> void:
 	box.add_child(grid)
 	for e in state.events:
 		var name := Label.new()
-		name.text = e.name + ("  (%d laps)" % e.laps if e.kind == "race" else "")
+		name.text = e.name + ("  (%d laps)" % e.laps if e.kind == "race" else "") + (("  (" + sim.describe("cars", e.car).get("name", e.car) + ")") if e.get("car", "") != "" else "")
 		grid.add_child(name)
 		var points := Label.new()
 		points.text = "%d - %d" % [e.player_points, e.computer_points] if e.done else "-"
@@ -200,7 +200,10 @@ func _on_start() -> void:
 	if state.next < 0:
 		return
 	var p := _pace()
-	start_requested.emit(state.next, _car(), p[0], p[1])
+	# An event with its own car (D-146) is driven in it, whatever the list
+	# says.
+	var car: String = state.events[state.next].get("car", "")
+	start_requested.emit(state.next, car if car != "" else _car(), p[0], p[1])
 
 
 func _remember() -> void:

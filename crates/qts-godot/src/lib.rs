@@ -1161,6 +1161,8 @@ impl SimBridge {
                 "name" => gstr(e.name),
                 "track" => gstr(e.track),
                 "kind" => gstr(kind),
+                // The event's own car (D-146), or "" for the player's.
+                "car" => gstr(e.car.unwrap_or("")),
                 "laps" => laps,
                 "done" => r.is_some(),
                 "summary" => gstr(r.as_ref().map_or("", |r| r.summary.as_str())),
