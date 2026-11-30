@@ -46,6 +46,62 @@ jobs:
         if: always()
         run: cargo run --release -p qts-validate
 
+      # State-hash sequences for a fixed set of runs; the cross-platform job
+      # compares them between the two systems (D-149).
+      - name: Hash sequences
+        shell: bash
+        run: |
+          tools/cross_platform_hashes.sh hashes
+          cp target/release/qts-sim* hashes/ 2>/dev/null || true
+          rm -f hashes/*.d hashes/*.pdb
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hashes-${{ matrix.os }}
+          path: hashes
+          retention-days: 7
+
+  # Same inputs, same data, Windows against Linux: every hash must match,
+  # and replays recorded on Windows must play back exactly on Linux (D-149).
+  cross-platform:
+    name: cross-platform hashes
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: hashes-windows-latest
+          path: win
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: hashes-ubuntu-latest
+          path: linux
+
+      - name: Compare
+        run: |
+          set -uo pipefail
+          fail=0; same=0
+          for f in linux/*.txt; do
+            name=$(basename "$f")
+            if cmp -s "$f" "win/$name"; then
+              same=$((same + 1))
+            else
+              fail=1
+              echo "DIFFERS: $name, first mismatch:"
+              diff "$f" "win/$name" | head -3 || true
+            fi
+          done
+          echo "$same hash logs identical on Windows and Linux"
+          chmod +x linux/qts-sim
+          for r in win/*.qtsr; do
+            echo "== Windows replay $(basename "$r") on Linux"
+            linux/qts-sim replay "$r" | grep -E "recorded|replayed|result" || fail=1
+          done
+          exit $fail
+
   # The demo slice must stay within its download budget (D-115). Exports the
   # demo game pack with the Godot editor (no export templates needed) and
   # checks the parts this project ships against tools/demo_budget.txt.
