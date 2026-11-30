@@ -4144,3 +4144,63 @@ at 100 Hz, offline, and adds only three numbers per sample.
     wheel.
   - `direct_input_comes_and_goes_fifty_times` makes and releases
     DirectInput and a hidden window 50 times.
+
+## D-148 Throttled-GPU min-spec benches
+
+- **What was asked:** lock the RTX 3060's clocks and power to roughly
+  GTX 1050 Ti and integrated-GPU levels, run Very Low, Low and Medium at
+  720p, 800p and 1080p on 4 threads, and report fps, 1% lows, frame
+  time, RAM and video memory. Then update the store page's minimum and
+  recommended specs, marking each figure measured or estimated, and put
+  the default clocks back and check them.
+- **The script:** `tools\lowend_bench.ps1 -Throttle Gtx1050Ti|Integrated
+  -Matrix`.
+  - **Throttling:** it locks the graphics and memory clocks (`nvidia-smi
+    -lgc`, `-lmc`) and sets the lowest power limit (`-pl`).
+  - **The run:** nine benches on 4 threads (affinity 0x55).
+  - **Restoring:** `-rgc`, `-rmc` and the default power limit, in a
+    `finally`, and it checks them. `tools\bench_table.py` makes the
+    table.
+  - **Administrator rights:** it needs them. The user ran it.
+- **The card's floor:** 405 MHz graphics and a 100 W limit. So:
+  - **GTX 1050 Ti stand-in:** 405 MHz with memory at 5001 MHz, about
+    2.9 TFLOPS and 240 GB/s, against the 1050 Ti's 2.1 TFLOPS and
+    112 GB/s.
+  - **Integrated stand-in:** memory at 810 MHz, about 39 GB/s, like
+    dual-channel DDR4. Its compute is still about seven times a UHD
+    620's.
+  - **Both run faster than the cards they stand for.** The real cards
+    are estimated from them, not measured.
+- **The window sizes did not take.** In the elevated runs the game
+  opened at 1920x1080 each time and ignored `--resolution`, while the
+  same script from a normal shell got 1280x720 and 1280x800.
+  - **What was measured:** a 1080p window, with Very Low and Low drawing
+    the 3D at their own 0.7 scale (1344x756), and Medium and the forced
+    1080p rows at 1920x1080. The 720p and 800p rows are repeats of that
+    and are not reported as 720p or 800p.
+  - **Also:** this screen keeps a normal Godot window to about 1600x900,
+    so for 1080p the script asks for the 3D at 1080 lines
+    (`--bench-3d-height`). That overrides the preset's own scale.
+- **Results:**
+  - **Unthrottled, 4 threads:** Very Low 321 to 327 fps (1% low 160 to
+    173), Low 441 to 461 (255 to 301), Medium 317 to 342 (201 to 215).
+  - **GTX 1050 Ti stand-in:**
+    - Very Low: 281 fps, 1% low 121 to 131.
+    - Low: 190 fps (1% low 140), and 162 fps with the 3D at 1080p.
+    - Medium at 1080p: 90 to 96 fps, 1% low 69 to 85.
+    - RAM peaked at 0.78 GB and video memory at 0.63 GB by the driver.
+  - **Integrated stand-in:**
+    - Very Low: 248 fps, 1% low 121.
+    - Low: 143 to 145 fps (1% low 115), and 108 fps (1% low 88) with
+      the 3D at 1080p.
+    - Medium: 68 to 69 fps, 1% low 58.
+- **Store page:** the stand-in results are entered as measured. The
+  minimum and recommended lines stay estimates, now scaled from these
+  rather than from unthrottled GPU times.
+  - **Minimum:** Very Low on a UHD 620 class GPU, about 35 to 50 fps.
+  - **Recommended:** changed from "Medium or High, 60 fps" to "Medium,
+    about 60 fps". A real 1050 Ti is estimated at 50 to 65 fps there,
+    and High has not been run throttled.
+- **Restored and checked:** the power limit is back at its 170 W default,
+  the clock locks report "Not Active", and the card idles at 210 MHz as
+  normal.

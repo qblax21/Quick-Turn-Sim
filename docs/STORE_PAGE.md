@@ -66,12 +66,12 @@ nothing.
 figure was measured on one PC (Ryzen 5 5600X, RTX 3060, Windows 11); the
 GPU lines are scaled from it by FP32 throughput, which is crude.
 
-| | Minimum: Very Low (OpenGL), 720p, about 45 fps | Recommended: Medium or High (Vulkan), 1080p, 60 fps | Status |
+| | Minimum: Very Low (OpenGL), 720p, about 45 fps | Recommended: Medium (Vulkan), 1080p, about 60 fps | Status |
 |---|---|---|---|
 | OS | Windows 10 64-bit | Windows 10/11 64-bit | **[UNMEASURED]** only Windows 11 has been run on hardware. The Windows demo also runs under Wine 10.0 on Linux [measured: D-141, CI, software rendering]; Proton itself is **[UNMEASURED]** |
 | CPU | 4 threads (Core i3-6100 / Ryzen 3 1200 class) | 6 threads (Ryzen 5 2600 / Core i5-8400 class) | **[ESTIMATE]** physics is 45 us of each 1 ms tick on one 5600X core; drawing 2.2 ms (Vulkan) to 2.9 ms (OpenGL) a frame on another [measured, D-136] |
 | RAM | 4 GB | 8 GB | Peaks: Very Low 0.32 GB, Low 0.66 GB, High 0.67 GB [measured, D-128, D-136] |
-| GPU | OpenGL 3.3, 1 GB (Intel UHD 620 class) | Vulkan 1.3, 2 GB (GTX 1050 Ti / RX 570 class) | **[ESTIMATE]** RTX 3060 GPU time per frame: Very Low 0.68-0.76 ms, Low 0.47-0.67 ms, High 2.2 ms at 1600x900 [measured, D-134, D-136], scaled about 30 and 6 times. Video memory by the driver: Very Low 82 MB, Medium 0.56 GB, High 0.82 GB [measured] |
+| GPU | OpenGL 3.3, 1 GB (Intel UHD 620 class) | Vulkan 1.3, 2 GB (GTX 1050 Ti / RX 570 class) | **[ESTIMATE]** from the RTX 3060 held to 405 MHz [measured, D-148, table below]. With integrated-GPU memory bandwidth, Very Low ran 248 fps (1% low 121 fps); a UHD 620 has about a seventh of that test's shader throughput, so about 35 to 50 fps [estimate]. In the GTX 1050 Ti stand-in, Medium at 1080p ran 90 fps (1% low 69 fps); the real card has about 0.7 of its shader throughput and half its memory bandwidth, so about 50 to 65 fps [estimate]. High has not been run throttled. Video memory by the driver: Very Low about 0.1 GB, Low 0.31 to 0.38 GB, Medium 0.56 to 0.63 GB [measured] |
 | Storage | 100 MB | 100 MB | The full game installs in 51.1 MB [measured, D-136]; the line leaves room for settings, replays and updates |
 | Input | Keyboard, gamepad or a DirectInput wheel | A force-feedback wheel | Wheels **[UNMEASURED]** on hardware |
 
@@ -87,7 +87,8 @@ above from two sides:
 | Linux build (demo), 4-thread CI runner, Mesa software rendering at 1280x800 | Low (lavapipe) 9 fps, Very Low (llvmpipe) 13 fps, physics 80 us | **[measured]** It runs on Linux; the frame rates are the software renderer's, not a GPU's |
 | Linux build size | Demo installs in 41.5 MB, downloads in 16.9 MB | **[measured]** within the 56 MB install budget |
 | Steam Deck | Expected to run the Linux build (x86_64, Vulkan) at Low | **[UNMEASURED]**: not run on a Deck. The GPU figures above are still scaled estimates |
-| GPU with its clock lowered | Not done: locking the RTX 3060's clocks needs administrator rights this PC's session does not have | **[UNMEASURED]** |
+| RTX 3060 held to 405 MHz, memory 5001 MHz (about 240 GB/s), 100 W, 4 CPU threads, 1920x1080 window: a GTX 1050 Ti stand-in that is still about 1.4 times its shader throughput and twice its bandwidth | Very Low (3D at 1344x756) 281 fps, 1% low 121 to 131 fps, RAM 0.34 GB. Low (1344x756) 190 fps, 1% low 140 fps, RAM 0.72 to 0.78 GB. Low with the 3D at 1920x1080: 162 fps, 1% low 124 fps. Medium (1920x1080) 90 to 96 fps, 1% low 69 to 85 fps, RAM 0.74 GB, video 0.56 to 0.63 GB | **[measured]** `tools\lowend_bench.ps1 -Throttle Gtx1050Ti -Matrix` (D-148) |
+| The same with memory at 810 MHz (about 39 GB/s, like dual-channel DDR4 integrated graphics) | Very Low 248 fps, 1% low 119 to 121 fps; with the 3D at 1920x1080 200 fps, 1% low 117 fps. Low 143 to 145 fps, 1% low 115 fps; 3D at 1920x1080 108 fps, 1% low 88 fps. Medium 68 to 69 fps, 1% low 58 fps | **[measured]** `-Throttle Integrated` (D-148). Compute is still about seven times a UHD 620's, so this bounds bandwidth, not compute |
 
 ## Media
 

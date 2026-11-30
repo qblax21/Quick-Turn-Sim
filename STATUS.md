@@ -122,6 +122,13 @@ sees in the demo is described in `DEMO.md`.
   the gain. Each FFB slider has a one-line explanation. Untested with a
   person at a real wheel.
 
+- **Throttled-GPU benches** (D-148): with the RTX 3060 held to 405 MHz,
+  Medium at 1080p ran 90 fps (1% low 69) with GTX 1050 Ti-like memory,
+  and Very Low ran 248 fps (1% low 121) with integrated-GPU memory
+  bandwidth. Both stand-ins are still faster than the real cards, so the
+  store page's minimum (Very Low, UHD 620 class, about 35 to 50 fps) and
+  recommended (Medium 1080p, 1050 Ti class, about 50 to 65 fps) are
+  estimates scaled from them. The clocks were restored and checked.
 - **Windows FFB heap corruption fixed** (D-147): the `qts-ffb` tests that
   sometimes died with 0xC0000374 on CI were several threads using
   DirectInput at once. Reproduced on a Windows runner (7 of 260 runs);
