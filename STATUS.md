@@ -122,6 +122,12 @@ sees in the demo is described in `DEMO.md`.
   the gain. Each FFB slider has a one-line explanation. Untested with a
   person at a real wheel.
 
+- **Windows FFB heap corruption fixed** (D-147): the `qts-ffb` tests that
+  sometimes died with 0xC0000374 on CI were several threads using
+  DirectInput at once. Reproduced on a Windows runner (7 of 260 runs);
+  with one process-wide lock it ran 0 of 600. The device release order
+  was also corrected. A new test runs 50 FFB sessions in a row through
+  the software unplug.
 - **Brackenfold Hill in the demo and the championship** (D-146): the
   fourth championship event is a Kestrel RC tandem battle there by the
   D-142 rules, and the demo ships the track (about 14 KB). The computer

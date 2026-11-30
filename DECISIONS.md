@@ -4085,3 +4085,62 @@ at 100 Hz, offline, and adds only three numbers per sample.
   grows by about 14 KB. Before this commit CI measured a 20.4 MB
   download and a 51.4 MB install, against a 56 MB install budget. This
   commit's CI run checks the new size against the same budget.
+
+## D-147 The qts-ffb heap corruption on Windows CI: parallel DirectInput
+
+- **What was seen:** on 26, 27 and 28 November, the first attempt of a CI
+  run had the `qts-ffb` library tests die with 0xC0000374
+  (STATUS_HEAP_CORRUPTION), and each rerun passed.
+  - **Where it stops:** 26 of 27 tests had reported ok, and the missing
+    one was always a DirectInput test. It happens during enumeration, not
+    at exit.
+  - **Why earlier log searches missed it:** GitHub shows the rerun's log
+    unless the first attempt is asked for.
+- **Reproduced on a Windows runner** (branch `heap-check`, an
+  investigation only and never merged), with 100 runs of the test
+  binary in each case:
+
+  | Case | As it was | With the fix |
+  | --- | --- | --- |
+  | All tests, parallel threads | 2 failed | 0 |
+  | All tests, one thread | 0 | 0 |
+  | Each DirectInput test alone | 0, 0, 0 | 0, 0, 0 |
+  | The three DirectInput tests in parallel | 2 failed | 0 |
+
+  - **First round:** 3 of 60 failed as it was.
+  - **Over both rounds:** 7 of 260 failed as it was, and 0 of 600 with
+    the fix.
+  - **Page heap:** under full page heap (gflags on the runner) with cdb
+    attached, 0 of 61 runs failed. Page heap slows the heap enough that
+    the race did not happen, so there is no stack trace.
+  - **Not tried:** AddressSanitizer, which is not available for this
+    project's GNU toolchain on Windows. Page heap could not be run on
+    the development machine without administrator rights.
+- **The cause:** several threads creating, enumerating and releasing
+  DirectInput objects at the same time.
+  - **In CI:** three tests on the harness's parallel threads.
+  - **In the game:** the main thread lists devices while the sim thread
+    opens or reopens one, as the D-140 reconnect does every half second.
+  - **Not the cause:** the D-140 device-loss path. With no device on CI it
+    never runs, and the "null" device used in its tests opens no
+    DirectInput at all. The device release order, below, was not it
+    either.
+- **The fix:** one process-wide lock around making DirectInput,
+  enumerating, opening a device and releasing one (`di_lock`). It is
+  re-entrant on the thread that holds it, so a half-opened device
+  dropped inside `open` does not deadlock. Reading a device's state is
+  not locked.
+- **Also fixed: the release order.** A device destroyed its hidden
+  cooperative-level window inside `drop` and only then released the
+  DirectInput device, through the fields' own drop order. The device,
+  then DirectInput, then the window now go in that order. This bug is
+  real for a player with a wheel, but CI has no wheel, so it was not
+  the CI crash.
+- **Tests:**
+  - `tests/ffb_sessions.rs` starts and stops 50 real-time host sessions
+    in a row, each opening the null device, losing it through the
+    software unplug and getting it back, every other one closing it
+    while lost. Each sim thread must finish cleanly. It opens no real
+    wheel.
+  - `direct_input_comes_and_goes_fifty_times` makes and releases
+    DirectInput and a hidden window 50 times.
