@@ -4035,3 +4035,53 @@ at 100 Hz, offline, and adds only three numbers per sample.
   the end of each lap: tread and bulk temperature, wear, grip, and
   "overheated, grip down" in orange below 93% grip. The drift judge
   records them as the lap ends.
+
+## D-146 Brackenfold Hill in the demo and as the championship's fourth event
+
+- **What was asked:** Brackenfold Hill in the demo, and a fourth
+  championship event on it: a Kestrel RC tandem battle by the D-142
+  rules. Check that the computer's chase car handles the crests and the
+  elevation without contact, and report the demo's install-size change
+  against the budget.
+- **The event:** "Brackenfold tandem", after the three of D-139, with the
+  D-142 battle rules unchanged.
+  - **Its own car:** an event may now name its car (`EventDef::car`).
+    This one is always driven in the Kestrel RC, whatever car the
+    championship list has selected, and the screen shows the car beside
+    the event's name.
+  - **Older saves:** they still load, with the new event not yet run.
+- **The demo:** `tools/package.ps1` ships Brackenfold Hill with Harrow and
+  Ridgeline.
+- **The chase car over the crests:** the test is
+  `tests/tandem_battle.rs`, a judged lap of the computer chasing the
+  computer with the bodies able to touch (D-144).
+  - **First run:** 3 physical touches and 4 judged contacts, all in the
+    downhill T9 to T10 esses, with the chase car 0.6 to 1.8 m/s faster
+    than the lead.
+  - **The cause:** inside a judged slide the drift driver's own pedals
+    replaced the speed cap the "close behind" rule sets (D-144).
+  - **The fix:** the cap now holds in a slide too. Over it, the driver
+    lifts in proportion and brakes up to 0.4.
+  - **Result:** 0 touches and 0 judged contacts, with the cars up to
+    1.3 m apart in height over the crests. Chase score 53.0, up from
+    51.2. Harrow's chaser test is unchanged (1 contact, score 63.2).
+  - **Unverified:** the pass mark, no touch and at most one judged
+    contact.
+- **In the game:** `--championship-check --champ-brackenfold` starts with
+  the first three events done and drives both runs with the computer. No
+  wheel is opened.
+  - **First run of the check:** run 2 never finished. After the restart
+    between runs, the computer only took the player's car back in the
+    battle check, not in the championship check, so the "player" stood
+    still. Fixed in the check. In play, the player drives run 2.
+  - **Second run:** chase scores of 11.7 and 10.0. When the computer drove
+    the player's car (checks and demos only), the host never told it
+    where the other car was. It now does.
+  - **Then:** the player's chase scored 30.9 and the computer's 41.1, and
+    the result was saved as the fourth event. The screen shows
+    "Brackenfold tandem (Kestrel RC)".
+  - **Also fixed:** "BATTLE: you wins" now reads "you win".
+- **Install size:** the track is one 14.3 KB data file, so the demo
+  grows by about 14 KB. Before this commit CI measured a 20.4 MB
+  download and a 51.4 MB install, against a 56 MB install budget. This
+  commit's CI run checks the new size against the same budget.

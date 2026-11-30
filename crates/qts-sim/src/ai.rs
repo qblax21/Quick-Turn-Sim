@@ -902,6 +902,14 @@ impl Driver for AiDriver {
                 }
             }
         }
+        // Too close to the other car (D-144, D-146): the speed cap holds in
+        // a slide too, where the slide's own pedals would otherwise ignore
+        // it. Off the power and onto the brake by how far over it is.
+        if speed > cap {
+            let over = speed - cap;
+            throttle *= clamp(1.0 - 0.5 * over, 0.0, 1.0);
+            brake = brake.max(clamp(0.12 * over, 0.0, 0.4));
+        }
         // Away from a slide, ease off as the rears spin up, as a driver does
         // by feel: past about 10 percent slip they give up grip sideways.
         // In grip mode too (D-145): without it a drift car's locked rear

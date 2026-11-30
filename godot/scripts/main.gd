@@ -794,7 +794,12 @@ func _championship_check() -> void:
 	# --champ-tandem: both races already run, so the tandem is next, with
 	# your car drifting.
 	var tandem := "--champ-tandem" in OS.get_cmdline_user_args()
-	f.store_string("qts-championship 1\nresult 0 18 25 Lost: set by the check\n" + ("best hatch_tern_gt__harrow_drift_park 72.553\n" if matching else "") + ("result 1 25 18 Won: set by the check\n" if tandem else ""))
+	# --champ-brackenfold (D-146): the first three events already run, so
+	# the Brackenfold tandem in the Kestrel RC is next.
+	var brackenfold := "--champ-brackenfold" in OS.get_cmdline_user_args()
+	if brackenfold:
+		tandem = true
+	f.store_string("qts-championship 1\nresult 0 18 25 Lost: set by the check\n" + ("best hatch_tern_gt__harrow_drift_park 72.553\n" if matching else "") + ("result 1 25 18 Won: set by the check\n" if tandem else "") + ("result 2 25 18 Won: set by the check\n" if brackenfold else ""))
 	f.close()
 	sim.championship_open(path)
 	var kept: Dictionary = settings.values.duplicate()
@@ -808,10 +813,12 @@ func _championship_check() -> void:
 	champ_screen._on_start()
 	sim.set_ai_driver("drift" if tandem else "grip", 0.9)
 	var began := Time.get_ticks_msec()
-	while champ_screen == null and Time.get_ticks_msec() - began < 400000:
+	# A tandem battle is two runs, each an out lap and a judged lap.
+	var limit_ms := 700000 if tandem else 400000
+	while champ_screen == null and Time.get_ticks_msec() - began < limit_ms:
 		await get_tree().process_frame
 	if champ_screen == null:
-		print("championship check: no result after 400 s")
+		print("championship check: no result after %d s; battle %s" % [limit_ms / 1000, sim.battle()])
 		get_tree().quit(1)
 		return
 	for i in 3:
@@ -973,7 +980,9 @@ func _check_battle() -> void:
 			_show_championship(battle_text)
 		elif b.outcome != "player" and b.outcome != "computer":
 			_restart_session()
-			if battle_check:
+			# A check (the battle or championship check) drives every run
+			# with the computer.
+			if battle_check or self_testing:
 				sim.set_ai_driver("drift", 0.9)
 		return
 	if battle_run_done or not sim.is_running():
@@ -999,7 +1008,7 @@ func _battle_report(b: Dictionary) -> String:
 		"one more time":
 			lines.append("BATTLE tied within 1 point: one more time (%d). Run 1 next." % b.replays)
 		_:
-			lines.append("BATTLE: %s wins" % ("you" if b.outcome == "player" else "the computer"))
+			lines.append("BATTLE: you win" if b.outcome == "player" else "BATTLE: the computer wins")
 			lines.append("%s, the computer's chase %.1f" % [you, b.computer_chase])
 	return "\n".join(lines)
 

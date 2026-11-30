@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A small offline championship against the computer (D-139): three events,
+//! A small offline championship against the computer (D-139): four events,
 //! a points table, and the computer's pace set by hand or matched to the
 //! player's best lap through a measured pace table. Progress is kept in a
 //! plain text file on this computer; nothing here goes online.
@@ -38,24 +38,38 @@ pub struct EventDef {
     pub track: &'static str,
     /// Race or tandem.
     pub kind: EventKind,
+    /// The car the event is driven in, or `None` for the player's choice
+    /// (D-146).
+    pub car: Option<&'static str>,
 }
 
-/// The three events, in order.
-pub const EVENTS: [EventDef; 3] = [
+/// The four events, in order.
+pub const EVENTS: [EventDef; 4] = [
     EventDef {
         name: "Ridgeline race",
         track: "ridgeline_circuit",
         kind: EventKind::Race { laps: 3 },
+        car: None,
     },
     EventDef {
         name: "Harrow race",
         track: "harrow_drift_park",
         kind: EventKind::Race { laps: 3 },
+        car: None,
     },
     EventDef {
         name: "Harrow tandem",
         track: "harrow_drift_park",
         kind: EventKind::Tandem,
+        car: None,
+    },
+    // D-146: a tandem battle on the hillside course, always in the drift
+    // car, by the D-142 rules.
+    EventDef {
+        name: "Brackenfold tandem",
+        track: "brackenfold_hill",
+        kind: EventKind::Tandem,
+        car: Some("coupe_kestrel_rc"),
     },
 ];
 
@@ -380,7 +394,7 @@ pub struct EventResult {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Championship {
     /// Each event's result, in [`EVENTS`] order.
-    pub results: [Option<EventResult>; 3],
+    pub results: [Option<EventResult>; EVENTS.len()],
     /// The player's best race lap, by "car__track".
     pub best_laps: BTreeMap<String, f64>,
 }

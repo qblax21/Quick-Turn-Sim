@@ -122,6 +122,12 @@ sees in the demo is described in `DEMO.md`.
   the gain. Each FFB slider has a one-line explanation. Untested with a
   person at a real wheel.
 
+- **Brackenfold Hill in the demo and the championship** (D-146): the
+  fourth championship event is a Kestrel RC tandem battle there by the
+  D-142 rules, and the demo ships the track (about 14 KB). The computer
+  chase car goes over the crests without touching the lead (0 touches,
+  0 judged contacts in the test). The check drove the whole event in the
+  game: your stand-in scored 30.9 and the computer 41.1.
 - **Drift tyre heat and wear** (D-145): `qts-sim tyre-log` drives the
   computer lap after lap and logs the rear tyres. On the Kestrel RC over
   10 drift laps the rear tread peaks at 162 to 167 C (Harrow) and 176 to
