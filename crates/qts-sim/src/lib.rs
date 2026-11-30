@@ -35,6 +35,7 @@ pub mod tandem;
 pub mod telemetry;
 pub mod tire_plots;
 pub mod track;
+pub mod tyre_log;
 pub mod wheel_link;
 
 pub use data::{DataError, DataRoot};

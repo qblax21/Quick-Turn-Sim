@@ -3,7 +3,8 @@
 #   readout  live slip angle, the zone being judged, the last corner's score
 #            (line, angle, style out of 40, 40, 20; D-119) and the lap so far
 #   panel    after each lap, and on F9: every corner's score and why, the
-#            lap's score and the best, and the corner that cost the most
+#            lap's score and the best, the corner that cost the most, and
+#            the rear tyres' heat, wear and grip at the end of it (D-145)
 #   tandem   chasing the computer's lead car (D-137): the live gap, each
 #            corner's tandem score (close, angle, line out of 50, 30, 20) and
 #            after the lap its total and the corner that cost the most
@@ -111,6 +112,11 @@ func _build(d: Dictionary) -> void:
 	var best: float = d.get("best", -1.0)
 	_row("Drift lap  %.1f / 100%s%s" % [d.lap_total, "" if d.lap_counted else "   (lap not counted)",
 		("   best %.1f" % best) if best >= 0.0 else ""], 20, Color(1.0, 0.85, 0.4))
+	# Rear tyre condition at the end of the lap (D-145): orange when the
+	# heat has taken grip away.
+	var tyres: String = d.get("rear_tyres", "")
+	if tyres != "":
+		_row(tyres, 16, Color(1.0, 0.6, 0.3) if d.get("rear_grip", 1.0) < 0.93 else Color(0.85, 0.85, 0.85))
 	# Coach (D-118): the corner that cost the most points, and why.
 	var coach: String = d.get("coach", "")
 	if coach != "":

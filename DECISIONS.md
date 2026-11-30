@@ -3962,3 +3962,76 @@ at 100 Hz, offline, and adds only three numbers per sample.
   stored pushes, verifies exactly.
 - **Still not done:** contact damage, and sound and wheel force for a
   car-to-car hit (the barrier hit kick is not triggered by it).
+
+## D-145 Drift tyre heat and wear on the Kestrel RC, logged lap after lap
+
+- **What was asked:** 10 back-to-back drift laps of Harrow and Brackenfold
+  with the computer on the Kestrel RC, logging rear tyre temperature, wear
+  and grip. Overheated rears should lose grip and get it back as they
+  cool, and the tread should wear visibly faster than in grip driving. Rear
+  tyre condition goes in the after-lap panel, with published data compared
+  where any exists.
+- **The model was already there** (D-109 and before), and was not changed.
+  - **Heat:** heat comes from sliding power and rolling loss, in four
+    thermal nodes.
+  - **Grip from temperature:** a Gaussian about 30 C with a 38 C window,
+    down to a floor of 0.85.
+  - **Wear:** wear builds with sliding energy (0.005 per MJ), and full
+    wear costs 8% of grip.
+  - **What was added:** a log and a panel line, not new physics.
+- **The log:** `qts-sim tyre-log` (`tyre_log.rs`) drives N laps with the
+  computer, then gentle cool-down laps. Rear tread surface and bulk
+  temperature, wear and grip are logged per lap, with a CSV sample each
+  second.
+  - **Cool-down driver:** the drift driver with no corners to slide
+    (`AiDriver::without_slides`), at pace 0.5, with traction control on.
+  - **Grip-mode spin limiter:** the grip driver now eases the throttle
+    as the rear wheels spin past 10% slip, as the drift driver already
+    did between slides. Without it, the grip driver spun the Kestrel's
+    locked rear axle out of slow corners and got no laps. It does not act
+    on a front-drive car.
+- **Measured** (Kestrel RC, drift pace 0.9, 10 laps, then 3 cool-down laps):
+
+  | | Harrow | Brackenfold |
+  | --- | --- | --- |
+  | Drift lap | 106 to 110 s | 83 to 85 s |
+  | Rear tread peak, lap 1 | 116 C | 125 C |
+  | Rear tread peak, laps 8 to 10 | 162 to 167 C | 176 to 188 C |
+  | Rear tread mean, lap 10 | 135 C | 161 C |
+  | Rear tread bulk, lap 10 | 128 C | 149 C |
+  | Wear per drift lap | 0.88% | 0.80% |
+  | Rear grip, laps 2 to 10 | 0.845 to 0.858 (at the floor) | 0.845 to 0.852 |
+  | After 3 cool-down laps: mean tread | 80 C | 75 C |
+  | After 3 cool-down laps: grip | 0.868 | 0.870 |
+  | Resets | 0 | 0 |
+
+  - **Grip comparison:** the computer at grip pace 0.7 on the same car.
+    Clean laps only: it holds two clean laps on Harrow, then slides and
+    resets. Harrow ran 76 to 77 s laps with the tread peaking at 46 to
+    48 C, wearing 0.12 to 0.14% a lap, with grip 0.98 to 0.99.
+    Brackenfold's first lap was the same: 48 C and 0.12%.
+  - **Drift wears the tread about 6 to 7 times faster per lap** than
+    grip driving.
+  - **Overheated rears lose grip:** from the second drift lap the rears
+    sit at the model's floor, 15% below their best.
+  - **They recover as they cool:** the cool-down laps bring grip back
+    0.02 to 0.03 in three laps. They are still well above the window at
+    75 to 80 C, so full recovery takes longer.
+- **A reset fits new tyres** at the starting temperature. That is the
+  game's reset (D-097) and was left as it is. The log marks a lap with a
+  reset, and laps with one are not used for the figures above.
+- **Published data:** none was found for drift tyre temperature or wear.
+  - **The nearest:** thermal-camera footage of a burnout, where a road car's
+    rear tyres went from 19 C to over 160 C in about five seconds, and a
+    write-up of one that put the contact patch above 160 C (320 F).
+  - **How the model compares:** its 160 to 188 C peaks after several drift
+    laps sit at that level, which is plausible for sustained wheelspin.
+  - **Unverified:** a burnout is not a drift run, and the grip curve was
+    fitted to one Flat-Trac tyre between 30 and 70 C (D-109). Above 70 C
+    the 0.85 floor is an assumption.
+- **The curves:** `docs/tyres/kestrel_rear_tyres.svg`, drawn by
+  `tools/tyre_curves_svg.py` from the logs' CSVs.
+- **After-lap panel:** the drift panel shows a line on the rear tyres at
+  the end of each lap: tread and bulk temperature, wear, grip, and
+  "overheated, grip down" in orange below 93% grip. The drift judge
+  records them as the lap ends.

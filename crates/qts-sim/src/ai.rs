@@ -254,6 +254,16 @@ impl AiDriver {
         Ok(ai)
     }
 
+    /// The same driver with no corners to slide (D-145): it drives its
+    /// line at grip speeds and catches any slide left over, for gentle
+    /// cool-down laps after drifting.
+    #[must_use]
+    pub fn without_slides(mut self) -> Self {
+        self.zones.clear();
+        self.plan_speeds();
+        self
+    }
+
     /// Finds where on its line the car is, from anywhere on the track (the
     /// tick-by-tick search only looks a little way ahead).
     pub fn sync(&mut self, session: &Session) {
@@ -894,7 +904,9 @@ impl Driver for AiDriver {
         }
         // Away from a slide, ease off as the rears spin up, as a driver does
         // by feel: past about 10 percent slip they give up grip sideways.
-        if !sliding && self.config.mode == AiMode::Drift {
+        // In grip mode too (D-145): without it a drift car's locked rear
+        // axle spins up out of every slow corner.
+        if !sliding {
             let spin = out.wheels[2].slip_ratio.max(out.wheels[3].slip_ratio);
             throttle *= clamp(1.0 - 4.0 * (spin - 0.1), 0.25, 1.0);
         }
