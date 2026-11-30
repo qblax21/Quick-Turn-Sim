@@ -430,7 +430,7 @@ Everything numeric. In particular:
 - Commits were made with a repository-local git identity; change it with
   `git config user.name` and `user.email` if needed.
 
-## Next five things to do
+## Next things to do
 
 1. **Retune the CSL Elite preset from the lap logs.** Three F5 logs of
    Ridgeline, then `qts-sim ffb-report`: set the gain so fast corners stop
@@ -443,9 +443,7 @@ Everything numeric. In particular:
 3. **Measure understeer.** Neither published source gives an understeer
    gradient; a measured steady-state run (`docs/TELEMETRY_IMPORT.md`) or a
    magazine steering sweep would replace the two guessed targets.
-4. **Cross-platform determinism check.** Run the same inputs on Windows and
-   Linux in CI and compare hash sequences.
-5. **Pedals and shifter on hardware.** Set the bite point by feel on real
+4. **Pedals and shifter on hardware.** Set the bite point by feel on real
    pedals, try the H-pattern, stall and over-rev model on a real shifter,
    and set the shudder and grind cue strengths on the wheel.
 
