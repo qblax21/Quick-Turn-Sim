@@ -951,6 +951,9 @@ impl SimBridge {
             "best" => d.best_total.unwrap_or(-1.0),
             "coach" => gstr(d.coach.as_deref().unwrap_or("")),
             "zones" => zones,
+            // Rear tyre condition at the end of the lap (D-145).
+            "rear_tyres" => gstr(&d.rear_tyres.map(|r| r.summary()).unwrap_or_default()),
+            "rear_grip" => d.rear_tyres.map_or(1.0, |r| r.grip),
         }
     }
 

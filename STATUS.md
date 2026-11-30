@@ -122,6 +122,14 @@ sees in the demo is described in `DEMO.md`.
   the gain. Each FFB slider has a one-line explanation. Untested with a
   person at a real wheel.
 
+- **Drift tyre heat and wear** (D-145): `qts-sim tyre-log` drives the
+  computer lap after lap and logs the rear tyres. On the Kestrel RC over
+  10 drift laps the rear tread peaks at 162 to 167 C (Harrow) and 176 to
+  188 C (Brackenfold), and grip sits 15% down at the model's floor.
+  Gentle laps cool them and bring grip back. Drifting wears 0.8 to 0.9%
+  of the tread a lap, about 6 to 7 times grip driving. The after-lap
+  panel shows the rear tyres. No published drift tyre data was found, so
+  this is unverified.
 - **Car-to-car contact** (D-144): your car and the computer's now touch.
   The bodies push apart through a soft spring at bumper height, so a
   hit rolls the body and goes through the tyres (no rigid stop), and

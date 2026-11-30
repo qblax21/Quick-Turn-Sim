@@ -66,6 +66,10 @@ Commands:
                                          first lap from the pits with cold and
                                          warm tires: lap times, grip and
                                          temperatures corner by corner
+  tyre-log --car ID --track ID [--mode drift|grip] [--laps N] [--cool-laps N] [--csv FILE]
+                                         the computer's laps back to back, then
+                                         gentle cool-down laps: rear tyre
+                                         temperature, wear and grip (D-145)
   ai --car ID --track ID [--mode grip|drift] [--pace P] [--laps N] [--replay FILE]
      [--setup FILE|safe] [--all-laps] [--ahead M]
                                          the computer driver (D-122): no
@@ -590,6 +594,68 @@ fn cmd_ai(args: &Args) -> Result<(), String> {
         let replay = rec.finish();
         std::fs::write(path, replay.to_bytes()).map_err(|e| format!("{path}: {e}"))?;
         println!("replay     {} frames -> {path}", replay.frames.len());
+    }
+    Ok(())
+}
+
+/// `tyre-log` (D-145): the computer drives laps back to back and the rear
+/// tyres' temperature, wear and grip are logged per lap, then cool-down
+/// laps at a gentle grip pace. `--csv FILE` writes a sample a second.
+fn cmd_tyre_log(args: &Args) -> Result<(), String> {
+    use qts_sim::ai::{AiConfig, AiDriver};
+    let root = data_root()?;
+    let car = args.required("car")?;
+    let track = args.required("track")?;
+    let pace = args.number("pace", 0.9)?;
+    let laps = args.number("laps", 10.0)? as u32;
+    let cool_laps = args.number("cool-laps", 2.0)? as u32;
+    let config = match args.text("mode").unwrap_or("drift") {
+        "grip" => AiConfig::grip(pace),
+        "drift" => AiConfig::drift(pace),
+        other => return Err(format!("unknown mode `{other}` (grip or drift)")),
+    };
+    let mut session = Session::from_data(&root, car, track, AiDriver::session_config())
+        .map_err(|e| e.to_string())?;
+    // Grip driving with traction control on: without it the computer's
+    // grip driver spins a drift car's locked rear axle.
+    if config.mode == qts_sim::ai::AiMode::Grip {
+        session.set_traction_control(true);
+    }
+    let mut ai = AiDriver::new(session.track(), config)?;
+    // Cool-down: the drift driver with nothing to slide, at a gentle pace.
+    let mut cool = AiDriver::new(session.track(), AiConfig::drift(0.5))?.without_slides();
+    let log = qts_sim::tyre_log::run(&mut session, &mut ai, laps, Some(&mut cool), cool_laps);
+    println!("lap  kind     time    peak C  mean C  core C  wear %  grip min  grip mean  reset");
+    for r in &log.laps {
+        println!(
+            "{:3}  {:<7} {:6.1}  {:6.1}  {:6.1}  {:6.1}  {:6.2}  {:8.3}  {:9.3}  {}",
+            r.lap,
+            if r.cooling { "cool" } else { "driven" },
+            r.time_s,
+            r.peak_surface_c,
+            r.mean_surface_c,
+            r.end_core_c,
+            100.0 * r.end_wear,
+            r.min_grip,
+            r.mean_grip,
+            if r.reset { "yes (new tyres)" } else { "" }
+        );
+    }
+    println!("{} resets", log.resets);
+    if let Some(path) = args.text("csv") {
+        let mut out = String::from(
+            "t_s,surface_c,core_c,wear,grip
+",
+        );
+        for (t, r) in &log.samples {
+            out.push_str(&format!(
+                "{t:.0},{:.2},{:.2},{:.5},{:.4}
+",
+                r.surface_c, r.core_c, r.wear, r.grip
+            ));
+        }
+        std::fs::write(path, out).map_err(|e| format!("{path}: {e}"))?;
+        println!("samples -> {path}");
     }
     Ok(())
 }
@@ -1644,6 +1710,7 @@ fn main() -> ExitCode {
         "lap-compare" => cmd_lap_compare(&args).map(|()| true),
         "coach" => cmd_coach(&args).map(|()| true),
         "ai" => cmd_ai(&args).map(|()| true),
+        "tyre-log" => cmd_tyre_log(&args).map(|()| true),
         "pace-table" => cmd_pace_table().map(|()| true),
         "pace-check" => cmd_pace_check(&args).map(|()| true),
         "cold-start" => cmd_cold_start(&args).map(|()| true),

@@ -595,6 +595,12 @@ impl Session {
         }
     }
 
+    /// Turns traction control on or off from the next tick, as the
+    /// in-car switch does (D-145).
+    pub fn set_traction_control(&mut self, on: bool) {
+        self.config.assists.traction_control = on;
+    }
+
     /// The body outline seen from above, for contact between cars (D-144):
     /// centre x and y, heading, half length and half width, m and rad.
     pub fn outline(&self) -> [f64; 5] {

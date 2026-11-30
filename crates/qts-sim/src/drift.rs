@@ -483,6 +483,8 @@ pub struct DriftSlot {
     pub zones_so_far: u32,
     /// Counts finished laps, so the front end can tell a new one.
     pub serial: u32,
+    /// The rear tyres at the end of the latest lap (D-145).
+    pub rear_tyres: Option<crate::tyre_log::RearTyres>,
     /// The latest finished lap.
     pub last_lap: Option<LapScore>,
     /// Best counted lap total.
@@ -560,6 +562,7 @@ impl DriftJudge {
                 self.close_zone(&def);
                 let counted = finished.0 > before.0;
                 self.finish_lap(counted);
+                self.lock().rear_tyres = Some(crate::tyre_log::RearTyres::of(session));
             }
         }
         self.seen = Some(finished);
