@@ -214,8 +214,9 @@ order operations differently.
 2. *Done (D-066):* switch `fm` to a pure-Rust software math library (the `libm`
    crate). IEEE-754 add, subtract, multiply, divide and square root are exactly
    specified, so with software transcendentals the remaining divergence sources
-   are compiler reordering and FMA contraction, both avoidable. This needs a
-   cross-platform CI job that compares hash sequences before it can be claimed.
+   are compiler reordering and FMA contraction, both avoidable. CI now compares
+   Windows and Linux hash sequences and replays on every push (D-149): they
+   match bit for bit.
 3. *For ranked play:* the server is authoritative regardless. Clients send
    input frames; the server's snapshot hash is the truth and clients correct
    to server snapshots. Cross-platform bit-exactness then becomes a bandwidth

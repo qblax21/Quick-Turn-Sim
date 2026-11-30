@@ -4204,3 +4204,22 @@ at 100 Hz, offline, and adds only three numbers per sample.
 - **Restored and checked:** the power limit is back at its 170 W default,
   the clock locks report "Not Active", and the card idles at 210 MHz as
   normal.
+
+## D-149 Windows and Linux compared in CI: hash sequences match
+
+D-066 made cross-platform bit-exactness likely but left it unclaimed
+because nothing compared the two systems. Each CI build now writes state
+hashes for a fixed set of runs (`tools/cross_platform_hashes.sh`): every
+car on every track, 60 s of random inputs and 60 s of the path follower,
+a hash every 0.1 s (48 logs, 28,800 hashes), plus three AI laps recorded
+as replays (grip at Ridgeline, drift at Harrow and Brackenfold). A job on
+Linux compares the logs byte for byte and plays the Windows replays back
+with the Linux binary.
+
+First run (commit 28b352c): all 48 logs identical, and all three Windows
+replays reproduce exactly on Linux (611,280 ticks, 6,111 checkpoints).
+The claim is now: Windows (MSVC) and Linux release builds of the same
+commit produce the same state, for the runs checked. Any divergence fails
+CI. It does not cover debug builds, other CPUs than the GitHub runners'
+x86-64, or the local GNU toolchain build. The replay command still warns
+when builds differ, since only these pairs are checked.
