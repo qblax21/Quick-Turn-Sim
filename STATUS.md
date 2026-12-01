@@ -141,14 +141,16 @@ sees in the demo is described in `DEMO.md`.
   chase car goes over the crests without touching the lead (0 touches,
   0 judged contacts in the test). The check drove the whole event in the
   game: your stand-in scored 30.9 and the computer 41.1.
-- **Drift tyre heat and wear** (D-145): `qts-sim tyre-log` drives the
-  computer lap after lap and logs the rear tyres. On the Kestrel RC over
-  10 drift laps the rear tread peaks at 162 to 167 C (Harrow) and 176 to
-  188 C (Brackenfold), and grip sits 15% down at the model's floor.
-  Gentle laps cool them and bring grip back. Drifting wears 0.8 to 0.9%
-  of the tread a lap, about 6 to 7 times grip driving. The after-lap
-  panel shows the rear tyres. No published drift tyre data was found, so
-  this is unverified.
+- **Drift tyre heat and wear** (D-145, D-150): `qts-sim tyre-log` drives
+  the computer lap after lap and logs the rear tyres. On the Kestrel RC
+  over 10 drift laps of Harrow the rear tread peaks at 115 to 158 C, and
+  since D-150 grip fades lap by lap: mean rear grip 0.88, 0.78, 0.75,
+  0.71 and on to 0.66 by lap 10, and two gentle laps bring it back to
+  0.81. Above 70 C grip falls 0.42 % a degree, the slope a Stanford
+  drift study fitted on a Supra, to a 0.60 floor (no source); plot in
+  `docs/tyres/grip_vs_temperature.svg`. Drifting wears 0.8 to 0.9 % of the
+  tread a lap, about 6 to 7 times grip driving. The after-lap panel
+  shows the rear tyres. Unverified for our tyres.
 - **Car-to-car contact** (D-144): your car and the computer's now touch.
   The bodies push apart through a soft spring at bumper height, so a
   hit rolls the body and goes through the tyres (no rigid stop), and
@@ -382,8 +384,9 @@ understeer data was found for either car.
 - **Chassis flex, driveline compliance, gearbox efficiency, brake pad
   temperature and fluid boiling, wet surfaces, wind**: not modelled. Brake
   fade uses the disc temperature as one lumped mass.
-- **Cross-platform determinism**: not solved; the plan is in
-  `ARCHITECTURE.md` section 5.
+- **Cross-platform determinism**: Windows and Linux release builds match
+  bit for bit in CI (D-149); other CPUs, debug builds and the local GNU
+  build are unchecked.
 - **Steam**: nothing integrated; see `docs/STEAM.md`.
 - **Audio**: synthesised placeholder loops for engine, motor, tires, road and wind (D-045). Not tuned by ear; no recorded samples.
 
