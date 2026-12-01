@@ -8,6 +8,7 @@ extends Node
 const CONFIG_PATH := "user://input.cfg"
 const AXIS_ACTIONS := ["steer", "throttle", "brake", "clutch", "handbrake"]
 const BUTTON_ACTIONS := ["shift_up", "shift_down", "reset", "handbrake_button", "starter",
+	"bias_forward", "bias_rearward",
 	"gear_1", "gear_2", "gear_3", "gear_4", "gear_5", "gear_6", "gear_r"]
 const GEAR_GATES := {"gear_1": 1, "gear_2": 2, "gear_3": 3, "gear_4": 4, "gear_5": 5, "gear_6": 6, "gear_r": -1}
 # Gear request meaning "no lever position": sequential shifting.
@@ -18,6 +19,8 @@ const BUTTON_SHIFT_UP := 1
 const BUTTON_SHIFT_DOWN := 2
 const BUTTON_RESET := 4
 const BUTTON_STARTER := 8
+const BUTTON_BIAS_FORWARD := 16
+const BUTTON_BIAS_REARWARD := 32
 
 # Each axis mapping: device (-1 = unmapped), axis index, calibrated minimum,
 # centre and maximum of the raw value, and whether to flip it.
@@ -43,12 +46,12 @@ var keyboard_brake := 0.0
 func _ready() -> void:
 	for action in AXIS_ACTIONS:
 		axes[action] = {"device": -1, "axis": 0, "min": -1.0, "center": 0.0, "max": 1.0, "invert": false,
-			"deadzone_low": 0.0, "deadzone_high": 0.0, "curve": 1.0}
+			"deadzone_low": 0.0, "deadzone_high": 0.0, "curve": 1.0, "limit": 1.0}
 	for action in BUTTON_ACTIONS:
 		buttons[action] = {"device": -1, "button": 0}
 	for action in AXIS_ACTIONS:
 		direct[action] = {"device": "", "axis": 0, "min": -1.0, "center": 0.0, "max": 1.0, "invert": false,
-			"deadzone_low": 0.0, "deadzone_high": 0.0, "curve": 1.0}
+			"deadzone_low": 0.0, "deadzone_high": 0.0, "curve": 1.0, "limit": 1.0}
 	for action in BUTTON_ACTIONS:
 		direct[action] = {"device": "", "button": 0}
 	load_config()
@@ -136,9 +139,11 @@ static func shape_pedal(travel: float, m: Dictionary) -> float:
 	var hi := clampf(m.get("deadzone_high", 0.0), 0.0, 0.45)
 	var x := clampf((travel - lo) / maxf(1.0 - lo - hi, 0.05), 0.0, 1.0)
 	var curve := clampf(m.get("curve", 1.0), 0.2, 5.0)
+	# Brake force limit (D-151): the floor of the pedal asks for this share.
+	var limit := clampf(m.get("limit", 1.0), 0.3, 1.0)
 	if curve == 1.0 or x == 0.0:
-		return x
-	return pow(x, curve)
+		return x * limit
+	return pow(x, curve) * limit
 
 
 # A file-name-safe key for a device's profile.
@@ -288,6 +293,11 @@ func read(delta: float) -> Dictionary:
 		bits |= BUTTON_RESET
 	if Input.is_physical_key_pressed(KEY_I) or _button("starter"):
 		bits |= BUTTON_STARTER
+	# Brake bias in the cockpit (D-151): a wheel button or , and .
+	if Input.is_physical_key_pressed(KEY_PERIOD) or _button("bias_forward"):
+		bits |= BUTTON_BIAS_FORWARD
+	if Input.is_physical_key_pressed(KEY_COMMA) or _button("bias_rearward"):
+		bits |= BUTTON_BIAS_REARWARD
 
 	# H-pattern: the lever's gate, or neutral between gates.
 	var gear := NO_GEAR

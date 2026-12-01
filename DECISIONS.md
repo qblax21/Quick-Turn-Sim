@@ -4288,3 +4288,40 @@ when builds differ, since only these pairs are checked.
   driver, so grip laps can be logged on tracks without judged zones.
 
 Replays and ghosts recorded with tyres above 70 C will not reproduce.
+
+## D-151 Brake bias in the cockpit, brake force limit and per-pedal curves
+
+- **What was there:** per-pedal deadzones at both ends and a response
+  curve (D-085), in both the physics-thread reader and the front end's,
+  with sliders in the setup wizard for the brake curve and every pedal's
+  deadzones. Brake bias was a garage setting only, baked into the brake
+  torques when the session starts.
+- **Brake bias on the fly.** Two new input buttons, bias forward and bias
+  rearward (bits 4 and 5 of the input frame; assignable to wheel buttons
+  in Controls, and `.` and `,` on the keyboard). Each press, at the rising
+  edge, moves 0.5 % of the brake torque between the axles, keeping the
+  total, within the garage's range (50 % to the larger of 85 % or the
+  car's own split plus 5). The session keeps the step count as state:
+  the car's brake loop splits the total by it, so it changes real brake
+  torque in the physics. The HUD shows "brake bias 78.8% front".
+- **Deterministic and in replays.** The presses are in the input frames,
+  which replays store, and the step count is appended to the session's
+  snapshot only when it is not zero, so snapshots, state hashes and
+  replays of sessions that never touch the bias are exactly as before.
+  A test records a run with presses mid-braking and replays it exactly;
+  another shows the applied torque split follows the bias (78.8, 83.8 and
+  73.8 % front on the Tern GT, light pedal so ABS stays out).
+- **Brake force limit.** A pedal's shape has a `limit`, the output at
+  full travel (30 to 100 %, default 100 %): with 80 % the floor of the
+  brake asks for 80 % of the brake torque. Same arithmetic in the core
+  and the front end. Wizard slider "Brake force at the floor".
+- **Per-pedal curves.** The wizard now offers the response curve for the
+  accelerator and clutch too, not only the brake (the core already took
+  one per pedal).
+- **Defaults, unverified:** the 0.5 % step (a typical bias adjuster's,
+  no source), the 100 % limit and curves of 1.0 for the accelerator and
+  clutch.
+- **Tick time flat:** `qts-sim bench`, Tern GT, 120 s, three runs each
+  alternating with the build before: mean 89.0 to 89.9 us against 91.1
+  to 92.1 us, p99 147 to 161 against 162 to 181: within the noise.
+- Not tried on the wheel: assigning the two buttons on the CSL Elite.

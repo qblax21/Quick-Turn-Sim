@@ -191,6 +191,11 @@ impl Timing {
     }
 }
 
+/// Brake bias change per cockpit button press: half a percent of the
+/// brake torque moved between the axles (D-151). Unverified: a typical
+/// step of a race car's bias adjuster, no source.
+pub const BIAS_STEP: f64 = 0.005;
+
 /// One car on one track.
 #[derive(Debug)]
 pub struct Session {
@@ -202,6 +207,9 @@ pub struct Session {
     dt: f64,
     tick: u64,
     prev_buttons: u16,
+    /// Brake bias steps from the cockpit (D-151): each moves the front
+    /// share of the brake torque by [`BIAS_STEP`]. State: in the snapshot.
+    bias_steps: i32,
     timing: Timing,
     content_hash: u64,
     half_length: f64,
@@ -299,6 +307,7 @@ impl Session {
             dt: 1.0 / f64::from(config.tick_rate_hz),
             tick: 0,
             prev_buttons: 0,
+            bias_steps: 0,
             timing,
             content_hash: assets.content_hash,
             half_length,
@@ -386,6 +395,40 @@ impl Session {
     /// baseline, in words; empty when it does not, or there is none.
     pub fn setup_notes(&self) -> &[String] {
         &self.setup_notes
+    }
+
+    /// Front share of the brake torque the setup gives, and the range the
+    /// cockpit adjustment may move it in: the garage's own range (D-151).
+    fn brake_bias_range(&self) -> (f64, f64, f64) {
+        let b = &self.car.params().brakes;
+        let base = b.max_torque_front_nm / (b.max_torque_front_nm + b.max_torque_rear_nm).max(1e-9);
+        (base, 0.5_f64.min(base), (base + 0.05).max(0.85))
+    }
+
+    /// Moves the brake bias by `steps` of [`BIAS_STEP`], within the garage's
+    /// range, and hands the car its new split (D-151).
+    fn step_brake_bias(&mut self, steps: i32) {
+        let (base, lo, hi) = self.brake_bias_range();
+        let next = self.bias_steps + steps;
+        let share = base + BIAS_STEP * f64::from(next);
+        if share >= lo - 1e-9 && share <= hi + 1e-9 {
+            self.bias_steps = next;
+        }
+        self.apply_brake_bias();
+    }
+
+    fn apply_brake_bias(&mut self) {
+        let (base, _, _) = self.brake_bias_range();
+        self.car.set_brake_front_share(if self.bias_steps == 0 {
+            None
+        } else {
+            Some(base + BIAS_STEP * f64::from(self.bias_steps))
+        });
+    }
+
+    /// Brake bias in use, percent of the brake torque at the front.
+    pub fn brake_bias_front_pct(&self) -> f64 {
+        100.0 * self.car.brake_front_share()
     }
 
     /// The controls the last tick ran with, decoded from its input frame.
@@ -756,6 +799,11 @@ impl Simulation for Session {
         if rising & buttons::RESET != 0 {
             self.reset_to_spawn();
         }
+        let bias_press = i32::from(rising & buttons::BIAS_FORWARD != 0)
+            - i32::from(rising & buttons::BIAS_REARWARD != 0);
+        if bias_press != 0 {
+            self.step_brake_bias(bias_press);
+        }
         let controls = DriverControls {
             steer: input.steer_f64(),
             throttle: input.throttle_f64(),
@@ -838,6 +886,11 @@ impl Snapshot for Session {
             w.write_bool(down);
         }
         self.car.save(w);
+        // Appended only when moved (D-151), so snapshots and state hashes
+        // of sessions that never touch the bias are as before it.
+        if self.bias_steps != 0 {
+            w.write_u32(self.bias_steps as u32);
+        }
     }
 
     fn load(&mut self, r: &mut StateReader<'_>) -> Result<(), SnapshotError> {
@@ -870,6 +923,13 @@ impl Snapshot for Session {
         for down in &mut t.cone_down {
             *down = r.read_bool()?;
         }
-        self.car.load(r)
+        self.car.load(r)?;
+        self.bias_steps = if r.remaining() >= 4 {
+            r.read_u32()? as i32
+        } else {
+            0
+        };
+        self.apply_brake_bias();
+        Ok(())
     }
 }

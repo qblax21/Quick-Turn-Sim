@@ -248,6 +248,7 @@ fn parse_direct_map(map: &VarDictionary) -> DirectInputMap {
                     deadzone_low: get_f(&d, "deadzone_low", 0.0) as f32,
                     deadzone_high: get_f(&d, "deadzone_high", 0.0) as f32,
                     curve: get_f(&d, "curve", 1.0) as f32,
+                    limit: get_f(&d, "limit", 1.0) as f32,
                 },
             });
         }
@@ -1365,6 +1366,7 @@ impl SimBridge {
             "regen_power_w" => h.drive.regen_power_w,
             "steering_torque_nm" => h.steering_torque_nm,
             "impact_count" => h.impact_count,
+            "brake_bias" => h.brake_bias_front_pct,
             "impact_impulse" => h.impact_impulse_ns,
             "steering_wheel_angle" => h.steering_wheel_angle,
             "accel_long" => h.accel_body[0],
