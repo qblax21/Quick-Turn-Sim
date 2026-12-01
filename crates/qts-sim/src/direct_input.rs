@@ -61,6 +61,10 @@ pub enum ButtonAction {
     Handbrake,
     /// Starter motor while held.
     Starter,
+    /// Brake bias one step to the front (D-151).
+    BiasForward,
+    /// Brake bias one step to the rear.
+    BiasRearward,
     /// One gate of an H-pattern shifter: the gear selected while held
     /// (−1 reverse, 1 and up forward).
     Gear(i8),
@@ -76,6 +80,8 @@ impl ButtonAction {
             "reset" => Self::Reset,
             "handbrake_button" => Self::Handbrake,
             "starter" => Self::Starter,
+            "bias_forward" => Self::BiasForward,
+            "bias_rearward" => Self::BiasRearward,
             "gear_r" => Self::Gear(-1),
             other => {
                 let n: i8 = other.strip_prefix("gear_")?.parse().ok()?;
@@ -122,6 +128,9 @@ pub struct PedalShape {
     /// Exponent of the response: 1 linear; above 1 gentler at first and
     /// steeper toward the end, as most drivers want a brake.
     pub curve: f32,
+    /// Output at full travel (D-151): a brake force limit, so the floor of
+    /// the pedal asks for this share of the brake torque. 1 for none.
+    pub limit: f32,
 }
 
 impl Default for PedalShape {
@@ -130,6 +139,7 @@ impl Default for PedalShape {
             deadzone_low: 0.0,
             deadzone_high: 0.0,
             curve: 1.0,
+            limit: 1.0,
         }
     }
 }
@@ -141,10 +151,11 @@ impl PedalShape {
         let hi = self.deadzone_high.clamp(0.0, 0.45);
         let x = ((travel - lo) / (1.0 - lo - hi).max(0.05)).clamp(0.0, 1.0);
         let curve = self.curve.clamp(0.2, 5.0);
+        let limit = self.limit.clamp(0.3, 1.0);
         if curve == 1.0 || x == 0.0 {
-            return x;
+            return x * limit;
         }
-        qts_core::math::fm::powf(f64::from(x), f64::from(curve)) as f32
+        qts_core::math::fm::powf(f64::from(x), f64::from(curve)) as f32 * limit
     }
 }
 
@@ -460,6 +471,8 @@ impl DirectInputs {
                 ButtonAction::Reset => frame.buttons |= buttons::RESET,
                 ButtonAction::Handbrake => frame.handbrake = AXIS_MAX,
                 ButtonAction::Starter => frame.buttons |= buttons::STARTER,
+                ButtonAction::BiasForward => frame.buttons |= buttons::BIAS_FORWARD,
+                ButtonAction::BiasRearward => frame.buttons |= buttons::BIAS_REARWARD,
                 ButtonAction::Gear(g) => gear = Some(g),
             }
         }
@@ -491,7 +504,15 @@ mod tests {
             deadzone_low: 0.05,
             deadzone_high: 0.05,
             curve: 2.0,
+            limit: 1.0,
         };
+        // A brake force limit scales the whole response (D-151).
+        let limited = PedalShape {
+            limit: 0.8,
+            ..shaped
+        };
+        assert!((limited.apply(1.0) - 0.8).abs() < 1e-6);
+        assert!((limited.apply(0.5) - 0.2).abs() < 1e-6);
         // Inside the deadzones: zero at rest, full at the floor.
         assert_eq!(shaped.apply(0.04), 0.0);
         assert_eq!(shaped.apply(0.96), 1.0);

@@ -170,6 +170,8 @@ pub struct HudState {
     pub wheels: [WheelOutput; 4],
     /// Raw steering torque, N·m.
     pub steering_torque_nm: f64,
+    /// Brake bias in use, percent of the brake torque at the front (D-151).
+    pub brake_bias_front_pct: f64,
     /// Hits on trees and barriers so far.
     pub impact_count: u32,
     /// Impulse of the last hit, N·s.
@@ -219,6 +221,7 @@ impl HudState {
             wheels: out.wheels,
             steering_torque_nm: out.steering_torque_nm,
             impact_count: session.impact().0,
+            brake_bias_front_pct: session.brake_bias_front_pct(),
             impact_impulse_ns: session.impact().1,
             steering_wheel_angle: out.steering_wheel_angle,
             accel_body: out.accel_body,

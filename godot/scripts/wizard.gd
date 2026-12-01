@@ -221,6 +221,10 @@ func _go(index: int) -> void:
 			title.text = "%d. Brake feel and deadzones" % (step + 1)
 			body.text = "A curve above 1 makes the first part of the brake gentler and the end firmer, closer to a real pedal on a load cell. Deadzones ignore a little travel at each end so a pedal at rest reads zero and a pedal at the floor reads full."
 			_shape_slider("brake", "curve", "Brake curve", 1.0, 3.0, 0.1, 1.5)
+			_shape_slider("brake", "limit", "Brake force at the floor (%)", 30.0, 100.0, 1.0, 100.0, 100.0)
+			for action in ["throttle", "clutch"]:
+				if pedal_axis.has(action):
+					_shape_slider(action, "curve", "%s curve" % PEDALS[action].capitalize(), 0.5, 3.0, 0.1, 1.0)
 			for action in pedal_axis.keys():
 				_shape_slider(action, "deadzone_low", "%s deadzone at rest (%%)" % PEDALS[action].capitalize(), 0.0, 15.0, 0.5, 2.0, 100.0)
 				_shape_slider(action, "deadzone_high", "%s deadzone at the floor (%%)" % PEDALS[action].capitalize(), 0.0, 15.0, 0.5, 2.0, 100.0)
@@ -384,7 +388,7 @@ func _next() -> void:
 			# The whole device range, centred: the calibrated value is then
 			# the fraction of the base's rotation, which the car matches.
 			reader.direct["steer"] = {"device": device, "axis": steer_axis, "min": centre - 1.0, "center": centre, "max": centre + 1.0,
-				"invert": false, "deadzone_low": 0.0, "deadzone_high": 0.0, "curve": 1.0}
+				"invert": false, "deadzone_low": 0.0, "deadzone_high": 0.0, "curve": 1.0, "limit": 1.0}
 			used_axes["%s:%d" % [device, steer_axis]] = true
 		"done":
 			finish(true)

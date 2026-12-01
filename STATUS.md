@@ -141,6 +141,11 @@ sees in the demo is described in `DEMO.md`.
   chase car goes over the crests without touching the lead (0 touches,
   0 judged contacts in the test). The check drove the whole event in the
   game: your stand-in scored 30.9 and the computer 41.1.
+- **Brake bias in the cockpit** (D-151): two assignable wheel buttons
+  (or `.` and `,`) move 0.5 % of the brake torque between the axles per
+  press, shown on the HUD; deterministic and stored in replays. A brake
+  force limit and response curves for every pedal in the setup wizard.
+  Defaults unverified; not yet tried on the wheel.
 - **Drift tyre heat and wear** (D-145, D-150): `qts-sim tyre-log` drives
   the computer lap after lap and logs the rear tyres. On the Kestrel RC
   over 10 drift laps of Harrow the rear tread peaks at 115 to 158 C, and

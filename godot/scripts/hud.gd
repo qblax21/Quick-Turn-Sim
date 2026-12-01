@@ -247,6 +247,9 @@ func update(hud: Dictionary, status: Dictionary, input: Dictionary, telemetry_on
 	if electric:
 		rpm_text = "battery %.0f%%" % (hud.battery_soc * 100.0)
 	main_label.text = "%3.0f km/h   %3.0f mph\ngear %s   %s" % [speed * 3.6, speed * 2.23694, _gear_text(hud.gear), rpm_text]
+	# Brake bias, adjustable from a wheel button or , and . (D-151).
+	if hud.has("brake_bias"):
+		main_label.text += "\nbrake bias %.1f%% front" % hud.brake_bias
 	# An H-pattern lever in a gate the gearbox is not in: say so, and why.
 	var lever: int = hud.get("lever", -128)
 	if lever != -128 and lever != hud.gear and not electric:

@@ -23,6 +23,10 @@ pub mod buttons {
     pub const RESET: u16 = 1 << 2;
     /// Starter motor, while held.
     pub const STARTER: u16 = 1 << 3;
+    /// Move the brake bias one step to the front, at the rising edge (D-151).
+    pub const BIAS_FORWARD: u16 = 1 << 4;
+    /// Move the brake bias one step to the rear, at the rising edge.
+    pub const BIAS_REARWARD: u16 = 1 << 5;
 }
 
 /// Complete driver input for one tick.

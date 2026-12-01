@@ -19,6 +19,8 @@ const BUTTON_LABELS := {
 	"reset": "Reset car",
 	"handbrake_button": "Handbrake (button)",
 	"starter": "Starter",
+	"bias_forward": "Brake bias forward",
+	"bias_rearward": "Brake bias rearward",
 	"gear_1": "Shifter gate 1",
 	"gear_2": "Shifter gate 2",
 	"gear_3": "Shifter gate 3",

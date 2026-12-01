@@ -333,6 +333,10 @@ pub struct Car {
     /// point it acts at, relative to the centre of mass in world axes, and
     /// the force, N, in world axes. Not state: it is an input.
     external: Option<(Vec3, Vec3)>,
+    /// Front share of the brake torque set from the cockpit (D-151), or
+    /// `None` for the car's own split. Set by the session before each
+    /// step from its own state, which the session's snapshot stores.
+    brake_front_share: Option<f64>,
 }
 
 impl std::fmt::Debug for Car {
@@ -481,6 +485,7 @@ impl Car {
             initial_tire_temp_c: tire_temp_c,
             legacy_steering: None,
             external: None,
+            brake_front_share: None,
         };
         car.refresh_static_output();
         Ok(car)
@@ -512,6 +517,20 @@ impl Car {
     /// and tyres like any other load on the body.
     pub fn push_once(&mut self, offset: Vec3, force: Vec3) {
         self.external = Some((offset, force));
+    }
+
+    /// Sets the front share of the service brake torque (0 to 1), keeping
+    /// the total, or `None` for the split in the car's parameters (D-151).
+    pub fn set_brake_front_share(&mut self, share: Option<f64>) {
+        self.brake_front_share = share.map(|s| clamp(s, 0.0, 1.0));
+    }
+
+    /// Front share of the service brake torque in use.
+    pub fn brake_front_share(&self) -> f64 {
+        let b = &self.params.brakes;
+        self.brake_front_share.unwrap_or_else(|| {
+            b.max_torque_front_nm / (b.max_torque_front_nm + b.max_torque_rear_nm).max(1e-9)
+        })
     }
 
     /// Switches to the steering-torque model from before D-075 (a fixed
@@ -939,12 +958,15 @@ impl Car {
         let mut service_brake = [0.0; 4];
         let mut handbrake_torque = [0.0; 4];
         let mut wheel_inertia = [0.0; 4];
+        let (max_front, max_rear) = match self.brake_front_share {
+            Some(share) => {
+                let total = p.brakes.max_torque_front_nm + p.brakes.max_torque_rear_nm;
+                (total * share, total * (1.0 - share))
+            }
+            None => (p.brakes.max_torque_front_nm, p.brakes.max_torque_rear_nm),
+        };
         for i in 0..4 {
-            let max = if i < 2 {
-                p.brakes.max_torque_front_nm
-            } else {
-                p.brakes.max_torque_rear_nm
-            };
+            let max = if i < 2 { max_front } else { max_rear };
             // Pad friction follows the disc temperature: fade when hot.
             let fade = p.brakes.friction_factor(self.state.brake_temp_c[i]);
             service_brake[i] = brake * max * self.state.abs_factor[i] * fade;
