@@ -34,6 +34,11 @@ binding is, as a separate library listed in its own `.gdextension` file.
   place Steam Cloud would be pointed at.
 - The product name is defined in one constants file, and file formats do
   not contain it, so a store name change is cheap.
+- Builds are patch-friendly (D-152): the same source builds the same
+  bytes, each car's model is its own pack in `packs/`, and car packs are
+  reused from `out/pack-cache` until the car's files change. Keep that
+  folder on the machine that uploads to Steam. CI reports what an update
+  from the previous commit would download.
 
 ## Open questions for later
 

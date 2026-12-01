@@ -34,7 +34,11 @@ param(
     [string]$Template = "",
     # The Linux build (D-141), for Linux and the Steam Deck: run on Linux,
     # with -Template the Linux release template (tools/build_template.sh).
-    [switch]$Linux
+    [switch]$Linux,
+    # Where car packs are kept between builds (D-152), by a hash of what
+    # goes into them: Godot gives an imported model new random ids on every
+    # import, so a car is exported again only when its files change.
+    [string]$PackCache = ""
 )
 
 # The demo slice: a drift car and a grip car, two drift tracks (Brackenfold
@@ -121,6 +125,39 @@ if ($Template) {
 }
 if (-not (Test-Path (Join-Path $dist "$name.pck"))) {
     Write-Error "The export did not produce $name.pck."
+}
+
+# Each car's model is its own pack in packs/ (D-152), loaded by main.gd at
+# start: a change to one car or to the game's code leaves the rest of the
+# build byte for byte as it was, so a Steam update stays small.
+$packCars = if ($Demo) { $demoCars } else {
+    Get-ChildItem (Join-Path $project "assets/cars") -Filter *.glb | ForEach-Object { $_.BaseName }
+}
+New-Item -ItemType Directory -Force -Path (Join-Path $dist "packs") | Out-Null
+if (-not $PackCache) { $PackCache = Join-Path $root "out/pack-cache" }
+New-Item -ItemType Directory -Force -Path $PackCache | Out-Null
+$sha = [Security.Cryptography.SHA256]::Create()
+foreach ($car in $packCars) {
+    # The key: the engine version, the export presets, the project
+    # settings and every file of this car's model (textures and import
+    # settings included).
+    $inputs = @((Join-Path $project "export_presets.cfg"), (Join-Path $project "project.godot")) +
+        @(Get-ChildItem (Join-Path $project "assets/cars") -File |
+            Where-Object { $_.Name.StartsWith("$car.") -or $_.Name.StartsWith("${car}_") } |
+            Sort-Object Name | ForEach-Object { $_.FullName })
+    $text = "$version`n" + (($inputs | ForEach-Object {
+        "$(Split-Path -Leaf $_) $((Get-FileHash -Algorithm SHA256 $_).Hash)"
+    }) -join "`n")
+    $key = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text)) | Select-Object -First 8 | ForEach-Object { $_.ToString("x2") })
+    $cached = Join-Path $PackCache "$car-$key.pck"
+    if (-not (Test-Path $cached)) {
+        & $Godot --headless --path $project --export-pack "Car $car" $cached | Out-Null
+        if (-not (Test-Path $cached)) { Write-Error "The export did not produce the $car pack." }
+        Write-Host "Exported the $car pack ($key)"
+    } else {
+        Write-Host "Reused the $car pack ($key)"
+    }
+    Copy-Item -Force $cached (Join-Path $dist "packs/$car.pck")
 }
 
 Copy-Item -Force $library $dist

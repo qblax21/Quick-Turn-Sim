@@ -109,6 +109,22 @@ var fixed_input := {}
 var self_testing := false
 
 
+# Content packs (D-152): each car's model ships as its own pack in packs/
+# beside the executable, so a change to one car, or to the game's code,
+# leaves the others byte for byte as they were and a Steam update stays
+# small. Loaded before anything below asks for a model. In the editor the
+# files are in the project and there is no packs folder.
+func _enter_tree() -> void:
+	var dir := OS.get_executable_path().get_base_dir().path_join("packs")
+	if not DirAccess.dir_exists_absolute(dir):
+		return
+	var names := DirAccess.get_files_at(dir)
+	names.sort()
+	for file in names:
+		if file.ends_with(".pck") and not ProjectSettings.load_resource_pack(dir.path_join(file)):
+			push_error("Could not load the content pack %s." % file)
+
+
 func _ready() -> void:
 	if not ClassDB.class_exists("SimBridge"):
 		_fatal("The simulation library is not loaded.\nBuild it first (see README), then restart.")
@@ -340,6 +356,13 @@ func _self_test() -> void:
 		get_tree().quit(1)
 		return
 	print("self-test: %s, data %s" % [sim.product_name(), _find_data_dir()])
+	# The car's model comes from its own pack in a packaged build (D-152).
+	var model := "res://assets/cars/%s.glb" % cars[0]
+	if not ResourceLoader.exists(model):
+		printerr("self-test: no model for %s: its pack did not load" % cars[0])
+		get_tree().quit(1)
+		return
+	print("self-test: model %s loaded" % model)
 	self_testing = true
 	_start_driving(cars[0], tracks[0], true, true, presets[0], "", false)
 	if not sim.is_running():

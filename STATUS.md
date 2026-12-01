@@ -141,6 +141,11 @@ sees in the demo is described in `DEMO.md`.
   chase car goes over the crests without touching the lead (0 touches,
   0 judged contacts in the test). The check drove the whole event in the
   game: your stand-in scored 30.9 and the computer 41.1.
+- **Patch-friendly builds** (D-152): the same source builds the same
+  bytes, and each car is its own pack, reused until its files change. A
+  code change from D-150 to D-151 is a 3.25 MB update (4.80 before), a
+  rebuild with no change 0 bytes. CI reports the update size from the
+  previous commit (fixed 1 MiB blocks, an upper bound on Steam's).
 - **Brake bias in the cockpit** (D-151): two assignable wheel buttons
   (or `.` and `,`) move 0.5 % of the brake torque between the axles per
   press, shown on the HUD; deterministic and stored in replays. A brake

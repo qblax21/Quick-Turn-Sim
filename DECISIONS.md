@@ -4325,3 +4325,56 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   alternating with the build before: mean 89.0 to 89.9 us against 91.1
   to 92.1 us, p99 147 to 161 against 162 to 181: within the noise.
 - Not tried on the wheel: assigning the two buttons on the CSL Elite.
+
+## D-152 Patch-friendly builds: reproducible files and a pack per car
+
+- **What was asked:** builds where unchanged files stay byte-identical,
+  content split so a small change does not rewrite one big pack, and a CI
+  step that builds two consecutive commits and reports the changed bytes,
+  aiming under 5 MB for a code-only change.
+- **What ships, demo:** the Godot runtime (fixed per engine version), the
+  game pack, the simulation library (3.0 MB from the stripped `dist`
+  profile; the 33 MB one is the development build with symbols) and the
+  data files (one per car, track and tyre already).
+- **How the update is counted** (`tools/patch_size.py`): SteamPipe sends
+  changed chunks of up to 1 MB, so each file is cut into fixed 1 MiB
+  blocks and a block counts in full if any byte in it changed. Steam can
+  also match data that moved within a file, so this is an upper bound.
+- **Three things made unchanged files differ:**
+  - the Windows linker stamps the time into the DLL (3 bytes: the header
+    timestamp, the checksum and the export table's). `crates/qts-godot/
+    build.rs` passes `--no-insert-timestamp` (GNU) or `/Brepro` (MSVC);
+    it is in a build script because CI's RUSTFLAGS would replace a config
+    file's. Rebuilt from the same source the library is now identical;
+  - `main.tscn` had no node id, so each fresh import gave its node a
+    random one inside the pack. It now has `unique_id=1`: the game pack is
+    identical across fresh imports;
+  - Godot gives an imported model new random sub-resource ids on every
+    import, LODs on or off, so a car exported twice never matches. Each
+    car is now its own pack (`packs/<car>.pck`, presets "Car <id>"), kept
+    in `out/pack-cache` under a hash of the engine version, the presets,
+    `project.godot` and that car's files, and exported again only when one
+    of those changes. CI keeps the cache with `actions/cache`. The game
+    loads every pack in `packs/` at start (`main.gd`, `_enter_tree`), and
+    the self-test now fails if the first car's model is missing.
+- **Measured, demo, D-150 to D-151** (a Rust and GDScript change; the
+  same two commits packaged both ways):
+
+  | | before | after |
+  | --- | --- | --- |
+  | game pack | 1.82 MB, all changed | 0.27 MB, all changed |
+  | car packs | in the game pack | 0.67 and 0.88 MB, identical |
+  | library | 2.98 MB, all changed | 2.98 MB, all changed |
+  | **update** | **4.80 MB** | **3.25 MB** |
+
+  Built again with no change (library relinked, packs re-exported from a
+  fresh build): before, 2.98 MB for the library's timestamp, and 1.82 MB
+  more on a fresh import; after, 0 bytes (37 of 37 files identical).
+- **Still large for what it is:** any Rust change rewrites the whole
+  library (thin LTO, one codegen unit: code moves). It is 3 MB, under the
+  5 MB aim; making it patch smaller would mean splitting it, not done.
+- **CI** (`demo size budget` job): packages the previous commit with its
+  own scripts and the same pack cache, and prints the comparison and puts
+  it in the run summary. Reported, not enforced: a new car or track may
+  rightly be larger. On this commit the previous one still has the old
+  layout, so the first report shows the change of layout itself.

@@ -139,6 +139,17 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The previous commit too, for the update size (D-152).
+          fetch-depth: 2
+
+      # Car packs are exported again only when a car's files change (D-152);
+      # the cache stands in for the build machine's own between builds.
+      - name: Restore the car packs
+        uses: actions/cache@v4
+        with:
+          path: out/pack-cache
+          key: car-packs-4.7.2-${{ hashFiles('godot/assets/cars/**', 'godot/export_presets.cfg', 'godot/project.godot') }}
 
       - uses: actions/download-artifact@v4
         with:
@@ -174,6 +185,28 @@ jobs:
           $p = Start-Process $exe.FullName -ArgumentList "--headless", "--self-test" -Wait -PassThru -RedirectStandardOutput out/selftest.txt -RedirectStandardError out/selftest_err.txt
           Get-Content out/selftest.txt, out/selftest_err.txt
           if ($p.ExitCode -ne 0) { throw "self-test failed with exit code $($p.ExitCode)" }
+
+      # What a Steam update from the previous commit would download (D-152):
+      # that commit packaged by its own scripts, then compared block by
+      # block (tools/patch_size.py). Reported, not enforced: a content
+      # change may rightly be larger than the 5 MB aimed at for code.
+      - name: Update size from the previous commit
+        shell: pwsh
+        run: |
+          $godot = (Get-ChildItem "$env:RUNNER_TEMP/godot" -Recurse -Filter "*_console.exe" | Select-Object -First 1).FullName
+          $prev = "$env:RUNNER_TEMP/prev"
+          git worktree add $prev HEAD~1
+          & $godot --headless --path "$prev/godot" --import | Out-Null
+          $template = (Resolve-Path out/godot-template/godot_template_release.exe).Path
+          $pkgArgs = @("-Demo", "-Godot", $godot, "-Template", $template, "-Out", "$env:RUNNER_TEMP/prev-out")
+          if (Select-String -Quiet -Path "$prev/tools/package.ps1" -Pattern "PackCache") {
+            $pkgArgs += @("-PackCache", (Resolve-Path out/pack-cache).Path)
+          }
+          & "$prev/tools/package.ps1" @pkgArgs | Out-Null
+          $report = python tools/patch_size.py "$env:RUNNER_TEMP/prev-out/QuickTurnSimDemo" out/QuickTurnSimDemo
+          $report
+          $fence = '```'
+          @("### Update size from $(git rev-parse --short HEAD~1) (demo)", $fence) + $report + @($fence) | Add-Content $env:GITHUB_STEP_SUMMARY
 
       # Harrow on High against tools/memory_budget.txt (D-128). The runner
       # has no GPU: it renders on SwiftShader, the software Vulkan driver
