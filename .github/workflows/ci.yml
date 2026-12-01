@@ -187,26 +187,28 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "self-test failed with exit code $($p.ExitCode)" }
 
       # What a Steam update from the previous commit would download (D-152):
-      # that commit packaged by its own scripts, then compared block by
-      # block (tools/patch_size.py). Reported, not enforced: a content
-      # change may rightly be larger than the 5 MB aimed at for code.
+      # that commit packaged by its own scripts in this same folder, as a
+      # build machine does (cargo hashes a crate's folder into its build,
+      # so a second folder alone rewrites the library), then compared
+      # block by block (tools/patch_size.py). Reported, not enforced: a
+      # content change may rightly be larger than the 5 MB aimed at for
+      # code.
       - name: Update size from the previous commit
         shell: pwsh
         run: |
           $godot = (Get-ChildItem "$env:RUNNER_TEMP/godot" -Recurse -Filter "*_console.exe" | Select-Object -First 1).FullName
-          $prev = "$env:RUNNER_TEMP/prev"
-          git worktree add $prev HEAD~1
-          & $godot --headless --path "$prev/godot" --import | Out-Null
+          $head = git rev-parse HEAD
+          $prevSha = git rev-parse --short HEAD~1
           $template = (Resolve-Path out/godot-template/godot_template_release.exe).Path
+          $cache = (Resolve-Path out/pack-cache).Path
+          git checkout -q HEAD~1
+          & $godot --headless --path godot --import | Out-Null
           # Named arguments: a hashtable, since an array splats by position.
           $pkgArgs = @{ Demo = $true; Godot = $godot; Template = $template; Out = "$env:RUNNER_TEMP/prev-out" }
-          if (Select-String -Quiet -Path "$prev/tools/package.ps1" -Pattern "PackCache") {
-            $pkgArgs.PackCache = (Resolve-Path out/pack-cache).Path
-          }
-          $prevSha = git rev-parse --short HEAD~1
-          & "$prev/tools/package.ps1" @pkgArgs | Out-Null
-          # The script moves to its own checkout's root: back to this one.
+          if (Select-String -Quiet -Path tools/package.ps1 -Pattern "PackCache") { $pkgArgs.PackCache = $cache }
+          & ./tools/package.ps1 @pkgArgs | Out-Null
           Set-Location $env:GITHUB_WORKSPACE
+          git checkout -q $head
           $report = python tools/patch_size.py "$env:RUNNER_TEMP/prev-out/QuickTurnSimDemo" "$env:GITHUB_WORKSPACE/out/QuickTurnSimDemo"
           $report
           $fence = '```'
