@@ -82,6 +82,17 @@ func _ready() -> void:
 	car_list.select(maxi(at, 0))
 	car_list.item_selected.connect(func(_i: int) -> void: _describe_pace())
 	_row(box, "Car (yours and the computer's)", car_list)
+	# Cars left out of the races are named, not silently missing (D-153).
+	var left_out: Array[String] = []
+	for id in sim.list_ids("cars"):
+		if not car_ids.has(id):
+			left_out.append(sim.describe("cars", id).get("name", id))
+	if not left_out.is_empty():
+		var not_yet := Label.new()
+		not_yet.text = "Not raced yet: %s. The computer cannot yet lap it cleanly at every pace on both race tracks." % ", ".join(left_out)
+		not_yet.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		not_yet.add_theme_font_size_override("font_size", 14)
+		box.add_child(not_yet)
 
 	match_box = CheckBox.new()
 	match_box.text = "Match the computer's pace to my best lap on each track"

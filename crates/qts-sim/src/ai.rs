@@ -90,6 +90,13 @@ const UPSHIFT: f64 = 0.93;
 const DOWNSHIFT_AFTER: f64 = 0.78;
 /// Minimum time between shifts, s.
 const SHIFT_GAP_S: f64 = 0.45;
+/// Body slip angle, degrees, past which the grip driver lifts (D-153).
+/// UNVERIFIED, this project's own.
+const GRIP_SLIP_LIFT_DEG: f64 = 4.0;
+/// Body slip angle, degrees, past which the grip driver catches the slide
+/// with the steering, as the drift driver does between zones (D-153).
+/// UNVERIFIED, this project's own; 10 was tried and lost more laps.
+const GRIP_CATCH_DEG: f64 = 6.0;
 /// Clutch release time when moving off, s.
 const LAUNCH_S: f64 = 1.2;
 /// Handbrake pull that starts a slide, s.
@@ -780,6 +787,7 @@ impl Driver for AiDriver {
         let mut clutch: f64 = 0.0;
         let mut handbrake = 0.0;
         let mut sliding = false;
+        let mut catch_slide = false;
 
         let abs_slip = slip_deg.abs();
         let slip_rate = (abs_slip - self.prev_slip) * f64::from(session.tick_rate_hz());
@@ -889,25 +897,30 @@ impl Driver for AiDriver {
                     .find(|z| (z.from - ENTRY_LEAD_M - s).rem_euclid(self.path_len) < 80.0)
                     .map(|z| z.speed);
                 // Between zones a slide left over is caught, not driven.
-                if abs_slip > 6.0 {
-                    // The same steering as holding a slide, with no angle
-                    // wanted: the front wheels along their travel, and the
-                    // rotation that brings the body back in line.
-                    let a = p.body.cg_to_front_axle_m;
-                    let beta_f = fm::atan2(v[1] + a * yaw_rate, v[0].abs().max(0.5));
-                    let want_yaw = 2.0 * speed * fm::sin(err) / dist
-                        + 1.0 * clamp(slip_deg, -15.0, 15.0).to_radians();
-                    let alpha = clamp(0.35 * (want_yaw - yaw_rate), -0.2, 0.2);
-                    steer = wheel(beta_f + alpha);
-                    throttle = if abs_slip > 20.0 {
-                        0.0
-                    } else {
-                        throttle.min(0.3)
-                    };
-                    // Braking hard with the tail out spins it.
-                    brake = brake.min(0.15);
-                }
+                catch_slide = abs_slip > 6.0;
             }
+        } else {
+            // Grip driving (D-153): a slide is caught the same way, as a
+            // driver catches a rear-drive car stepping out.
+            catch_slide = abs_slip > GRIP_CATCH_DEG && speed > 4.0;
+        }
+        if catch_slide {
+            // The same steering as holding a slide, with no angle
+            // wanted: the front wheels along their travel, and the
+            // rotation that brings the body back in line.
+            let a = p.body.cg_to_front_axle_m;
+            let beta_f = fm::atan2(v[1] + a * yaw_rate, v[0].abs().max(0.5));
+            let want_yaw =
+                2.0 * speed * fm::sin(err) / dist + 1.0 * clamp(slip_deg, -15.0, 15.0).to_radians();
+            let alpha = clamp(0.35 * (want_yaw - yaw_rate), -0.2, 0.2);
+            steer = wheel(beta_f + alpha);
+            throttle = if abs_slip > 20.0 {
+                0.0
+            } else {
+                throttle.min(0.3)
+            };
+            // Braking hard with the tail out spins it.
+            brake = brake.min(0.15);
         }
         // Too close to the other car (D-144, D-146): the speed cap holds in
         // a slide too, where the slide's own pedals would otherwise ignore
@@ -924,6 +937,23 @@ impl Driver for AiDriver {
         if !sliding {
             let spin = out.wheels[2].slip_ratio.max(out.wheels[3].slip_ratio);
             throttle *= clamp(1.0 - 4.0 * (spin - 0.1), 0.25, 1.0);
+        }
+        // Grip driving with the tail stepping out (D-153): off the power as
+        // the body's slip angle grows past a few degrees, none by 10, and
+        // no more than a touch of brake, which would lock the rears and
+        // spin it. Without this a rear-drive car with a locked axle (the
+        // Kestrel RC) powers into a slide out of fast corners.
+        if self.config.mode == AiMode::Grip && speed > 8.0 {
+            throttle *= clamp(1.0 - (abs_slip - GRIP_SLIP_LIFT_DEG) / 6.0, 0.0, 1.0);
+            if abs_slip > GRIP_SLIP_LIFT_DEG + 4.0 {
+                brake = brake.min(0.2);
+            }
+            // Engine braking locking the rears (a downshift under braking
+            // through a locked axle): clutch in until they turn again.
+            let lock = out.wheels[2].slip_ratio.min(out.wheels[3].slip_ratio);
+            if lock < -0.15 && throttle < 0.05 {
+                clutch = 1.0;
+            }
         }
         // Moving off: first gear on the clutch, then let it out.
         let drive = &out.drive;
