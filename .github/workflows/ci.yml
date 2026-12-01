@@ -198,9 +198,10 @@ jobs:
           git worktree add $prev HEAD~1
           & $godot --headless --path "$prev/godot" --import | Out-Null
           $template = (Resolve-Path out/godot-template/godot_template_release.exe).Path
-          $pkgArgs = @("-Demo", "-Godot", $godot, "-Template", $template, "-Out", "$env:RUNNER_TEMP/prev-out")
+          # Named arguments: a hashtable, since an array splats by position.
+          $pkgArgs = @{ Demo = $true; Godot = $godot; Template = $template; Out = "$env:RUNNER_TEMP/prev-out" }
           if (Select-String -Quiet -Path "$prev/tools/package.ps1" -Pattern "PackCache") {
-            $pkgArgs += @("-PackCache", (Resolve-Path out/pack-cache).Path)
+            $pkgArgs.PackCache = (Resolve-Path out/pack-cache).Path
           }
           & "$prev/tools/package.ps1" @pkgArgs | Out-Null
           $report = python tools/patch_size.py "$env:RUNNER_TEMP/prev-out/QuickTurnSimDemo" out/QuickTurnSimDemo
