@@ -203,11 +203,14 @@ jobs:
           if (Select-String -Quiet -Path "$prev/tools/package.ps1" -Pattern "PackCache") {
             $pkgArgs.PackCache = (Resolve-Path out/pack-cache).Path
           }
+          $prevSha = git rev-parse --short HEAD~1
           & "$prev/tools/package.ps1" @pkgArgs | Out-Null
-          $report = python tools/patch_size.py "$env:RUNNER_TEMP/prev-out/QuickTurnSimDemo" out/QuickTurnSimDemo
+          # The script moves to its own checkout's root: back to this one.
+          Set-Location $env:GITHUB_WORKSPACE
+          $report = python tools/patch_size.py "$env:RUNNER_TEMP/prev-out/QuickTurnSimDemo" "$env:GITHUB_WORKSPACE/out/QuickTurnSimDemo"
           $report
           $fence = '```'
-          @("### Update size from $(git rev-parse --short HEAD~1) (demo)", $fence) + $report + @($fence) | Add-Content $env:GITHUB_STEP_SUMMARY
+          @("### Update size from $prevSha (demo)", $fence) + $report + @($fence) | Add-Content $env:GITHUB_STEP_SUMMARY
 
       # Harrow on High against tools/memory_budget.txt (D-128). The runner
       # has no GPU: it renders on SwiftShader, the software Vulkan driver
