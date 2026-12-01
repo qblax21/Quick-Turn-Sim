@@ -4223,3 +4223,68 @@ commit produce the same state, for the runs checked. Any divergence fails
 CI. It does not cover debug builds, other CPUs than the GitHub runners'
 x86-64, or the local GNU toolchain build. The replay command still warns
 when builds differ, since only these pairs are checked.
+
+## D-150 Overheated tyres fade gradually instead of sitting at a floor
+
+- **What was asked:** the Kestrel RC's rears sat at the 0.85 grip floor
+  from 162 to 188 C (D-145). Check whether the curve is maxed out, find
+  published data, make the fade gradual, plot grip against temperature
+  for drift and grip driving, and keep Ridgeline grip laps within 0.3 s.
+- **It was maxed out.** The D-109 Gaussian (best at 30 C, 38 C wide,
+  floor 0.85) is within 1 % of its floor by about 110 C grip temperature
+  (0.6 tread surface + 0.4 core). On the Kestrel the rear grip was 0.845
+  to 0.85 from lap 2 to lap 10 of Harrow while the tread climbed from 136
+  to 167 C, so nothing told the driver the tyres were going off.
+- **Published data:** the one usable source is Kobayashi, Weber and
+  Gerdes (Stanford), arXiv:2407.12989 (2024), Eq. 20 and Table I: rear
+  friction fitted from test data while drifting a modified Toyota Supra,
+  mu = 1.070 - 0.003967 per C of tread surface temperature. That is a
+  steady 0.42 % of the 30 C value lost per degree, not a floor. The tyre
+  is not named and the upper end of the fitted range is not stated, so it
+  is unverified for our tyres and an extrapolation above about 90 C. A
+  search found no measured grip curve for street or semi-slick tyres above
+  100 C; F1 reporting gives a narrow window (about 1 % lost 10 C either
+  side of the peak) for a different kind of tyre.
+- **The model now:** below 70 C, the top of the Goodyear data D-109 was
+  fitted to, nothing changes. Above it grip falls linearly at 0.0042 per
+  degree from the window's 0.90, to a 0.60 floor at 141 C. The floor only
+  keeps the extrapolation from reaching zero and has no source. Three new
+  parameters in every tyre file (`overheat_start_c`,
+  `overheat_fade_per_k`, `overheat_min_grip`), each with its source and
+  confidence. A test checks the fade is continuous, at the set slope, and
+  that no tyre's grip steps more than 1 % a degree from 0 to 250 C.
+- **Drift (Kestrel RC, Harrow, 10 laps plus 2 cool):** mean rear grip
+  0.876, 0.776, 0.746, 0.714, 0.691, 0.679, 0.669, 0.663, 0.666, 0.661,
+  then 0.773 and 0.814 cooling. Lap times went from 106.8 s to 120 to
+  124 s as grip went, with 0 resets. Tread peaks are lower than before
+  (115 to 158 C against up to 167 C): with less grip, less power goes
+  into the slide.
+- **Grip (Ridgeline, 3 laps at pace 0.9):** Tern GT and Tern GT LSD lap
+  times are identical to the millisecond, since their tyres stay below
+  55 C (fronts) and 37 C (rears). The Halden E4's front tread reaches 94
+  to 111 C in the braking zones, so the fade touches it: at pace 0.85
+  over 5 laps the best lap is unchanged (1:42.492) and the mean is
+  0.12 s slower. At pace 0.9 the computer runs it off the road and
+  resets with or without the fade, so those laps do not compare; that
+  was already so before this change.
+- **The computer driver eases off with its tyres.** On the second Harrow
+  lap, rears at about 0.78 grip, it over-rotated into an opposite drift
+  in T2 and scored 0. Its slide throttle is now scaled by the rears'
+  current grip (0.5 to 1), as a driver feels the tyres go: both laps are
+  clean again (scores 21.1 and 23.3, down from 27 to 31 on fresh
+  tyres).
+- **Tandem test changed.** The chaser that keeps its gap (D-142) still
+  touches the lead less than one at a fixed pace (4 contacts against
+  8), but no longer outscores it (55.8 against 73.2): it sits further
+  back in slides (4.7 m against 1.9 m), and the judge's proximity points
+  outweigh the fixed-pace car's contacts. The test now asks for fewer
+  contacts and a score of at least 45. The contact penalty against
+  proximity (D-137) is worth a look; it was not changed here. Brackenfold's
+  chase still has 0 contacts and 0 touches (score 50.0).
+- **Plot:** `docs/tyres/grip_vs_temperature.svg`
+  (`tools/grip_temp_svg.py`): the model before and after, the Stanford
+  fit, and logged samples from the drift and grip runs.
+- `tyre-log` with no cool-down laps no longer builds the drift cool-down
+  driver, so grip laps can be logged on tracks without judged zones.
+
+Replays and ghosts recorded with tyres above 70 C will not reproduce.

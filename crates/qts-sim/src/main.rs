@@ -623,8 +623,13 @@ fn cmd_tyre_log(args: &Args) -> Result<(), String> {
     }
     let mut ai = AiDriver::new(session.track(), config)?;
     // Cool-down: the drift driver with nothing to slide, at a gentle pace.
-    let mut cool = AiDriver::new(session.track(), AiConfig::drift(0.5))?.without_slides();
-    let log = qts_sim::tyre_log::run(&mut session, &mut ai, laps, Some(&mut cool), cool_laps);
+    // Not built without cool-down laps, so grip laps run on any track.
+    let mut cool = if cool_laps > 0 {
+        Some(AiDriver::new(session.track(), AiConfig::drift(0.5))?.without_slides())
+    } else {
+        None
+    };
+    let log = qts_sim::tyre_log::run(&mut session, &mut ai, laps, cool.as_mut(), cool_laps);
     println!("lap  kind     time    peak C  mean C  core C  wear %  grip min  grip mean  reset");
     for r in &log.laps {
         println!(

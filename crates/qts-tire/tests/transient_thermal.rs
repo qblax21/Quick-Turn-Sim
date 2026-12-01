@@ -256,7 +256,10 @@ fn heat_is_conserved_when_nothing_can_escape() {
 #[test]
 fn grip_window_peaks_at_the_optimum() {
     let p = tire();
-    let th = &p.thermal;
+    // The Gaussian window alone: no overheating fade.
+    let mut th = p.thermal.clone();
+    th.overheat_start_c = f64::INFINITY;
+    let th = &th;
     let at = |t: f64| ThermalState::uniform(t).grip_factor(th);
     assert!((at(th.optimal_temp_c) - 1.0).abs() < 1e-12);
     assert!(at(th.optimal_temp_c - 30.0) < 1.0);
@@ -264,6 +267,18 @@ fn grip_window_peaks_at_the_optimum() {
     assert!((at(th.optimal_temp_c - 30.0) - at(th.optimal_temp_c + 30.0)).abs() < 1e-12);
     assert!(at(-200.0) >= th.min_grip_factor - 1e-12);
     assert!((at(1000.0) - th.min_grip_factor).abs() < 1e-6);
+}
+
+#[test]
+fn overheating_fades_grip_linearly_to_its_floor() {
+    let th = tire().thermal;
+    let at = |t: f64| ThermalState::uniform(t).grip_factor(&th);
+    let start = th.overheat_start_c;
+    // Continuous where the fade takes over, then linear at the set rate.
+    assert!((at(start + 1e-9) - at(start)).abs() < 1e-9);
+    let slope = (at(start) - at(start + 20.0)) / 20.0;
+    assert!((slope - th.overheat_fade_per_k).abs() < 1e-9, "{slope}");
+    assert!((at(1000.0) - th.overheat_min_grip).abs() < 1e-12);
 }
 
 #[test]

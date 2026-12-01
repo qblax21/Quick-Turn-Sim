@@ -862,6 +862,13 @@ impl Driver for AiDriver {
                             thr
                         }
                     };
+                    // Tyres gone off (D-150): the rears break loose and
+                    // hold a slide on less power, so ease the throttle by
+                    // their grip, as a driver does by feel.
+                    if bs > -4.0 {
+                        let rear = crate::tyre_log::RearTyres::of(session).grip;
+                        throttle *= clamp(rear, 0.5, 1.0);
+                    }
                     self.prev_bs = bs;
                     // Speed: left foot on the brake when well over the zone's.
                     let fast = speed - z.speed - 1.0;

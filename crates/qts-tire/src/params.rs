@@ -223,6 +223,14 @@ pub struct ThermalParams {
     pub temp_window_c: f64,
     /// Grip multiplier far from the optimum.
     pub min_grip_factor: f64,
+    /// Grip temperature, °C, above which the Gaussian window gives way to
+    /// a linear overheating fade (D-150).
+    pub overheat_start_c: f64,
+    /// Grip lost per kelvin above `overheat_start_c`, as a fraction of the
+    /// grip at the optimum.
+    pub overheat_fade_per_k: f64,
+    /// Lowest grip multiplier the overheating fade reaches.
+    pub overheat_min_grip: f64,
     /// Weight of the surface node in the grip temperature; the core gets
     /// the rest.
     pub surface_weight: f64,
@@ -379,6 +387,8 @@ impl TireParams {
             th.hysteresis_core_fraction,
         )?;
         unit("thermal.min_grip_factor", th.min_grip_factor)?;
+        unit("thermal.overheat_fade_per_k", th.overheat_fade_per_k)?;
+        unit("thermal.overheat_min_grip", th.overheat_min_grip)?;
         unit("thermal.surface_weight", th.surface_weight)?;
         positive("pressure.cold_pressure_pa", self.pressure.cold_pressure_pa)?;
         let w = &self.wear;

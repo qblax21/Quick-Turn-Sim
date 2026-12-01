@@ -17,7 +17,7 @@ fn grip_and_stiffness_against_temperature_are_sane_for_every_tire() {
     let root = data();
     for id in root.list("tires").unwrap() {
         let p = root.load_tire(&id).unwrap().value;
-        let f = factors(&p, 0.0, 120.0, 1.0);
+        let f = factors(&p, 0.0, 250.0, 1.0);
         let peak = f.iter().map(|x| x.1).fold(0.0, f64::max);
         let at_peak = f.iter().find(|x| x.1 == peak).unwrap().0;
         assert!(
@@ -31,7 +31,10 @@ fn grip_and_stiffness_against_temperature_are_sane_for_every_tire() {
         for w in f.windows(2) {
             // Grip within its floor and one; rising to the optimum and
             // falling after it; stiffness falling as the carcass warms.
-            assert!(w[1].1 >= p.thermal.min_grip_factor && w[1].1 <= 1.0 + 1e-9);
+            let floor = p.thermal.min_grip_factor.min(p.thermal.overheat_min_grip);
+            assert!(w[1].1 >= floor - 1e-12 && w[1].1 <= 1.0 + 1e-9);
+            // Gradual (D-150): no step of more than 1 % grip per degree.
+            assert!((w[1].1 - w[0].1).abs() < 0.01, "{id} at {} C", w[1].0);
             if w[1].0 <= p.thermal.optimal_temp_c {
                 assert!(w[1].1 >= w[0].1 - 1e-12, "{id} at {} C", w[1].0);
             } else {

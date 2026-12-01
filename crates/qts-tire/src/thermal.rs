@@ -88,12 +88,23 @@ impl ThermalState {
         self.gas_c += dt * q_cg / p.gas_heat_capacity_j_per_k;
     }
 
-    /// Friction multiplier from temperature: 1 at the optimum, falling to
-    /// `min_grip_factor` far from it.
+    /// Friction multiplier from temperature: 1 at the optimum and a Gaussian
+    /// window around it, floored at `min_grip_factor`. Above
+    /// `overheat_start_c` grip instead falls linearly by
+    /// `overheat_fade_per_k` a kelvin, down to `overheat_min_grip` (D-150),
+    /// so an overheating tyre keeps losing grip rather than sitting at the
+    /// floor.
     pub fn grip_factor(&self, p: &ThermalParams) -> f64 {
         let t = p.surface_weight * self.surface_c + (1.0 - p.surface_weight) * self.core_c;
-        let x = (t - p.optimal_temp_c) / p.temp_window_c;
-        p.min_grip_factor + (1.0 - p.min_grip_factor) * fm::exp(-x * x)
+        let window = |t: f64| {
+            let x = (t - p.optimal_temp_c) / p.temp_window_c;
+            p.min_grip_factor + (1.0 - p.min_grip_factor) * fm::exp(-x * x)
+        };
+        if t <= p.overheat_start_c {
+            return window(t);
+        }
+        let faded = window(p.overheat_start_c) - p.overheat_fade_per_k * (t - p.overheat_start_c);
+        faded.max(p.overheat_min_grip)
     }
 
     /// Stiffness multiplier from carcass temperature, bounded to
