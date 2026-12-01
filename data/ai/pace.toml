@@ -7,6 +7,90 @@
 id = "pace"
 
 [[row]]
+car = "coupe_kestrel_rc"
+track = "ridgeline_circuit"
+pace = 0.50
+lap_s = 129.996
+
+[[row]]
+car = "coupe_kestrel_rc"
+track = "ridgeline_circuit"
+pace = 0.55
+lap_s = 125.063
+
+[[row]]
+car = "coupe_kestrel_rc"
+track = "ridgeline_circuit"
+pace = 0.60
+lap_s = 121.033
+
+[[row]]
+car = "coupe_kestrel_rc"
+track = "ridgeline_circuit"
+pace = 0.70
+lap_s = 116.451
+
+[[row]]
+car = "coupe_kestrel_rc"
+track = "ridgeline_circuit"
+pace = 0.75
+lap_s = 113.786
+
+[[row]]
+car = "coupe_kestrel_rc"
+track = "ridgeline_circuit"
+pace = 0.80
+lap_s = 111.478
+
+[[row]]
+car = "coupe_kestrel_rc"
+track = "ridgeline_circuit"
+pace = 0.85
+lap_s = 116.056
+
+[[row]]
+car = "coupe_kestrel_rc"
+track = "harrow_drift_park"
+pace = 0.50
+lap_s = 86.431
+
+[[row]]
+car = "coupe_kestrel_rc"
+track = "harrow_drift_park"
+pace = 0.55
+lap_s = 83.156
+
+[[row]]
+car = "coupe_kestrel_rc"
+track = "harrow_drift_park"
+pace = 0.60
+lap_s = 80.304
+
+[[row]]
+car = "coupe_kestrel_rc"
+track = "harrow_drift_park"
+pace = 0.65
+lap_s = 77.990
+
+[[row]]
+car = "coupe_kestrel_rc"
+track = "harrow_drift_park"
+pace = 0.70
+lap_s = 76.090
+
+[[row]]
+car = "coupe_kestrel_rc"
+track = "harrow_drift_park"
+pace = 0.80
+lap_s = 84.771
+
+[[row]]
+car = "coupe_kestrel_rc"
+track = "harrow_drift_park"
+pace = 0.90
+lap_s = 76.265
+
+[[row]]
 car = "hatch_tern_gt"
 track = "ridgeline_circuit"
 pace = 0.50
@@ -28,7 +112,7 @@ lap_s = 123.130
 car = "hatch_tern_gt"
 track = "ridgeline_circuit"
 pace = 0.65
-lap_s = 119.248
+lap_s = 119.245
 
 [[row]]
 car = "hatch_tern_gt"
@@ -40,199 +124,199 @@ lap_s = 115.950
 car = "hatch_tern_gt"
 track = "ridgeline_circuit"
 pace = 0.75
-lap_s = 113.009
+lap_s = 113.005
 
 [[row]]
 car = "hatch_tern_gt"
 track = "ridgeline_circuit"
 pace = 0.80
-lap_s = 110.567
+lap_s = 110.429
 
 [[row]]
 car = "hatch_tern_gt"
 track = "ridgeline_circuit"
 pace = 0.85
-lap_s = 108.409
+lap_s = 108.267
 
 [[row]]
 car = "hatch_tern_gt"
 track = "ridgeline_circuit"
 pace = 0.90
-lap_s = 106.698
+lap_s = 106.254
 
 [[row]]
 car = "hatch_tern_gt"
 track = "ridgeline_circuit"
 pace = 0.95
-lap_s = 105.031
+lap_s = 104.704
 
 [[row]]
 car = "hatch_tern_gt"
 track = "ridgeline_circuit"
 pace = 1.00
-lap_s = 103.932
+lap_s = 103.745
 
 [[row]]
 car = "hatch_tern_gt"
 track = "harrow_drift_park"
 pace = 0.50
-lap_s = 88.979
+lap_s = 88.971
 
 [[row]]
 car = "hatch_tern_gt"
 track = "harrow_drift_park"
 pace = 0.55
-lap_s = 85.410
+lap_s = 85.402
 
 [[row]]
 car = "hatch_tern_gt"
 track = "harrow_drift_park"
 pace = 0.60
-lap_s = 82.628
+lap_s = 82.613
 
 [[row]]
 car = "hatch_tern_gt"
 track = "harrow_drift_park"
 pace = 0.65
-lap_s = 80.202
+lap_s = 80.197
 
 [[row]]
 car = "hatch_tern_gt"
 track = "harrow_drift_park"
 pace = 0.70
-lap_s = 78.331
+lap_s = 78.278
 
 [[row]]
 car = "hatch_tern_gt"
 track = "harrow_drift_park"
 pace = 0.75
-lap_s = 76.536
+lap_s = 76.529
 
 [[row]]
 car = "hatch_tern_gt"
 track = "harrow_drift_park"
 pace = 0.80
-lap_s = 74.880
+lap_s = 74.862
 
 [[row]]
 car = "hatch_tern_gt"
 track = "harrow_drift_park"
 pace = 0.85
-lap_s = 73.635
+lap_s = 73.428
 
 [[row]]
 car = "hatch_tern_gt"
 track = "harrow_drift_park"
 pace = 0.90
-lap_s = 72.444
+lap_s = 72.289
 
 [[row]]
 car = "hatch_tern_gt"
 track = "harrow_drift_park"
 pace = 0.95
-lap_s = 71.695
+lap_s = 71.735
 
 [[row]]
 car = "hatch_tern_gt"
 track = "harrow_drift_park"
 pace = 1.00
-lap_s = 72.737
+lap_s = 73.032
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "ridgeline_circuit"
 pace = 0.50
-lap_s = 132.351
+lap_s = 132.346
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "ridgeline_circuit"
 pace = 0.55
-lap_s = 127.409
+lap_s = 127.411
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "ridgeline_circuit"
 pace = 0.60
-lap_s = 123.196
+lap_s = 123.195
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "ridgeline_circuit"
 pace = 0.65
-lap_s = 119.335
+lap_s = 119.334
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "ridgeline_circuit"
 pace = 0.70
-lap_s = 116.047
+lap_s = 116.049
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "ridgeline_circuit"
 pace = 0.75
-lap_s = 113.182
+lap_s = 113.149
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "ridgeline_circuit"
 pace = 0.80
-lap_s = 110.761
+lap_s = 110.718
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "ridgeline_circuit"
 pace = 0.85
-lap_s = 108.636
+lap_s = 108.575
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "ridgeline_circuit"
 pace = 0.90
-lap_s = 107.064
+lap_s = 106.992
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "ridgeline_circuit"
 pace = 0.95
-lap_s = 105.857
+lap_s = 105.806
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "ridgeline_circuit"
 pace = 1.00
-lap_s = 105.170
+lap_s = 105.084
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "harrow_drift_park"
 pace = 0.50
-lap_s = 88.449
+lap_s = 88.463
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "harrow_drift_park"
 pace = 0.55
-lap_s = 85.111
+lap_s = 85.117
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "harrow_drift_park"
 pace = 0.60
-lap_s = 82.251
+lap_s = 82.255
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "harrow_drift_park"
 pace = 0.65
-lap_s = 79.862
+lap_s = 79.844
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "harrow_drift_park"
 pace = 0.70
-lap_s = 78.148
+lap_s = 77.978
 
 [[row]]
 car = "hatch_tern_gt_lsd"
@@ -244,118 +328,148 @@ lap_s = 76.340
 car = "hatch_tern_gt_lsd"
 track = "harrow_drift_park"
 pace = 0.80
-lap_s = 74.698
+lap_s = 74.738
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "harrow_drift_park"
 pace = 0.85
-lap_s = 73.433
+lap_s = 73.294
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "harrow_drift_park"
 pace = 0.90
-lap_s = 72.774
+lap_s = 72.768
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "harrow_drift_park"
 pace = 0.95
-lap_s = 72.849
+lap_s = 72.952
 
 [[row]]
 car = "hatch_tern_gt_lsd"
 track = "harrow_drift_park"
 pace = 1.00
-lap_s = 73.988
+lap_s = 73.861
 
 [[row]]
 car = "sedan_halden_e4"
 track = "ridgeline_circuit"
 pace = 0.50
-lap_s = 127.153
+lap_s = 127.175
 
 [[row]]
 car = "sedan_halden_e4"
 track = "ridgeline_circuit"
 pace = 0.55
-lap_s = 122.084
+lap_s = 122.103
 
 [[row]]
 car = "sedan_halden_e4"
 track = "ridgeline_circuit"
 pace = 0.60
-lap_s = 117.729
+lap_s = 117.749
 
 [[row]]
 car = "sedan_halden_e4"
 track = "ridgeline_circuit"
 pace = 0.65
-lap_s = 113.916
+lap_s = 113.938
 
 [[row]]
 car = "sedan_halden_e4"
 track = "ridgeline_circuit"
 pace = 0.70
-lap_s = 110.493
+lap_s = 110.517
 
 [[row]]
 car = "sedan_halden_e4"
 track = "ridgeline_circuit"
 pace = 0.75
-lap_s = 107.459
+lap_s = 107.490
 
 [[row]]
 car = "sedan_halden_e4"
 track = "ridgeline_circuit"
 pace = 0.80
-lap_s = 104.756
+lap_s = 104.801
 
 [[row]]
 car = "sedan_halden_e4"
 track = "ridgeline_circuit"
 pace = 0.85
-lap_s = 102.514
+lap_s = 102.457
+
+[[row]]
+car = "sedan_halden_e4"
+track = "ridgeline_circuit"
+pace = 0.90
+lap_s = 101.021
+
+[[row]]
+car = "sedan_halden_e4"
+track = "ridgeline_circuit"
+pace = 0.95
+lap_s = 99.273
+
+[[row]]
+car = "sedan_halden_e4"
+track = "ridgeline_circuit"
+pace = 1.00
+lap_s = 98.389
 
 [[row]]
 car = "sedan_halden_e4"
 track = "harrow_drift_park"
 pace = 0.50
-lap_s = 84.121
+lap_s = 84.080
 
 [[row]]
 car = "sedan_halden_e4"
 track = "harrow_drift_park"
 pace = 0.55
-lap_s = 80.844
+lap_s = 80.790
 
 [[row]]
 car = "sedan_halden_e4"
 track = "harrow_drift_park"
 pace = 0.60
-lap_s = 78.009
+lap_s = 77.926
 
 [[row]]
 car = "sedan_halden_e4"
 track = "harrow_drift_park"
 pace = 0.65
-lap_s = 75.582
+lap_s = 75.484
+
+[[row]]
+car = "sedan_halden_e4"
+track = "harrow_drift_park"
+pace = 0.70
+lap_s = 73.391
+
+[[row]]
+car = "sedan_halden_e4"
+track = "harrow_drift_park"
+pace = 0.75
+lap_s = 71.496
 
 [[row]]
 car = "sedan_halden_e4"
 track = "harrow_drift_park"
 pace = 0.80
-lap_s = 70.162
+lap_s = 69.851
 
 [[row]]
 car = "sedan_halden_e4"
 track = "harrow_drift_park"
 pace = 0.85
-lap_s = 69.669
+lap_s = 69.145
 
 [[row]]
 car = "sedan_halden_e4"
 track = "harrow_drift_park"
 pace = 0.90
-lap_s = 69.310
+lap_s = 67.649

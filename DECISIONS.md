@@ -4378,3 +4378,52 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   it in the run summary. Reported, not enforced: a new car or track may
   rightly be larger. On this commit the previous one still has the old
   layout, so the first report shows the change of layout itself.
+- **Found on CI after:** link.exe writes the PDB's full path into the
+  DLL (now `/PDBALTPATH:%_PDB%`), and cargo hashes a crate's folder into
+  its build, so the previous commit is packaged in the same folder, as a
+  build machine does. With both, a CI-only commit after another measured
+  0.00 MB on CI (37 of 37 files identical, MSVC build).
+
+## D-153 Pace-matched computer for the demo cars: Tern GT checked, Kestrel RC marked
+
+- **What was asked:** the championship's pace-matched computer for every
+  demo car (Tern GT and Kestrel RC), checked per car and track: laps
+  within 0.3 s of the target, 0 contacts in the side-by-side test, and
+  anything unfinished hidden or marked in the menu.
+- **The grip driver, changed** (`ai.rs`, grip mode only):
+  - lifts as the body's slip angle grows past 4 degrees, none by 10,
+    with at most a touch of brake past 8;
+  - catches a slide past 6 degrees with the drift driver's own steering
+    (front wheels along their travel);
+  - dips the clutch when engine braking locks the rears off the throttle
+    (a downshift under braking through a locked axle).
+  The thresholds are this project's own, unverified; 10 degrees for the
+  catch was tried and lost more laps on Ridgeline.
+- **Pace table re-measured** (`qts-sim pace-table`, needed after D-150's
+  tyre fade as well): Tern GT and Tern GT LSD clean at all 11 paces on both
+  race tracks, as before, their laps within 0.44 s of the old table; the
+  Halden E4 now clean at 20 of 22 (was 15).
+- **Tern GT, the demo's race car** (`qts-sim pace-check`, target lap then
+  the computer's lap at the pace the table gives):
+
+  | Track | Targets | Driven minus target |
+  |---|---|---|
+  | Ridgeline | 106 to 131 s (6) | -0.081 to -0.042 s |
+  | Harrow | 72.5 to 87 s (6) | -0.100 to +0.215 s |
+  | Ridgeline, Tern GT LSD | 106 to 125 s (3) | -0.068 to -0.017 s |
+
+  Side by side (`tests/car_contact.rs`, now on both race tracks and asking
+  for none): 0 touches in 20 corners on Ridgeline and on Harrow, against
+  24 and 28 with the computer's racing sense off. The test's limit was
+  "touches in at most 2 corners"; it is now 0 touches.
+- **Kestrel RC, not finished:** with the changes it no longer spins and
+  gets stuck (one lap of Ridgeline: 1 reset at pace 0.7 and 5 at 0.9
+  before, none at 0.7, 0.9 or 1 after, nor on Harrow), but it still
+  breaks the track limits at some paces: clean at 7
+  of 11 on Ridgeline (0.65 and 0.9 to 1 not) and 7 of 11 on Harrow (0.75,
+  0.85, 0.95, 1 not). A locked-axle drift car raced at the grip limit
+  needs more than this; the championship still offers only cars clean at
+  every pace, so the Kestrel stays out of the races. The menu now says so
+  ("Not raced yet: Kestrel RC. The computer cannot yet lap it cleanly at
+  every pace on both race tracks.") rather than leaving it silently
+  missing. It still drives the fourth event, the tandem battle.

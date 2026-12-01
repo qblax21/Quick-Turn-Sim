@@ -74,9 +74,16 @@ struct Corner {
 /// computer on its line, taking no notice of the other car, as a player
 /// holding their line) and the computer racing it, `left_m` to the side
 /// and `ahead_m` along. `aware` turns the computer's racing sense on.
-fn run_corner(start: usize, left_m: f64, ahead_m: f64, aware: bool) -> Corner {
-    let mut player = Session::from_data(&data(), CAR, TRACK, AiDriver::session_config()).unwrap();
-    let mut other = Session::from_data(&data(), CAR, TRACK, AiDriver::session_config()).unwrap();
+fn run_corner(
+    car: &str,
+    track: &str,
+    start: usize,
+    left_m: f64,
+    ahead_m: f64,
+    aware: bool,
+) -> Corner {
+    let mut player = Session::from_data(&data(), car, track, AiDriver::session_config()).unwrap();
+    let mut other = Session::from_data(&data(), car, track, AiDriver::session_config()).unwrap();
     let mut pa = AiDriver::new(player.track(), AiConfig::grip(0.85)).unwrap();
     let mut oa = AiDriver::new(other.track(), AiConfig::grip(0.85)).unwrap();
     place(&mut player, &mut pa, start, 0.0, 0.0);
@@ -125,23 +132,16 @@ fn run_corner(start: usize, left_m: f64, ahead_m: f64, aware: bool) -> Corner {
     }
 }
 
-/// Twenty corners side by side: Ridgeline's corners with the computer
-/// beside the player on the left and then on the right, level and then
-/// a metre behind. With its racing sense on it leaves a car's width, does
-/// not turn in on the player and drops back from a corner it has lost;
-/// with it off, on the same line as the player, it runs into them.
-///
-/// The thresholds are unverified: a clean racer should touch in no more
-/// than one corner in ten here, and the measured counts are in the log.
-#[test]
-fn twenty_side_by_side_corners_on_ridgeline() {
-    let probe = session(CAR, TRACK);
+/// Twenty corners side by side on `track` in `car`: the track's corners
+/// with the computer beside the player on whichever side has the road,
+/// level, a metre behind and a metre ahead. Returns the touches with its
+/// racing sense on, the corners they were in, and the touches with it off.
+fn twenty_side_by_side(car: &str, track: &str) -> (u32, u32, u32) {
+    let probe = session(car, track);
     let ai = AiDriver::new(probe.track(), AiConfig::grip(0.85)).unwrap();
     let starts = corner_starts(&ai);
-    eprintln!("{} corners on the line", starts.len());
+    eprintln!("{car} on {track}: {} corners on the line", starts.len());
     assert!(starts.len() >= 5, "found {} corners", starts.len());
-    // The computer on whichever side of the player's line has the road
-    // for it, level, a metre behind and a metre ahead.
     let mut setups = Vec::new();
     'all: for ahead in [0.0, -1.0, 1.0] {
         for &s in &starts {
@@ -153,11 +153,10 @@ fn twenty_side_by_side_corners_on_ridgeline() {
         }
     }
     assert_eq!(setups.len(), 20);
-    let (mut aware_touches, mut blind_touches) = (0, 0);
-    let mut aware_corners = 0;
+    let (mut aware_touches, mut blind_touches, mut aware_corners) = (0, 0, 0);
     for (k, &(s, left, ahead)) in setups.iter().enumerate() {
-        let a = run_corner(s, left, ahead, true);
-        let b = run_corner(s, left, ahead, false);
+        let a = run_corner(car, track, s, left, ahead, true);
+        let b = run_corner(car, track, s, left, ahead, false);
         eprintln!(
             "corner {k:2} at {s:4} left {left:+.1} ahead {ahead:+.1}: aware {} touch(es) peak {:.0} N roll {:.1} deg first {:?} alongside {:.1} s, blind {} peak {:.0} N",
             a.touches, a.peak_n, a.roll_deg, a.first, a.alongside_s, b.touches, b.peak_n
@@ -166,14 +165,32 @@ fn twenty_side_by_side_corners_on_ridgeline() {
         blind_touches += b.touches;
         aware_corners += u32::from(a.touches > 0);
     }
-    eprintln!("touches: aware {aware_touches} in {aware_corners} corners, blind {blind_touches}");
+    eprintln!("{car} on {track}: touches aware {aware_touches} in {aware_corners} corners, blind {blind_touches}");
+    (aware_touches, aware_corners, blind_touches)
+}
+
+/// The championship's race tracks in each car it races (D-144, D-153):
+/// with its racing sense on the computer leaves a car's width, does not
+/// turn in on the player and drops back from a corner it has lost, and
+/// touches the player in none of the twenty corners; with it off, on the
+/// same line, it runs into them.
+#[test]
+fn twenty_side_by_side_corners_on_ridgeline() {
+    let (aware, _, blind) = twenty_side_by_side(CAR, TRACK);
+    assert_eq!(aware, 0, "the computer touched the player {aware} times");
     assert!(
-        aware_corners <= 2,
-        "the computer touched the player in {aware_corners} of 20 corners"
+        blind > aware,
+        "without its racing sense it touched {blind} times"
     );
+}
+
+#[test]
+fn twenty_side_by_side_corners_on_harrow() {
+    let (aware, _, blind) = twenty_side_by_side(CAR, "harrow_drift_park");
+    assert_eq!(aware, 0, "the computer touched the player {aware} times");
     assert!(
-        blind_touches > aware_touches,
-        "without its racing sense it touched {blind_touches} times, with it {aware_touches}"
+        blind > aware,
+        "without its racing sense it touched {blind} times"
     );
 }
 
