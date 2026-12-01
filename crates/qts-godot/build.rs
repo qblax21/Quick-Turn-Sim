@@ -10,6 +10,9 @@ fn main() {
     if os == "windows" {
         if env == "msvc" {
             println!("cargo:rustc-cdylib-link-arg=/Brepro");
+            // Only the debug file's name, not the folder it was built in,
+            // so two checkouts build the same bytes.
+            println!("cargo:rustc-cdylib-link-arg=/PDBALTPATH:%_PDB%");
         } else {
             println!("cargo:rustc-cdylib-link-arg=-Wl,--no-insert-timestamp");
         }
