@@ -86,6 +86,7 @@ Commands:
   input-read [--device ID] [--reads N]   read every axis and button of the
                                          attached controllers and time the reads
   ffb-test --device ID [--seconds N] [--amplitude A]
+  ffb-timing [--ffb PRESET] [--device-rate HZ] [--seconds N]   force-feedback timing on the null device (D-155)
                                          send a slow sine to a device
 ";
 
@@ -1107,6 +1108,87 @@ fn cmd_ffb_devices() -> Result<(), String> {
     Ok(())
 }
 
+/// Measures the real-time host's force-feedback timing (D-155): the physics
+/// rate, how often force commands reach the device driver, and the time
+/// from reading the controls to the command that carries their effect. It
+/// writes to the `null` device only, never a real wheel; the driver, USB
+/// and the base's own loop come after the hand-over and are not measured.
+fn cmd_ffb_timing(args: &Args) -> Result<(), String> {
+    use qts_sim::ai::{AiConfig, AiDriver};
+    use qts_sim::host::{HostCommand, RealtimeHost};
+    let root = data_root()?;
+    let seconds = args.number("seconds", 10.0)?.clamp(2.0, 120.0) as u32;
+    let preset = args.text("ffb").unwrap_or("fanatec_csl_elite");
+    let mut ffb = root.load_ffb(preset).map_err(|e| e.to_string())?.value;
+    if let Some(hz) = args.text("device-rate") {
+        ffb.device_update_rate_hz = hz.parse::<f64>().map_err(|e| e.to_string())?;
+    }
+    let car = args.text("car").unwrap_or("hatch_tern_gt");
+    let track = args.text("track").unwrap_or("ridgeline_circuit");
+    let session = Session::from_data(&root, car, track, AiDriver::session_config())?;
+    let rate = session.tick_rate_hz();
+    println!(
+        "physics {rate} Hz; preset {preset} asks for {:.0} Hz force updates; device `null` (no wheel is opened)",
+        ffb.device_update_rate_hz
+    );
+    let host = RealtimeHost::start(
+        session,
+        HostOptions {
+            ffb,
+            max_catch_up_ticks: 100,
+            interpolate_inputs: true,
+            ghost_path: None,
+        },
+    )?;
+    host.send(HostCommand::OpenDevice {
+        id: "null".into(),
+        window: None,
+    });
+    host.send(HostCommand::SetFfbEnabled(true));
+    host.send(HostCommand::SetAiDriver(Some(AiConfig::grip(0.8))));
+    std::thread::sleep(std::time::Duration::from_millis(2100));
+    println!(
+        "{:>4} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9} {:>6}",
+        "s", "tick Hz", "ffb Hz", "gap max", "in>ffb", "in>ffb mx", "tick µs", "wake"
+    );
+    let mut sums = [0.0f64; 4];
+    let mut worst = [0.0f64; 2];
+    for i in 0..seconds {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let s = host.status();
+        let d = s.input_delay;
+        println!(
+            "{:>4} {:>9.1} {:>9.1} {:>7.2}ms {:>7.3}ms {:>7.3}ms {:>9.1} {:>6}",
+            i + 1,
+            s.measured_tick_rate_hz,
+            d.ffb_write_rate_hz,
+            d.ffb_gap_max_ms,
+            d.input_to_ffb_mean_ms,
+            d.input_to_ffb_max_ms,
+            s.step_mean_us,
+            s.worst_wake_ticks
+        );
+        sums[0] += s.measured_tick_rate_hz;
+        sums[1] += d.ffb_write_rate_hz;
+        sums[2] += d.input_to_ffb_mean_ms;
+        sums[3] += s.step_mean_us;
+        worst[0] = worst[0].max(d.ffb_gap_max_ms);
+        worst[1] = worst[1].max(d.input_to_ffb_max_ms);
+    }
+    let n = f64::from(seconds);
+    println!(
+        "mean: physics {:.1} Hz, force commands {:.1} Hz (longest gap {:.2} ms), input to force command {:.3} ms (worst {:.3} ms), tick {:.1} µs",
+        sums[0] / n,
+        sums[1] / n,
+        worst[0],
+        sums[2] / n,
+        worst[1],
+        sums[3] / n
+    );
+    host.stop();
+    Ok(())
+}
+
 fn cmd_ffb_test(args: &Args) -> Result<(), String> {
     let id = args.required("device")?;
     let seconds = args.number("seconds", 4.0)?.clamp(0.5, 30.0);
@@ -1724,6 +1806,7 @@ fn main() -> ExitCode {
         "ffb-devices" => cmd_ffb_devices().map(|()| true),
         "input-read" => cmd_input_read(&args).map(|()| true),
         "ffb-test" => cmd_ffb_test(&args).map(|()| true),
+        "ffb-timing" => cmd_ffb_timing(&args).map(|()| true),
         "" | "help" | "--help" | "-h" => {
             println!("{PRODUCT_NAME} headless simulator\n\n{USAGE}");
             Ok(true)
