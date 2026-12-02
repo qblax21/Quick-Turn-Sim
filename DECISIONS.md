@@ -4515,3 +4515,51 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   Nothing in the physics changes, so replays are untouched.
 - **CI:** a "Force-feedback timing" step runs it for 5 s and fails below
   360 Hz.
+
+## D-156 Surface materials off the racing line: grass verges and painted edge lines
+
+- **Already there:** tracks were made of surfaces (tarmac, kerb, gravel,
+  dirt), each with a friction scale, extra rolling resistance, ploughing
+  and a roughness that the tyres ride over, which is what the force
+  feedback feels as texture. Added two materials and put them where a
+  driver meets them:
+  - `grass`: the off-road ground of Ridgeline and Harrow (was the soft
+    `dirt` verge, kept for the stage tracks);
+  - `painted_line`: white edge lines on Ridgeline, 0.15 m wide just inside
+    the road edge on both sides, as zero-height strips (the kerb region
+    type with `height_m = 0`). Harrow's drift zones are paved 17 m wide,
+    so it gets no edge lines.
+- **Values and sources** (`data/surfaces/*.toml`):
+  - painted line: friction 0.85 of tarmac, ESTIMATED. Pendulum skid tests
+    read road markings below the asphalt around them (about 45 against
+    80 BPN, Alaska DOT 2018; 40 to 45 PTV for beaded paint against 42 to
+    64 for asphalt, SWARCO, a manufacturer). A pendulum is not a rolling
+    tyre, so it only bounds the value. Roughness a little under tarmac's.
+  - grass: friction 0.45 of tarmac, UNVERIFIED. No published dry-grass
+    value for car tyres was found; dry earth road is about 0.68 against
+    0.80 to 0.90 for dry asphalt (hpwizard.com, secondary), grass grips
+    less than bare earth, and one roadside study found white clover gives
+    about 60 percent of rye-grass's braking friction (TRID 783691).
+    Rolling resistance +0.05 (fields are listed at 0.10 to 0.35 against
+    0.01 to 0.015 on asphalt, same secondary source), 1 cm of roughness.
+- **What changes off the line** (`qts-sim surface-feel`, Tern GT on the
+  Ridgeline start straight at 18 m/s):
+
+  | Where | Steering column sd | FFB detail sd | Speed lost coasting 60 m | Full-brake stop |
+  |---|---|---|---|---|
+  | Tarmac | 0.015 Nm | 0.006 Nm | 2.27 m/s | 9.34 m/s² |
+  | Right wheels on the line, before / after | 0.024 / 0.038 Nm | 0.007 / 0.006 Nm | 2.27 / 2.27 m/s | 9.34 / 9.20 m/s² |
+  | 10 m off, dirt before / grass after | 0.900 / 0.935 Nm | 0.108 / 0.083 Nm | 5.11 / 4.66 m/s | 4.90 / 4.45 m/s² |
+
+- **Tick time:** the two lap-long lines first cost 7 µs a tick (85.0 to
+  91.8 µs, `qts-sim bench`): every wheel was projected onto the path once
+  per region. Regions spanning a path's whole length now share one
+  projection (the nearest point is the same whatever the reach, so each
+  region's answer is unchanged): 85.4 to 85.8 µs. Corner kerbs keep their
+  own projections, so their results, and replays without the new
+  regions, are unchanged; all tests pass, replays included.
+- **Pace table re-measured:** still clean at all 88 points; 5 Kestrel RC
+  rows moved (by up to 1.5 s, all above its steady range), the rest
+  identical.
+- **Demo size:** two small TOML files and a few lines of track data, a few
+  kilobytes; nothing new to draw but two colours.

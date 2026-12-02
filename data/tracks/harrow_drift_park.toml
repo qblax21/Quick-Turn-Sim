@@ -28,7 +28,7 @@
 id = "harrow_drift_park"
 name = "Harrow Drift Park"
 description = "Fictional 1.91 km drift course: linked sweepers, a tight hairpin, a linked right-left-right and a long back straight into a 180 degree carousel, with paved run-off and painted clipping points."
-default_surface = "dirt"
+default_surface = "grass"
 air_temp_c = 20.0
 road_temp_c = 28.0
 ground_half_extent_m = 700.0

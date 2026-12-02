@@ -785,6 +785,32 @@ enum Region {
     },
 }
 
+impl Region {
+    /// The path and the reach of a region that runs a path's whole length
+    /// (D-156).
+    fn full_length(&self, paths: &[PathGeom]) -> Option<(usize, f64)> {
+        let (path, from, to, reach) = match *self {
+            Region::Path {
+                path,
+                from,
+                to,
+                half_width,
+                ..
+            } => (path, from, to, half_width),
+            Region::Kerb {
+                path,
+                from,
+                to,
+                inner,
+                width,
+                ..
+            } => (path, from, to, inner + width + 0.5 * KERB_ENVELOPE_M),
+            _ => return None,
+        };
+        (from <= 0.0 && to >= paths[path].length()).then_some((path, reach))
+    }
+}
+
 /// A timing gate as a line segment.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gate {
@@ -842,6 +868,9 @@ pub struct Track {
     walls: Vec<Wall>,
     limits: Option<(usize, f64)>,
     legacy_kerbs: bool,
+    /// For each path, the widest reach of the regions that run its whole
+    /// length (D-156), or 0 if none does: their projections are shared.
+    full_reach: Vec<f64>,
 }
 
 /// Places trees beside the paths: from points along each path, a few tries
@@ -1133,7 +1162,14 @@ impl Track {
                 Some((index, l.half_width_m))
             }
         };
+        let mut full_reach = vec![0.0f64; paths.len()];
+        for r in &regions {
+            if let Some((p, reach)) = r.full_length(&paths) {
+                full_reach[p] = full_reach[p].max(reach);
+            }
+        }
         Ok(Self {
+            full_reach,
             def,
             surfaces,
             default_surface,
@@ -1325,6 +1361,27 @@ impl Track {
         let mut surface = self.default_surface;
         let mut ridge = 0.0;
         let mut slope = [0.0; 2];
+        // Regions over a path's whole length share one projection (D-156):
+        // the nearest point is the same whatever the reach, so projecting
+        // once with the widest reach and keeping it only within each
+        // region's own reach gives each region exactly its own answer.
+        let mut shared: Option<(usize, Option<(f64, f64)>)> = None;
+        let mut project = |path: usize, from: f64, to: f64, reach: f64| {
+            let g = &self.paths[path];
+            if from <= 0.0 && to >= g.length() && reach <= self.full_reach[path] {
+                let hit = match shared {
+                    Some((p, hit)) if p == path => hit,
+                    _ => {
+                        let hit = g.project(x, y, 0.0, g.length(), self.full_reach[path]);
+                        shared = Some((path, hit));
+                        hit
+                    }
+                };
+                hit.filter(|h| h.1.abs() <= reach)
+            } else {
+                g.project(x, y, from, to, reach)
+            }
+        };
         for region in &self.regions {
             match region {
                 Region::Rect {
@@ -1370,10 +1427,7 @@ impl Track {
                     half_width,
                     surface: s,
                 } => {
-                    if self.paths[*path]
-                        .project(x, y, *from, *to, *half_width)
-                        .is_some()
-                    {
+                    if project(*path, *from, *to, *half_width).is_some() {
                         surface = *s;
                         ridge = 0.0;
                     }
@@ -1389,8 +1443,7 @@ impl Track {
                     surface: s,
                 } => {
                     let half = 0.5 * KERB_ENVELOPE_M;
-                    if let Some((along, offset)) =
-                        self.paths[*path].project(x, y, *from, *to, inner + width + half)
+                    if let Some((along, offset)) = project(*path, *from, *to, inner + width + half)
                     {
                         let across = offset * side - inner;
                         let legacy = self.legacy_kerbs;

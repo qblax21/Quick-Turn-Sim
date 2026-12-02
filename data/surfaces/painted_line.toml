@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: CC-BY-4.0
+# Surface parameters as seen by the tire (D-156).
+
+id = "painted_line"
+name = "Painted line"
+description = "White edge line, 0.15 m wide, painted on the tarmac: a little less grip and a smoother face than the asphalt around it."
+tuned = false
+
+friction_scale = { value = 0.85, source = "UNVERIFIED. Pendulum skid tests read road paint below the asphalt around it: about 45 against 80 BPN for an MMA marking (Alaska DOT, Testing of Anti-Skid Pavement Markings, 2018), 40 to 45 PTV for beaded paint against 42 to 64 for asphalt (SWARCO, manufacturer). A pendulum slider is not a rolling tyre, so the ratio is only a guide; 0.85 sits within it", confidence = "estimated" }
+stiffness_scale = { value = 1.0, source = "a film a fraction of a millimetre thick on tarmac; no change assumed", confidence = "placeholder" }
+falloff = { value = 1.0, source = "as tarmac", confidence = "placeholder" }
+rolling_resistance_add = { value = 0.0, source = "as tarmac", confidence = "placeholder" }
+plough_coefficient = { value = 0.0, source = "a hard surface", confidence = "placeholder" }
+roughness_amplitude_m = { value = 0.0002, source = "UNVERIFIED: paint fills the asphalt's texture, so a little smoother than tarmac (0.0003)", confidence = "placeholder" }
+roughness_wavelength_m = { value = 0.5, source = "as tarmac", confidence = "placeholder" }

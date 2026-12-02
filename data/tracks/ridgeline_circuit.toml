@@ -24,7 +24,7 @@
 id = "ridgeline_circuit"
 name = "Ridgeline Circuit"
 description = "Fictional 2.85 km circuit with 38 m of elevation: banked carousel, climb, ridge esses, hairpin in a dip, blind crest and a steep drop."
-default_surface = "dirt"
+default_surface = "grass"
 air_temp_c = 20.0
 road_temp_c = 28.0
 ground_half_extent_m = 900.0
@@ -79,6 +79,32 @@ path = "circuit"
 from_m = 0.0
 to_m = 2852.0
 half_width_m = 6.0
+
+# White edge lines (D-156), 0.15 m wide, painted on the road just inside its
+# edge: flat strips (height 0) of the painted_line surface. Club circuits
+# commonly paint 0.1 to 0.2 m edge lines; placeholder, not measured.
+
+[[regions]]
+kind = "kerb"
+surface = "painted_line"
+path = "circuit"
+from_m = 0.0
+to_m = 2852.0
+side = "left"
+inner_m = 5.85
+width_m = 0.15
+height_m = 0.0
+
+[[regions]]
+kind = "kerb"
+surface = "painted_line"
+path = "circuit"
+from_m = 0.0
+to_m = 2852.0
+side = "right"
+inner_m = 5.85
+width_m = 0.15
+height_m = 0.0
 
 # Raised kerbs, 1.2 m wide and 40 mm high: on the inside of every corner
 # around the apex and on the outside at the exit. They are part of the ground

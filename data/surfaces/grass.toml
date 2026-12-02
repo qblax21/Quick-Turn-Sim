@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: CC-BY-4.0
+# Surface parameters as seen by the tire (D-156).
+
+id = "grass"
+name = "Grass verge (untuned)"
+description = "Mown grass over soil beside a circuit: little grip, more drag, and a bumpy ride that shows in the steering."
+tuned = false
+
+friction_scale = { value = 0.45, source = "UNVERIFIED: no published dry-grass value for car tyres was found. Dry earth road is about 0.68 against 0.80 to 0.90 for dry asphalt (peak, hpwizard.com table of tyre friction); grass over soil grips less than bare earth, and a roadside study found white clover gives about 60 percent of rye-grass's braking friction (TRID 783691), so grass varies widely. 0.45 of tarmac is this project's estimate", confidence = "placeholder" }
+stiffness_scale = { value = 0.4, source = "as the soft verge (dirt); a guess", confidence = "placeholder" }
+falloff = { value = 0.1, source = "as the soft verge (dirt); a guess", confidence = "placeholder" }
+rolling_resistance_add = { value = 0.05, source = "UNVERIFIED: rolling resistance on a field is listed at 0.10 to 0.35 against about 0.01 to 0.015 on asphalt (hpwizard.com, secondary); mown turf over firm soil is taken near the low end, adding 0.05", confidence = "placeholder" }
+plough_coefficient = { value = 0.1, source = "less than the soft verge (0.18): turf holds the soil together; a guess", confidence = "placeholder" }
+roughness_amplitude_m = { value = 0.01, source = "UNVERIFIED: tussocks and ruts of about a centimetre under mown grass", confidence = "placeholder" }
+roughness_wavelength_m = { value = 1.2, source = "UNVERIFIED: a guess", confidence = "placeholder" }
