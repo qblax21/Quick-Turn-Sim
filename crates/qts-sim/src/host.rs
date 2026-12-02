@@ -263,6 +263,19 @@ pub struct InputDelay {
     /// includes everything: the front end's polling, its frame and the
     /// hand-over.
     pub frame_steer_lag_ms: Option<f64>,
+    /// Force commands written to the wheel per second of real time, measured
+    /// (D-155). The preset asks for `device_update_rate_hz`; the host can
+    /// only write on a tick, so this is what reaches the device driver.
+    pub ffb_write_rate_hz: f64,
+    /// Longest real time between two force commands, ms.
+    pub ffb_gap_max_ms: f64,
+    /// Input to force: mean time from the start of the tick that read the
+    /// controls to the force command that first carries their effect, ms
+    /// (D-155). Ends where the command is handed to the device driver; the
+    /// driver, USB and the base's own loop come after and are not measured.
+    pub input_to_ffb_mean_ms: f64,
+    /// Input to force, largest, ms.
+    pub input_to_ffb_max_ms: f64,
 }
 
 #[derive(Default)]
@@ -273,10 +286,14 @@ struct DelayWindow {
     direct_sum: f64,
     direct_n: u32,
     direct_max: f64,
+    writes: u32,
+    gap_max: f64,
+    io_sum: f64,
+    io_max: f64,
 }
 
 impl DelayWindow {
-    fn report(&self, lag: Option<f64>) -> InputDelay {
+    fn report(&self, lag: Option<f64>, window_s: f64) -> InputDelay {
         let mean = |sum: f64, n: u32| if n > 0 { sum / f64::from(n) } else { 0.0 };
         InputDelay {
             frame_mean_ms: mean(self.frame_sum, self.frame_n) * 1000.0,
@@ -284,6 +301,10 @@ impl DelayWindow {
             direct_mean_ms: mean(self.direct_sum, self.direct_n) * 1000.0,
             direct_max_ms: self.direct_max * 1000.0,
             frame_steer_lag_ms: lag,
+            ffb_write_rate_hz: f64::from(self.writes) / window_s.max(1e-9),
+            ffb_gap_max_ms: self.gap_max * 1000.0,
+            input_to_ffb_mean_ms: mean(self.io_sum, self.writes) * 1000.0,
+            input_to_ffb_max_ms: self.io_max * 1000.0,
         }
     }
 }
@@ -901,6 +922,11 @@ struct SimThread {
     direct: Option<Box<DirectInputs>>,
     ramp_sent_at: Option<Instant>,
     delay: DelayWindow,
+    /// When the last force command went to the wheel (D-155).
+    last_write: Option<Instant>,
+    /// Start of the oldest tick whose controls no force command has
+    /// carried yet (D-155).
+    unsent_read: Option<Instant>,
     delay_report: InputDelay,
     last_frame: InputFrame,
     // Wall-clock time per tick over the current one-second window.
@@ -1000,6 +1026,8 @@ impl SimThread {
             direct: None,
             ramp_sent_at: None,
             delay: DelayWindow::default(),
+            last_write: None,
+            unsent_read: None,
             delay_report: InputDelay::default(),
             last_frame: InputFrame::default(),
             step_sum_s: 0.0,
@@ -1361,6 +1389,7 @@ impl SimThread {
         let mut frame = self.next_frame();
         let ramp_done = self.ramp_pos >= self.ramp_len;
         let read_at = Instant::now();
+        self.unsent_read.get_or_insert(read_at);
         let mut direct_steer = None;
         if let Some(direct) = self.direct.as_mut() {
             let report = direct.apply(&mut frame);
@@ -1473,6 +1502,18 @@ impl SimThread {
                     // (D-140) rather than retried a thousand times a second.
                     self.wheel_failed = Some(e.to_string());
                 }
+                // Measured, not used by the physics (D-155).
+                let now = Instant::now();
+                if let Some(last) = self.last_write.replace(now) {
+                    let gap = now.duration_since(last).as_secs_f64();
+                    self.delay.gap_max = self.delay.gap_max.max(gap);
+                }
+                if let Some(read) = self.unsent_read.take() {
+                    let d = now.duration_since(read).as_secs_f64();
+                    self.delay.io_sum += d;
+                    self.delay.io_max = self.delay.io_max.max(d);
+                }
+                self.delay.writes += 1;
             }
         }
         if let Some(why) = self.wheel_failed.take() {
@@ -1595,7 +1636,7 @@ impl SimThread {
                     .as_ref()
                     .and_then(|d| d.steering_lag_ticks())
                     .map(|(ticks, _)| f64::from(ticks) * tick_ms);
-                self.delay_report = std::mem::take(&mut self.delay).report(lag);
+                self.delay_report = std::mem::take(&mut self.delay).report(lag, window);
                 measured_rate = f64::from(window_ticks) / window;
                 reported_worst = worst_wake;
                 step_report = self.take_step_report();

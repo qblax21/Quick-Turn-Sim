@@ -149,6 +149,11 @@ sees in the demo is described in `DEMO.md`.
   rear tyres make it clean at all 22 table paces (101 of 102 in 0.01
   steps) with 0 side-by-side touches; pace matching uses only the range
   where its laps improve steadily (to 2:00.0 Ridgeline, 1:16.3 Harrow).
+- **Force-feedback timing measured** (D-155): physics 1000 Hz; the CSL
+  Elite preset sends 500 force commands a second, 1.10 ms mean from
+  reading the controls to the command (2.16 ms worst). Above 360 Hz, so
+  no separate thread; 1000 Hz would give 0.10 ms but is untested on the
+  wheel. USB and the base's own delay are not measured. In CI.
 - **Patch-friendly builds** (D-152): the same source builds the same
   bytes, and each car is its own pack, reused until its files change. A
   code change from D-150 to D-151 is a 3.25 MB update (4.80 before), a

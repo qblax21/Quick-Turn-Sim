@@ -48,6 +48,14 @@ jobs:
 
       # State-hash sequences for a fixed set of runs; the cross-platform job
       # compares them between the two systems (D-149).
+      # Force-feedback timing on the null device (D-155): the CSL Elite
+      # preset's rate must reach the device driver at 360 Hz or more.
+      - name: Force-feedback timing
+        shell: bash
+        run: |
+          ./target/release/qts-sim ffb-timing --seconds 5 | tee ffb_timing.txt
+          awk '/^mean:/ { split($0, a, "force commands "); r = a[2] + 0; print "force commands", r, "Hz"; exit (r >= 360 ? 0 : 1) }' ffb_timing.txt
+
       - name: Hash sequences
         shell: bash
         run: |

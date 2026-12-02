@@ -4477,3 +4477,41 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   +0.134 s on Harrow (4). Pace table re-measured; every car is clean at
   all 22 points (the Halden E4 was 20). The Tern GT is faster at high
   pace than before (Harrow 0.90: 72.4 s against 73.6).
+
+## D-155 Force-feedback rate and input-to-force latency measured; CSL Elite stays at 500 Hz
+
+- **Measured** with the new `qts-sim ffb-timing` (the real-time host,
+  computer driving, force commands to the `null` device; no wheel is ever
+  opened), 10 s on the development PC:
+
+  | | Physics | Force commands | Longest gap | Input to force, mean | Worst |
+  |---|---|---|---|---|---|
+  | CSL Elite preset (500 Hz asked) | 1000.0 Hz | 500.0 Hz | 3.18 ms | 1.101 ms | 2.162 ms |
+  | Same, written every tick (1000 Hz) | 1000.0 Hz | 1000.0 Hz | 2.10 ms | 0.104 ms | 0.334 ms |
+  | Generic wheel preset (250 Hz) | 1000.0 Hz | 250.0 Hz | 5.00 ms | 3.106 ms | 4.120 ms |
+
+  "Input to force" runs from the start of the tick that reads the controls
+  to the force command that first carries their effect, handed to the
+  device driver. The driver, USB and the base's own control loop come
+  after and are **not measured** (that needs the wheel and a high-speed
+  camera or the base's own telemetry).
+- **No separate force-feedback thread.** The brief was to add one, at up
+  to 1 kHz with interpolation, if force updates ran slower than about
+  360 Hz. Physics and force feedback already run together at 1000 Hz on
+  the host thread, and the CSL Elite preset hands the wheel 500 commands
+  a second, so it was not needed. The generic preset's 250 Hz is below
+  360, but it is a deliberately cautious rate for an unknown device; a
+  faster thread would not help a device that cannot take more.
+- **Not changed: the CSL Elite's 500 Hz.** Writing every tick cuts input
+  to force by about 1 ms (1.10 to 0.10 ms), but whether the base accepts
+  1000 DirectInput updates a second without stalling the physics thread
+  is unknown (the preset's own source says so), and checking it means
+  opening the real wheel, which these checks never do. To try it: set
+  `device_update_rate_hz = 1000` in `data/ffb/fanatec_csl_elite.toml`
+  and watch `step_worst_us` and the wheel's feel.
+- **In the host:** `InputDelay` gains the write rate, the longest gap and
+  input-to-force mean and worst, measured every second (a few clock reads
+  per tick; `qts-sim bench` tick time 84.8 µs before, 84.7 to 85.0 after).
+  Nothing in the physics changes, so replays are untouched.
+- **CI:** a "Force-feedback timing" step runs it for 5 s and fails below
+  360 Hz.
