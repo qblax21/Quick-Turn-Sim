@@ -53,7 +53,7 @@ foreach ($preset in $Presets) {
         if ($preset -ieq "VeryLow") { $args += @("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3") }
         $args += @("--", "--startup-bench=$preset")
         $t0 = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000.0
-        $p = Start-Process -FilePath $Exe -ArgumentList $args -PassThru -RedirectStandardOutput $log -WindowStyle Normal
+        $p = Start-Process -FilePath $Exe -ArgumentList $args -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err" -WindowStyle Normal
         $line = $null
         $deadline = (Get-Date).AddSeconds($(if ($Software) { 600 } else { 120 }))
         while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
@@ -63,7 +63,7 @@ foreach ($preset in $Presets) {
         }
         if (-not $line) {
             if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
-            throw "$preset run ${run}: no startup line; log: $(Get-Content $log -Raw)"
+            throw "$preset run ${run}: no startup line (exit $(if ($p.HasExited) { $p.ExitCode } else { 'still running' })); log: $(Get-Content $log -Raw) errors: $(Get-Content "$log.err" -Raw -ErrorAction SilentlyContinue)"
         }
         $io = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)"
         $p.WaitForExit(30000) | Out-Null
@@ -82,7 +82,7 @@ foreach ($preset in $Presets) {
         $lines += "{0,-8} {1,4} {2,9:N2} {3,10:N2} {4,9:N0} {5,10:N1} {6,9:N0} {7,11:N2} {8,11:N2}" -f $preset, $run, $menu, $driving, $ram, $readMB, $ops, $hddSeq, $hddSeek
         if (-not $summary.ContainsKey($preset)) { $summary[$preset] = @() }
         $summary[$preset] += , @($driving, $ram, $hddSeq, $hddSeek)
-        Remove-Item $log -ErrorAction SilentlyContinue
+        Remove-Item $log, "$log.err" -ErrorAction SilentlyContinue
     }
 }
 foreach ($preset in $Presets) {

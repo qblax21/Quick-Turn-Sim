@@ -237,6 +237,7 @@ jobs:
       - name: Startup time
         shell: pwsh
         timeout-minutes: 20
+        continue-on-error: true
         run: |
           $exe = Get-ChildItem out -Recurse -Filter "*Demo.exe" | Select-Object -First 1
           ./tools/startup_bench.ps1 -Exe $exe.FullName -Software -Runs 2 -Out startup_bench.txt

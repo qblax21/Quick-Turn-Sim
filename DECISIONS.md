@@ -4608,3 +4608,8 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   the runner; Medium only, two runs) and records it in the run summary.
   It does not fail the build: a software renderer's times say nothing
   about a real machine.
+- **Addendum, CI:** on its first run the step's game exited after about
+  40 s on SwiftShader without reporting, and the script did not keep its
+  error output. The step now keeps stderr in its message and does not fail
+  the build (`continue-on-error`), as it was always meant as a record.
+  Until it reports, the startup figures come from real-GPU runs only.
