@@ -222,7 +222,10 @@ func _ready() -> void:
 	_apply_settings()
 	_show_menu()
 	# First run: no controls set up yet (D-085).
-	if not settings.get_value("input/wizard_done") and not FileAccess.file_exists(InputReader.CONFIG_PATH):
+	var startup_bench := false
+	for arg in OS.get_cmdline_user_args():
+		startup_bench = startup_bench or arg.begins_with("--startup-bench=")
+	if not startup_bench and not settings.get_value("input/wizard_done") and not FileAccess.file_exists(InputReader.CONFIG_PATH):
 		_show_wizard()
 	if "--self-test" in OS.get_cmdline_args() or "--self-test" in OS.get_cmdline_user_args():
 		_self_test.call_deferred()
@@ -239,6 +242,8 @@ func _ready() -> void:
 			_wheel_loss_check.call_deferred()
 		elif arg.begins_with("--championship-check"):
 			_championship_check.call_deferred()
+		elif arg.begins_with("--startup-bench="):
+			_startup_bench.call_deferred(arg.get_slice("=", 1))
 		elif arg.begins_with("--memory-check"):
 			_memory_check.call_deferred()
 		elif arg.begins_with("--title-shot="):
@@ -699,6 +704,40 @@ func _memory_check() -> void:
 	get_tree().quit(0)
 
 
+# --startup-bench=PRESET (D-157): launch to driving. The menu is up when
+# _ready ends; then the Tern GT is started on Ridgeline at once (no device
+# is opened), and the time is taken when the first frame with the car on
+# the track has drawn, after the shader warm-up. Times are from the
+# engine's start; tools/startup_bench.ps1 adds the launch before it and
+# reads the disk traffic while the game waits 3 s before quitting.
+func _startup_bench(preset: String) -> void:
+	var menu_ms := Time.get_ticks_msec()
+	self_testing = true
+	if preset.to_lower() == "verylow":
+		preset = "Very Low"
+	var kept: Dictionary = settings.values.duplicate()
+	settings.apply_graphics_preset(preset)
+	_close_overlays()
+	_start_driving("hatch_tern_gt", "ridgeline_circuit", true, true, settings.get_value("menu/ffb_preset"), "", false)
+	if not sim.is_running():
+		printerr("startup bench: session did not start: " + sim.last_error())
+		get_tree().quit(1)
+		return
+	await get_tree().process_frame
+	while warming:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var ready_ms := Time.get_ticks_msec()
+	var pm: Dictionary = sim.process_memory()
+	settings.values = kept
+	settings.save()
+	print("startup bench %s: menu at %d ms, car on track at %d ms after engine start, unix %.3f, RAM peak %.0f MB, %s" % [
+		preset, menu_ms, ready_ms, Time.get_unix_time_from_system(),
+		float(pm.get("peak_working_set", 0)) / 1048576.0, warm_up_report])
+	await get_tree().create_timer(3.0).timeout
+	get_tree().quit(0)
+
+
 # --track-look=ID (D-143): the computer drifts the Kestrel RC round a track
 # from the chase camera (no wheel is opened), with screenshots every 12 s
 # to user://bench/look_ID_N.png, for seeing a new track without driving it.
@@ -1068,6 +1107,12 @@ func _show_select() -> void:
 # Builds the scenery for the title screen once: the circuit if it is
 # there, otherwise the first track.
 func _show_scenery() -> void:
+	if scenery or sim.is_running():
+		return
+	# Built after the menu's first frame (D-157): the menu shows half a
+	# second sooner, and a drive started at once never builds a backdrop
+	# it would throw away.
+	await get_tree().process_frame
 	if scenery or sim.is_running():
 		return
 	var tracks: PackedStringArray = sim.list_ids("tracks")

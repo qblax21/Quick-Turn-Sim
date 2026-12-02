@@ -4563,3 +4563,48 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   identical.
 - **Demo size:** two small TOML files and a few lines of track data, a few
   kilobytes; nothing new to draw but two colours.
+
+## D-157 Launch to driving measured; the menu's backdrop no longer delays it
+
+- **Measured** with `tools/startup_bench.ps1` (new): the packaged demo is
+  started with `--startup-bench=PRESET`, which skips the first-run wizard,
+  starts the Tern GT on Ridgeline as soon as the menu is up (no device is
+  opened) and reports when the first frame with the car on the track has
+  drawn, after the shader warm-up. The script times it from the launch,
+  reads the peak working set and Windows' disk-read counters. Three runs
+  each, RTX 3060, NVMe SSD; the first run of a preset reads some files
+  and shaders from cold caches:
+
+  | | Before | After |
+  |---|---|---|
+  | Very Low, launch to menu | 2.02 to 3.00 s | 1.50 to 2.42 s |
+  | Very Low, launch to driving | 2.67 to 4.63 s | 2.14 to 3.06 s |
+  | Very Low, peak RAM | 223 to 287 MB | 208 to 213 MB |
+  | Medium, launch to menu | 2.54 to 3.92 s | 1.97 to 1.98 s |
+  | Medium, launch to driving | 3.18 to 4.66 s | 2.66 to 2.67 s |
+  | Medium, peak RAM | 556 to 575 MB | 550 to 552 MB |
+  | Read from disk (Very Low / Medium) | 12.9 / 18.0 MB | 12.8 / 18.0 MB |
+
+  Under the 5 s aim on SSD before and after.
+- **Where the time goes** (one warm Medium run, marks in `_ready`): 1.5 s
+  of Godot's own start (engine, graphics device, main scene) before any
+  of the game's scripts run; then 0.1 s for input and audio; then 0.52 s
+  for the title screen's backdrop, a full build of Ridgeline (terrain,
+  trees, scenery) that starting a drive throws away and builds again for
+  the session; then 0.63 s from the menu to the car on track (world,
+  car, 95 pipelines in a 0.13 s warm-up).
+- **Cut:** the backdrop is built after the menu's first frame, and not at
+  all if a drive has started by then. The menu shows about 0.5 s sooner
+  and a drive started at once skips it. The engine's own 1.5 s is not
+  something the game's scripts can shorten.
+- **Slow disk: an estimate, not measured on an HDD.** The run reads
+  12.8 MB (Very Low) and 18.0 MB (Medium) in 1,412 and 2,261 read
+  operations. At 100 MB/s sequential that adds 0.13 and 0.18 s (3.2 and
+  2.9 s in all). As an upper bound, a 12 ms seek for every read operation
+  gives 20 and 30 s; most reads are sequential within a few files, so a
+  real HDD should be much nearer the lower figure. Checking it needs a
+  machine with a hard disk (an outside tester).
+- **CI:** a "Startup time" step runs the bench on SwiftShader (no GPU on
+  the runner; Medium only, two runs) and records it in the run summary.
+  It does not fail the build: a software renderer's times say nothing
+  about a real machine.
