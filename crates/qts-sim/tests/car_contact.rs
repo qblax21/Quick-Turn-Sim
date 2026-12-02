@@ -194,6 +194,19 @@ fn twenty_side_by_side_corners_on_harrow() {
     );
 }
 
+/// The same for the Kestrel RC, raced in the championship since D-154.
+#[test]
+fn twenty_side_by_side_corners_in_the_kestrel_on_ridgeline() {
+    let (aware, _, _) = twenty_side_by_side("coupe_kestrel_rc", TRACK);
+    assert_eq!(aware, 0, "the computer touched the player {aware} times");
+}
+
+#[test]
+fn twenty_side_by_side_corners_in_the_kestrel_on_harrow() {
+    let (aware, _, _) = twenty_side_by_side("coupe_kestrel_rc", "harrow_drift_park");
+    assert_eq!(aware, 0, "the computer touched the player {aware} times");
+}
+
 /// A contact through the bodies' springs: a car rolled into the side of
 /// one standing still pushes it sideways and rolls its body on its
 /// springs, and the overlap stays small (no rigid stop, no passing

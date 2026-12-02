@@ -144,9 +144,11 @@ sees in the demo is described in `DEMO.md`.
 - **Pace-matched computer per demo car** (D-153): the Tern GT laps within
   0.22 s of the target on Ridgeline and Harrow and touches the player in
   none of 20 side-by-side corners on either. The grip driver now lifts and
-  catches a rear stepping out; the Kestrel RC no longer gets stuck but is
-  not yet clean at every pace, so the championship names it as not raced
-  yet. Pace table re-measured.
+  catches a rear stepping out. **Kestrel RC raced** (D-154): threshold
+  braking, steering capped at the fronts' peak slip and respect for hot
+  rear tyres make it clean at all 22 table paces (101 of 102 in 0.01
+  steps) with 0 side-by-side touches; pace matching uses only the range
+  where its laps improve steadily (to 2:00.0 Ridgeline, 1:16.3 Harrow).
 - **Patch-friendly builds** (D-152): the same source builds the same
   bytes, and each car is its own pack, reused until its files change. A
   code change from D-150 to D-151 is a 3.25 MB update (4.80 before), a

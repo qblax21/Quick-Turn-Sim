@@ -93,12 +93,33 @@ const SHIFT_GAP_S: f64 = 0.45;
 /// Body slip angle, degrees, past which the grip driver lifts (D-153).
 /// UNVERIFIED, this project's own.
 const GRIP_SLIP_LIFT_DEG: f64 = 4.0;
+/// The same with another car alongside (D-154). UNVERIFIED, this project's own.
+const GRIP_SLIP_LIFT_CLOSE_DEG: f64 = 2.0;
 /// Body slip angle, degrees, past which the grip driver catches the slide
 /// with the steering, as the drift driver does between zones (D-153).
 /// UNVERIFIED, this project's own; 10 was tried and lost more laps.
 const GRIP_CATCH_DEG: f64 = 6.0;
 /// Clutch release time when moving off, s.
 const LAUNCH_S: f64 = 1.2;
+/// Wheel slip ratio, braking, at which the grip driver eases the brake
+/// (D-154). Near the peak of a road tyre's braking force curve; UNVERIFIED,
+/// this project's own.
+const BRAKE_LOCK_SLIP: f64 = 0.15;
+/// Front slip angle, degrees, the grip driver steers no further than
+/// (D-154). About the peak of a road tyre's lateral force curve; UNVERIFIED,
+/// this project's own.
+const GRIP_FRONT_SLIP_DEG: f64 = 8.0;
+/// The grip driver's confidence (D-154): the share of its planned speeds it
+/// drives at, lost while it has a moment and regained slowly. UNVERIFIED,
+/// this project's own.
+/// Rear tyre slip angle, degrees, that counts as a moment (D-154): about
+/// the peak of a road tyre's lateral force curve. UNVERIFIED.
+const GRIP_MOMENT_DEG: f64 = 6.0;
+const MARGIN_MIN: f64 = 0.85;
+/// Confidence lost per second of a moment.
+const MARGIN_LOSS_PER_S: f64 = 0.1;
+/// Confidence regained per second without one.
+const MARGIN_GAIN_PER_S: f64 = 0.002;
 /// Handbrake pull that starts a slide, s.
 const HANDBRAKE_S: f64 = 0.3;
 /// Room it leaves beside another car, m, on top of both half widths
@@ -183,6 +204,10 @@ pub struct AiDriver {
     slide_t: f64,
     cranking: bool,
     last: [f64; 4],
+    /// Brake pedal the grip driver allows while threshold braking (D-154).
+    brake_limit: f64,
+    /// Confidence, 0.85 to 1 (D-154).
+    margin: f64,
     rpm_per_ms: f64,
     zone_gear_speed: Option<f64>,
     stuck_t: f64,
@@ -249,6 +274,8 @@ impl AiDriver {
             slide_t: 0.0,
             cranking: false,
             last: [0.0; 4],
+            brake_limit: 1.0,
+            margin: 1.0,
             rpm_per_ms: 0.0,
             zone_gear_speed: None,
             stuck_t: 0.0,
@@ -396,9 +423,9 @@ impl AiDriver {
         side: f64,
         speed: f64,
         ahead: usize,
-    ) -> (f64, f64) {
+    ) -> (f64, f64, bool) {
         let Some(r) = self.rival else {
-            return (0.0, f64::INFINITY);
+            return (0.0, f64::INFINITY, false);
         };
         let o = session.outline();
         let (sin, cos) = (fm::sin(o[2]), fm::cos(o[2]));
@@ -408,7 +435,7 @@ impl AiDriver {
         let length = o[3] + r.half[0];
         let need = o[4] + r.half[1] + SIDE_ROOM_M;
         if along.abs() > length + 2.0 + 0.3 * speed || across.abs() > need + 3.0 {
-            return (0.0, f64::INFINITY);
+            return (0.0, f64::INFINITY, false);
         }
         let n = self.line.len();
         // The other car's side of the line where it is, and the room on
@@ -450,7 +477,8 @@ impl AiDriver {
                 cap = (r.speed - 0.5 * (2.0 + 0.25 * speed - gap)).max(0.0);
             }
         }
-        (aside, cap)
+        let close = overlapping && across.abs() < need + 1.0;
+        (aside, cap, close)
     }
 
     fn zone_ahead(&self, s: f64) -> Option<(usize, &Zone)> {
@@ -753,7 +781,7 @@ impl Driver for AiDriver {
         // Racing another car (D-144): off the line by `aside` to leave it
         // room, and a speed cap to drop back when it has the corner.
         let ahead = (self.nearest + (speed * 0.3) as usize) % n;
-        let (aside, cap) = self.make_room(session, look as usize, side, speed, ahead);
+        let (aside, cap, close) = self.make_room(session, look as usize, side, speed, ahead);
         let (err, dist) = if aside == 0.0 {
             (err, dist)
         } else {
@@ -772,8 +800,37 @@ impl Driver for AiDriver {
 
         // Speed held by the pedals: planned speed a little way ahead.
         // Running wide of the line means more speed than grip: ease off.
-        let want =
-            (self.speed[ahead] * self.speed_scale - 2.0 * (side.abs() - 1.0).max(0.0)).min(cap);
+        // Grip driving on tyres gone off with heat or wear (D-154): at pace
+        // 1 the plan uses all the grip of tyres at their best, at a lower
+        // pace that share of it. Every planned speed comes down by the
+        // square root of the grip lost at the rear, where a loss means a
+        // snap it must respect at any pace, and at the front only by what
+        // falls below the pace, since running wide is the milder mistake.
+        // (The plan's lateral and braking limits both scale with grip.)
+        // And after a moment (the rear tyres past their peak slip angle) it backs off a
+        // little and regains confidence slowly, as a driver learns the
+        // car's limit.
+        let tyre_scale = if self.config.mode == AiMode::Grip {
+            let dt = 1.0 / f64::from(session.tick_rate_hz());
+            // The rear tyres' own slip angle: the body's slip includes the
+            // geometry of a tight corner, which is no slide at all.
+            let rear_slip = 0.5
+                * (out.wheels[2].slip_angle.abs() + out.wheels[3].slip_angle.abs()).to_degrees();
+            let moment = speed > 8.0 && rear_slip > GRIP_MOMENT_DEG;
+            self.margin = if moment {
+                (self.margin - MARGIN_LOSS_PER_S * dt).max(MARGIN_MIN)
+            } else {
+                (self.margin + MARGIN_GAIN_PER_S * dt).min(1.0)
+            };
+            let (front, rear) = tyre_grip(session);
+            let front = (clamp(front, 0.5, 1.0) / self.config.pace).min(1.0);
+            self.margin * fm::sqrt(front.min(clamp(rear, 0.5, 1.0)))
+        } else {
+            1.0
+        };
+        let want = (self.speed[ahead] * self.speed_scale * tyre_scale
+            - 2.0 * (side.abs() - 1.0).max(0.0))
+        .min(cap);
         let error = want - speed;
         let (mut throttle, mut brake) = if error >= 0.0 {
             (clamp(0.25 + 0.35 * error, 0.0, 1.0), 0.0)
@@ -783,6 +840,16 @@ impl Driver for AiDriver {
         if self.config.mode == AiMode::Drift {
             brake = brake.min(0.45);
         }
+        // Grip driving (D-154): no more lock than puts the front tyres at
+        // about their peak slip angle; past it a driver unwinds, since more
+        // lock only scrubs and the car runs wide anyway.
+        let pursuit = if self.config.mode == AiMode::Grip && speed > 8.0 {
+            let beta_f = fm::atan2(v[1] + p.body.cg_to_front_axle_m * yaw_rate, v[0].max(0.5));
+            let peak = GRIP_FRONT_SLIP_DEG.to_radians();
+            clamp(pursuit, beta_f - peak, beta_f + peak)
+        } else {
+            pursuit
+        };
         let mut steer = wheel(pursuit);
         let mut clutch: f64 = 0.0;
         let mut handbrake = 0.0;
@@ -944,7 +1011,14 @@ impl Driver for AiDriver {
         // spin it. Without this a rear-drive car with a locked axle (the
         // Kestrel RC) powers into a slide out of fast corners.
         if self.config.mode == AiMode::Grip && speed > 8.0 {
-            throttle *= clamp(1.0 - (abs_slip - GRIP_SLIP_LIFT_DEG) / 6.0, 0.0, 1.0);
+            // Wheel to wheel it lifts sooner (D-154): a slide caught late
+            // swings back across the gap it holds.
+            let lift = if close {
+                GRIP_SLIP_LIFT_CLOSE_DEG
+            } else {
+                GRIP_SLIP_LIFT_DEG
+            };
+            throttle *= clamp(1.0 - (abs_slip - lift) / 6.0, 0.0, 1.0);
             if abs_slip > GRIP_SLIP_LIFT_DEG + 4.0 {
                 brake = brake.min(0.2);
             }
@@ -954,6 +1028,27 @@ impl Driver for AiDriver {
             if lock < -0.15 && throttle < 0.05 {
                 clutch = 1.0;
             }
+        }
+        // Threshold braking (D-154): the computer drives with no anti-lock,
+        // so it eases the pedal when a wheel starts to lock and presses
+        // again as they turn, as a driver does. Without it, running wide
+        // asks for full brake, all four wheels lock, the car cannot steer
+        // and slides off (the Kestrel RC's lost laps).
+        if self.config.mode == AiMode::Grip {
+            let dt = 1.0 / f64::from(session.tick_rate_hz());
+            // Both wheels of an axle: a lightly loaded inner wheel locking
+            // alone costs little, and easing for it leaves the car unable to
+            // slow. Either sign: a wheel turned sideways in a slide reads
+            // positive.
+            let w = &out.wheels;
+            let lock = (w[0].slip_ratio.abs().min(w[1].slip_ratio.abs()))
+                .max(w[2].slip_ratio.abs().min(w[3].slip_ratio.abs()));
+            if speed > 3.0 && brake > 0.0 && lock > BRAKE_LOCK_SLIP {
+                self.brake_limit = (self.brake_limit - 4.0 * dt).max(0.15);
+            } else {
+                self.brake_limit = (self.brake_limit + 1.5 * dt).min(1.0);
+            }
+            brake = brake.min(self.brake_limit);
         }
         // Moving off: first gear on the clutch, then let it out.
         let drive = &out.drive;
@@ -1005,8 +1100,24 @@ impl Driver for AiDriver {
             press = buttons::SHIFT_DOWN;
             self.last_shift_t = t;
         }
+        // Grip driving holds its gear with the tail out at all, or turning
+        // hard (D-154): a downshift there, mid-corner or between two, brakes
+        // a locked axle and spins the car.
+        let hold_gear_deg = if self.config.mode != AiMode::Grip {
+            6.0
+        } else if yaw_rate.abs() > 0.35 {
+            0.0
+        } else {
+            3.0
+        };
         if press == 0 {
-            press = self.shift(session, t, throttle, clutch, sliding || abs_slip > 6.0);
+            press = self.shift(
+                session,
+                t,
+                throttle,
+                clutch,
+                sliding || abs_slip > hold_gear_deg,
+            );
         }
         if self.stuck_t > 5.0 {
             press = buttons::RESET;
@@ -1047,6 +1158,23 @@ impl Driver for AiDriver {
         f.buttons = held;
         f
     }
+}
+
+/// Grip of the front and rear tyres against the same tyres new and at
+/// their best temperature (D-154): what a driver feels through the car.
+fn tyre_grip(session: &Session) -> (f64, f64) {
+    let car = session.car();
+    let axle = |a: usize| {
+        let p = car.tire_params(a);
+        car.state.tires[2 * a..2 * a + 2]
+            .iter()
+            .map(|t| {
+                0.5 * t.thermal.grip_factor(&p.thermal)
+                    * (1.0 - p.wear.grip_loss_at_full_wear * t.wear)
+            })
+            .sum::<f64>()
+    };
+    (axle(0), axle(1))
 }
 
 fn wrap(a: f64) -> f64 {

@@ -180,10 +180,17 @@ impl PaceTable {
     }
 
     /// The pace whose lap time matches `target_s`, interpolated between the
-    /// two measured points around it. Lap time falls as pace rises; a
-    /// segment where it does not (a slower lap at a higher pace) is skipped.
+    /// two measured points around it. Only the steady range is used: from
+    /// the slowest pace up to the first point that is no faster than the
+    /// one before it (D-154). Past that the car is at its limit and its lap
+    /// time no longer follows the pace (the Kestrel RC's laps above about
+    /// 0.65 vary by seconds), so a faster target gets the range's fastest
+    /// point, marked clamped.
     pub fn pace_for(&self, car: &str, track: &str, target_s: f64) -> Option<PaceFit> {
-        let p = self.points(car, track);
+        let mut p = self.points(car, track);
+        if let Some(end) = p.windows(2).position(|w| w[1].1 >= w[0].1) {
+            p.truncate(end + 1);
+        }
         // Slower than the slowest point, or faster than the fastest.
         let slowest = p.iter().copied().max_by(|a, b| a.1.total_cmp(&b.1))?;
         let fastest = p.iter().copied().min_by(|a, b| a.1.total_cmp(&b.1))?;
@@ -608,6 +615,29 @@ mod tests {
         assert!(t.pace_for("c", "t", 80.0).unwrap().clamped);
         assert_eq!(t.pace_for("c", "t", 120.0).unwrap().pace, 0.6);
         assert!(t.pace_for("x", "t", 95.0).is_none());
+    }
+
+    /// Past the first point no faster than the one before, the table is not
+    /// used: a faster target gets the steady range's fastest point.
+    #[test]
+    fn pace_stops_where_laps_stop_improving() {
+        let row = |p: f64, l: f64| {
+            format!("[[row]]\ncar = \"c\"\ntrack = \"t\"\npace = {p}\nlap_s = {l}\n")
+        };
+        let t = PaceTable::from_text(
+            &[
+                row(0.5, 100.0),
+                row(0.6, 95.0),
+                row(0.7, 97.0),
+                row(0.8, 90.0),
+            ]
+            .concat(),
+        )
+        .unwrap();
+        let f = t.pace_for("c", "t", 91.0).unwrap();
+        assert_eq!(f.pace, 0.6);
+        assert!(f.clamped);
+        assert!((t.pace_for("c", "t", 97.5).unwrap().pace - 0.55).abs() < 1e-9);
     }
 
     #[test]
