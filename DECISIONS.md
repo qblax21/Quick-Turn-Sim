@@ -4427,3 +4427,53 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   ("Not raced yet: Kestrel RC. The computer cannot yet lap it cleanly at
   every pace on both race tracks.") rather than leaving it silently
   missing. It still drives the fourth event, the tandem battle.
+
+## D-154 The Kestrel RC raced: threshold braking and a grip driver that respects hot tyres
+
+- **Why it broke the limits** (traces of the failing laps in D-153's
+  table, Ridgeline and Harrow): not the line, but four things in the
+  grip driver, all worst in a locked-axle car with no ABS on tyres that
+  fade with heat (D-150):
+  1. Running wide of the line lowers the wanted speed, which asked for
+     full brake; with no anti-lock all four wheels locked (slip ratio
+     -1.0), the car could not steer and slid off. The commonest cause.
+  2. It planned with cold-tyre grip on hot rears (grip 0.66 to 0.80 by
+     the timed lap), so it powered into slides out of fast corners.
+  3. In understeer it kept adding lock with the fronts at 15 degrees of
+     slip, past their peak.
+  4. Downshifts mid-transition braked the locked axle and spun it.
+- **The grip driver, changed** (`ai.rs`, grip mode only; all thresholds
+  this project's own, UNVERIFIED):
+  - threshold braking: eases the pedal while both wheels of an axle lock
+    (slip ratio past 0.15), presses again as they turn;
+  - no more steering than puts the front tyres at 8 degrees of slip;
+  - planned speeds scale with the square root of the rear tyres' grip,
+    and of the front tyres' grip only where it falls below the pace;
+  - a confidence margin: down 0.1 a second while the rear tyres are past
+    6 degrees of slip (to 0.85 at most), back 0.002 a second. The rear
+    tyres' slip, not the body's: in a tight corner the body slips several
+    degrees by geometry alone, and using it slowed the Tern GT 4 s at
+    Harrow;
+  - holds its gear past 3 degrees of body slip or 0.35 rad/s of yaw;
+  - lifts from 2 degrees of slip, not 4, with a car alongside (the one
+    side-by-side touch left, Ridgeline corner 5, was the Kestrel stepping
+    out on the exit and swinging back across the gap).
+- **Kestrel RC, clean:** the pace table (11 paces 0.5 to 1 on both race
+  tracks) is now complete: 22 of 22 (was 14). In steps of 0.01, 101 of
+  102 laps are clean; one (Ridgeline 0.76) still breaks the limits. Side
+  by side, 0 touches in 20 corners on Ridgeline and on Harrow (21 and 28
+  with its racing sense off); the test now covers it. The "Not raced
+  yet" notice no longer shows; its code stays as a guard for any car
+  whose table is incomplete.
+- **Pace matching uses the steady range only** (`PaceTable::pace_for`):
+  from pace 0.5 up to the first point no faster than the one before.
+  Above about 0.65 (Ridgeline) and 0.70 (Harrow) the Kestrel's laps vary
+  by seconds with pace, at the limit of hot drift tyres, so a faster
+  target gets that range's fastest point, marked clamped. The computer's
+  Kestrel is honest-paced up to 2:00.0 on Ridgeline and 1:16.3 on Harrow.
+- **Pace check** (`qts-sim pace-check`, driven minus target): Kestrel RC
+  -0.248 to +0.092 s on Ridgeline (3 targets), -0.060 to +0.026 s on
+  Harrow (3); Tern GT -0.130 to +0.284 s on Ridgeline (4), -0.056 to
+  +0.134 s on Harrow (4). Pace table re-measured; every car is clean at
+  all 22 points (the Halden E4 was 20). The Tern GT is faster at high
+  pace than before (Harrow 0.90: 72.4 s against 73.6).
