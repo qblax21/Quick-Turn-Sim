@@ -10,7 +10,7 @@ const SMOOTHING_PER_S := 14.0
 # Engine loop is built for this crank speed; pitch scales from it.
 const ENGINE_REF_RPM := 3000.0
 const MOTOR_REF_RPM := 6000.0
-const LOOSE_SURFACES := ["gravel", "dirt"]
+const LOOSE_SURFACES := ["gravel", "dirt", "grass"]
 
 var players := {}
 var levels := {}

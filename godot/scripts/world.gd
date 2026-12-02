@@ -9,6 +9,8 @@ const SURFACE_COLORS := {
 	"gravel": Color(0.62, 0.55, 0.42),
 	"dirt": Color(0.36, 0.42, 0.24),
 	"kerb": Color(0.80, 0.22, 0.20),
+	"grass": Color(0.27, 0.45, 0.18),
+	"painted_line": Color(0.92, 0.92, 0.90),
 }
 const CONE_COLOR := Color(1.0, 0.45, 0.05)
 const CONE_DOWN_COLOR := Color(0.45, 0.2, 0.05)
@@ -749,7 +751,8 @@ func _build_kerb(path: Dictionary, region: Dictionary) -> void:
 	var white := Color(0.92, 0.92, 0.90)
 	for r in range(rows - 1):
 		# Blocks two metres long.
-		var color := red if ((first + r) / 2) % 2 == 0 else white
+		# A painted line (D-156) is all white; a kerb in two-metre blocks.
+		var color := white if region.surface == "painted_line" or ((first + r) / 2) % 2 != 0 else red
 		for c in range(columns - 1):
 			var a := points[r * columns + c]
 			var b := points[r * columns + c + 1]

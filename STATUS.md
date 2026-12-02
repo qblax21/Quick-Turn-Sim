@@ -149,6 +149,11 @@ sees in the demo is described in `DEMO.md`.
   rear tyres make it clean at all 22 table paces (101 of 102 in 0.01
   steps) with 0 side-by-side touches; pace matching uses only the range
   where its laps improve steadily (to 2:00.0 Ridgeline, 1:16.3 Harrow).
+- **Grass verges and painted edge lines** (D-156): Ridgeline and Harrow
+  sit in grass (0.45 of tarmac's grip, unverified) and Ridgeline has white
+  edge lines (0.85, from pendulum tests). Off the road a full stop is
+  4.45 m/s² against 9.34 on tarmac, with 60 times the steering texture.
+  Tick time flat.
 - **Force-feedback timing measured** (D-155): physics 1000 Hz; the CSL
   Elite preset sends 500 force commands a second, 1.10 ms mean from
   reading the controls to the command (2.16 ms worst). Above 360 Hz, so

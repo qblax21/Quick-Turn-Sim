@@ -46,31 +46,31 @@ lap_s = 121.062
 car = "coupe_kestrel_rc"
 track = "ridgeline_circuit"
 pace = 0.80
-lap_s = 120.583
+lap_s = 120.463
 
 [[row]]
 car = "coupe_kestrel_rc"
 track = "ridgeline_circuit"
 pace = 0.85
-lap_s = 115.629
+lap_s = 115.005
 
 [[row]]
 car = "coupe_kestrel_rc"
 track = "ridgeline_circuit"
 pace = 0.90
-lap_s = 119.500
+lap_s = 120.172
 
 [[row]]
 car = "coupe_kestrel_rc"
 track = "ridgeline_circuit"
 pace = 0.95
-lap_s = 118.884
+lap_s = 120.358
 
 [[row]]
 car = "coupe_kestrel_rc"
 track = "ridgeline_circuit"
 pace = 1.00
-lap_s = 118.545
+lap_s = 118.132
 
 [[row]]
 car = "coupe_kestrel_rc"

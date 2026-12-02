@@ -47,6 +47,7 @@ Commands:
   channels                               telemetry channel table (Markdown)
   ffb-report FILE...                     clipping and grip-limit summary of FFB logs
   kerb-ffb [--car ID] [--ffb PRESET] [--csv FILE]
+  surface-feel [--car ID] [--ffb PRESET]   grip, drag and steering texture on and off the road (D-156)
                                          force feedback over a Ridgeline kerb,
                                          with and without kerb normals
   steering-compare [--csv FILE]          column torque against speed on a
@@ -1644,6 +1645,112 @@ fn cmd_steering_compare(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
+/// What the surfaces do to the car off the racing line (D-156): on the
+/// Ridgeline start straight at 18 m/s, on the tarmac, with the right wheels
+/// on the painted edge line, and on the grass beyond: the steering column's
+/// texture and the force-feedback detail channel (standard deviation over
+/// 150 m), the speed lost coasting 60 m, and the mean deceleration of a
+/// full stop with the brake pedal fully down.
+fn cmd_surface_feel(args: &Args) -> Result<(), String> {
+    use qts_sim::drivers::{PathFollower, PathFollowerConfig};
+    let root = data_root()?;
+    let car = args.text("car").unwrap_or("hatch_tern_gt");
+    let preset = args.text("ffb").unwrap_or("fanatec_csl_elite");
+    let ffb = root.load_ffb(preset).map_err(|e| e.to_string())?.value;
+    let config = SessionConfig {
+        assists: Assists {
+            auto_clutch: true,
+            auto_shift: true,
+            traction_control: true,
+            engine_damage: false,
+        },
+        ..SessionConfig::default()
+    };
+    let sd = |v: &[f64]| {
+        let n = v.len().max(1) as f64;
+        let m = v.iter().sum::<f64>() / n;
+        (v.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / n).sqrt()
+    };
+    println!(
+        "{car}, Ridgeline start straight, 18 m/s; right-front wheel's surface share in brackets"
+    );
+    println!(
+        "{:<26} {:>12} {:>12} {:>12} {:>14}",
+        "where", "column sd Nm", "detail sd Nm", "coast loss", "stop decel"
+    );
+    for (label, offset) in [
+        ("tarmac, centre", 0.0),
+        ("right wheels on the line", -5.15),
+        ("grass, 10 m off", -10.0),
+    ] {
+        let mut s = Session::from_data(&root, car, "ridgeline_circuit", config)?;
+        let mut pipeline = FfbPipeline::new(ffb.clone(), s.tick_rate_hz())?;
+        let path = s.track().path("circuit").ok_or("no circuit path")?.clone();
+        let names: Vec<String> = s.track().surfaces().iter().map(|x| x.id.clone()).collect();
+        let mut driver = PathFollower::offset(
+            &path,
+            offset,
+            PathFollowerConfig {
+                max_speed: 18.0,
+                ..PathFollowerConfig::default()
+            },
+        );
+        let dt = 1.0 / f64::from(s.tick_rate_hz());
+        let (mut column, mut detail) = (Vec::new(), Vec::new());
+        let mut on: BTreeMap<String, u32> = BTreeMap::new();
+        let (mut coast_from, mut coast_loss) = (None, None);
+        let (mut stop_from, mut stop_t, mut decel) = (None, 0.0, None);
+        for _ in 0..120_000 {
+            let mut frame = driver.frame(&s);
+            let d = driver.progress();
+            let v = s.car().output().speed;
+            if (250.0..310.0).contains(&d) {
+                frame = InputFrame::from_analog(frame.steer_f64(), 0.0, 0.0, 0.0, 0.0);
+                coast_from.get_or_insert(v);
+            } else if d >= 310.0 && coast_loss.is_none() {
+                coast_loss = coast_from.map(|a: f64| a - v);
+            }
+            if d >= 330.0 && decel.is_none() {
+                frame = InputFrame::from_analog(frame.steer_f64(), 0.0, 1.0, 0.0, 0.0);
+                stop_from.get_or_insert(v);
+                stop_t += dt;
+                if v < 2.0 {
+                    decel = stop_from.map(|a: f64| (a - v) / stop_t);
+                    break;
+                }
+            }
+            s.step(&frame);
+            let sample = pipeline.step(&ffb_input(&s, None));
+            if (100.0..250.0).contains(&d) {
+                let out = s.car().output();
+                column.push(out.steering_torque_nm);
+                detail.push(sample.detail_nm);
+                *on.entry(names[usize::from(out.wheels[1].surface_index)].clone())
+                    .or_default() += 1;
+            }
+        }
+        let total: u32 = on.values().sum();
+        let share: Vec<String> = on
+            .iter()
+            .map(|(k, n)| {
+                format!(
+                    "{k} {:.0}%",
+                    100.0 * f64::from(*n) / f64::from(total.max(1))
+                )
+            })
+            .collect();
+        println!(
+            "{label:<26} {:>12.3} {:>12.3} {:>9.2} m/s {:>9.2} m/s2  [{}]",
+            sd(&column),
+            sd(&detail),
+            coast_loss.unwrap_or(f64::NAN),
+            decel.unwrap_or(f64::NAN),
+            share.join(", ")
+        );
+    }
+    Ok(())
+}
+
 fn cmd_kerb_ffb(args: &Args) -> Result<(), String> {
     use qts_sim::drivers::{PathFollower, PathFollowerConfig};
     let root = data_root()?;
@@ -1792,6 +1899,7 @@ fn main() -> ExitCode {
         }
         "ffb-report" => cmd_ffb_report(&args).map(|()| true),
         "kerb-ffb" => cmd_kerb_ffb(&args).map(|()| true),
+        "surface-feel" => cmd_surface_feel(&args).map(|()| true),
         "steering-compare" => cmd_steering_compare(&args).map(|()| true),
         "ffb-gain" => cmd_ffb_gain(&args).map(|()| true),
         "lap-compare" => cmd_lap_compare(&args).map(|()| true),

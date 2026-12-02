@@ -35,7 +35,7 @@ fn every_data_file_loads() {
     for id in root.list("tires").unwrap() {
         root.load_tire(&id).unwrap();
     }
-    assert_eq!(root.load_all_surfaces().unwrap().len(), 4);
+    assert_eq!(root.load_all_surfaces().unwrap().len(), 6);
     for id in root.list("ffb").unwrap() {
         let preset = root.load_ffb(&id).unwrap();
         FfbPipeline::new(preset.value, 1000).unwrap();
