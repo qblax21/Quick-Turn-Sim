@@ -14,17 +14,30 @@
 #            against full scale and the knee (D-123)
 #   gain     K, or the button, sets the gain the core suggests for clipping
 #            under 2 % of this lap (D-123)
+#   feel     what the force is made of (D-158), the last six seconds:
+#            steering (self-aligning torque through the column, after gain,
+#            blue), road texture (yellow) and kerbs, surfaces' bumps under
+#            a kerb and drivetrain cues (magenta), each as a share of the
+#            wheel's peak torque
+#   peak     J, or its button, sets the gain that puts this lap's peak at
+#            90 % of the wheel's peak torque (D-158)
 # Cheap to draw: two polylines of at most GRAPH_POINTS points, sampled at
 # GRAPH_HZ whatever the frame rate.
 extends Control
 
 signal gain_requested
+signal peak_gain_requested
 
 const GRAPH_S := 6.0
 const GRAPH_HZ := 60.0
 const GRAPH_POINTS := int(GRAPH_S * GRAPH_HZ)
 const GRAPH_H := 64.0
 const BAR_H := 30.0
+const FEEL_H := 64.0
+# Road and kerb parts are drawn this many times larger than the steering
+# torque, which is far bigger; the legend says so.
+const DETAIL_ZOOM := 5.0
+const FEEL_COLOURS := [Color(0.35, 0.65, 1.0), Color(1.0, 0.85, 0.25), Color(1.0, 0.35, 0.85)]
 
 # The bar spans this many times the wheel's peak torque each way, so an
 # overdriven request is still visible.
@@ -44,22 +57,33 @@ var gain_button: Button
 var hist_out := PackedFloat32Array()
 var hist_req := PackedFloat32Array()
 var hist_head := 0
+# Steering, road texture, kerb and cues, as shares of the wheel's peak.
+var parts := [0.0, 0.0, 0.0]
+var hist_parts := [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+var peak_button: Button
 var sample_wait := 0.0
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(560, 230)
+	custom_minimum_size = Vector2(560, 230 + FEEL_H + 8)
 	hist_out.resize(GRAPH_POINTS)
 	hist_req.resize(GRAPH_POINTS)
+	for h in hist_parts:
+		h.resize(GRAPH_POINTS)
 	text_label = Label.new()
 	text_label.add_theme_font_size_override("font_size", 14)
-	text_label.position = Vector2(0, BAR_H + GRAPH_H + 16)
+	text_label.position = Vector2(0, BAR_H + GRAPH_H + FEEL_H + 24)
 	add_child(text_label)
 	gain_button = Button.new()
 	gain_button.text = "Set gain (K)"
 	gain_button.focus_mode = Control.FOCUS_NONE
 	gain_button.pressed.connect(func() -> void: gain_requested.emit())
 	add_child(gain_button)
+	peak_button = Button.new()
+	peak_button.text = "90% peak (J)"
+	peak_button.focus_mode = Control.FOCUS_NONE
+	peak_button.pressed.connect(func() -> void: peak_gain_requested.emit())
+	add_child(peak_button)
 
 
 func update_from(status: Dictionary, config: Dictionary) -> void:
@@ -67,6 +91,9 @@ func update_from(status: Dictionary, config: Dictionary) -> void:
 	requested = status.get("ffb_requested", 0.0)
 	peak = status.get("peak_requested", 0.0)
 	knee = config.get("soft_clip_knee", 0.75)
+	var full: float = maxf(config.get("device_max_torque_nm", 1.0), 0.01)
+	parts = [status.get("ffb_filtered_nm", 0.0) / full, status.get("ffb_road_nm", 0.0) / full,
+		status.get("ffb_kerb_nm", 0.0) / full]
 	clipping = status.get("ffb_clipped", 0.0) > CLIP_THRESHOLD
 	if clipping:
 		clip_hold = CLIP_HOLD_S
@@ -87,6 +114,11 @@ func update_from(status: Dictionary, config: Dictionary) -> void:
 		lines.append("K: gain %.2f keeps clipping under 2%% of this lap (from %.2f)" % [suggested, config.get("gain", 0.0)])
 	else:
 		lines.append("K: drive 5 s of a timed lap for a gain suggestion")
+	var peak_gain: float = status.get("suggested_gain_peak", -1.0)
+	peak_button.disabled = peak_gain <= 0.0
+	if peak_gain > 0.0:
+		lines.append("J: gain %.2f puts this lap's peak at 90%% of the wheel's torque" % peak_gain)
+	lines.append("feel: steering %+5.2f   road %+5.2f   kerb/cues %+5.2f  (share of peak)" % parts)
 	var log_line := "F5 logs the next full lap"
 	match status.get("ffb_log_state", "off"):
 		"waiting":
@@ -116,6 +148,8 @@ func _process(delta: float) -> void:
 			sample_wait = 0.0
 		hist_out[hist_head] = output
 		hist_req[hist_head] = requested
+		for c in 3:
+			hist_parts[c][hist_head] = parts[c]
 		hist_head = (hist_head + 1) % GRAPH_POINTS
 		queue_redraw()
 	if clip_hold > 0.0:
@@ -165,6 +199,35 @@ func _draw() -> void:
 	var gw := size.x - gain_button.size.x - 12.0
 	_draw_graph(gw)
 	gain_button.position = Vector2(gw + 12.0, BAR_H + 8.0 + (GRAPH_H - gain_button.size.y) * 0.5)
+	_draw_feel(gw)
+	peak_button.position = Vector2(gw + 12.0, BAR_H + GRAPH_H + 16.0 + (FEEL_H - peak_button.size.y) * 0.5)
+
+
+# What the force is made of (D-158): the three parts over the same six
+# seconds, each against the wheel's full scale.
+func _draw_feel(w: float) -> void:
+	var top := BAR_H + GRAPH_H + 16.0
+	var mid := top + FEEL_H * 0.5
+	var k := FEEL_H * 0.5 / SCALE
+	draw_rect(Rect2(0, top, w, FEEL_H), Color(0, 0, 0, 0.55))
+	for side in [-1.0, 1.0]:
+		draw_line(Vector2(0, mid - side * k), Vector2(w, mid - side * k), Color(1, 1, 1, 0.5), 1.0)
+	draw_line(Vector2(0, mid), Vector2(w, mid), Color(1, 1, 1, 0.2), 1.0)
+	var dx := w / float(GRAPH_POINTS - 1)
+	var pts := PackedVector2Array()
+	pts.resize(GRAPH_POINTS)
+	for c in 3:
+		var h: PackedFloat32Array = hist_parts[c]
+		var zoom := 1.0 if c == 0 else DETAIL_ZOOM
+		for i in GRAPH_POINTS:
+			pts[i] = Vector2(i * dx, mid - clampf(h[(hist_head + i) % GRAPH_POINTS] * zoom, -SCALE, SCALE) * k)
+		draw_polyline(pts, FEEL_COLOURS[c], 1.5 if c == 0 else 1.0)
+	var font := get_theme_default_font()
+	var x := 6.0
+	for c in 3:
+		var label: String = ["steering", "road x5", "kerb/cues x5"][c]
+		draw_string(font, Vector2(x, top + 13), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, FEEL_COLOURS[c])
+		x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 12.0
 
 
 # Six seconds of output and request: time runs left to right, full scale

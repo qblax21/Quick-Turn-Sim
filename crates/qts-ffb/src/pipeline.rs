@@ -214,6 +214,11 @@ pub struct FfbSample {
     pub effects_nm: f64,
     /// Road-detail, kerb, clutch-shudder and gear-grind channels, N·m.
     pub detail_nm: f64,
+    /// The road-texture part of `detail_nm` before its limit, N·m (D-158).
+    pub road_nm: f64,
+    /// The kerb and drivetrain-cue part of `detail_nm` before its limit,
+    /// N·m (D-158).
+    pub kerb_nm: f64,
     /// Total requested output as a fraction of device peak torque, before
     /// the soft clip. May exceed ±1.
     pub requested: f64,
@@ -434,6 +439,8 @@ impl FfbPipeline {
             * finite01(input.gear_grind)
             * 0.5
             * ((tau * self.grind_phase[0]).sin() + (tau * self.grind_phase[1]).sin());
+        let road = self.detail_hp * c.road_detail_gain_nm_per_n;
+        let kerb = self.detail_hp * (detail_gain - c.road_detail_gain_nm_per_n) + shudder + grind;
         let detail = (self.detail_hp * detail_gain + shudder + grind)
             .clamp(-c.detail_limit_nm, c.detail_limit_nm);
 
@@ -470,6 +477,8 @@ impl FfbPipeline {
             filtered_nm: filtered,
             effects_nm: effects,
             detail_nm: detail,
+            road_nm: road,
+            kerb_nm: kerb,
             requested,
             output,
             clipped: (requested.abs() - clipped_level.abs()).max(0.0),
@@ -673,6 +682,27 @@ mod tests {
             });
         }
         assert!((s.effects_nm + 0.2).abs() < 0.02, "{}", s.effects_nm);
+    }
+
+    /// The overlay's split (D-158): road plus kerb is the detail channel
+    /// while it is inside its limit.
+    #[test]
+    fn detail_splits_into_road_and_kerb() {
+        let mut cfg = test_config();
+        cfg.road_detail_gain_nm_per_n = 0.001;
+        cfg.kerb_gain_nm_per_n = 0.004;
+        let mut p = FfbPipeline::new(cfg, 1000).unwrap();
+        let mut seen = 0.0f64;
+        for i in 0..400 {
+            let s = p.step(&FfbInput {
+                front_load_difference_n: 200.0 * (i as f64 * 0.3).sin(),
+                kerb_contact: 0.5,
+                ..FfbInput::default()
+            });
+            assert!((s.road_nm + s.kerb_nm - s.detail_nm).abs() < 1e-12);
+            seen = seen.max(s.road_nm.abs()).max(s.kerb_nm.abs());
+        }
+        assert!(seen > 0.0);
     }
 
     #[test]
