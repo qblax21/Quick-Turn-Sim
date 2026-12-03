@@ -1446,6 +1446,7 @@ impl SimBridge {
             "tire_width_front" => l.tire_width[0],
             "tire_width_rear" => l.tire_width[1],
             "max_steering_wheel_angle" => c.steering.max_wheel_angle_rad,
+            "steering_ratio" => c.steering.ratio,
             "forward_gears" => gears,
             "redline_rpm" => redline,
             "electric" => electric,

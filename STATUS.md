@@ -149,6 +149,9 @@ sees in the demo is described in `DEMO.md`.
   rear tyres make it clean at all 22 table paces (101 of 102 in 0.01
   steps) with 0 side-by-side touches; pace matching uses only the range
   where its laps improve steadily (to 2:00.0 Ridgeline, 1:16.3 Harrow).
+- **Wheel wizard** (D-159): now includes an H-pattern shifter step with a
+  test-shift readout, and can be re-run from Settings; gamepad steering is
+  limited near the grip limit at speed. Not tried on real hardware.
 - **FFB meter shows what you feel** (D-158): F4 now graphs steering,
   road texture and kerb/cue parts separately, and J sets the gain that puts
   a lap's peak at 90 % of the wheel's torque (0.906 measured).

@@ -5,6 +5,7 @@
 extends CanvasLayer
 
 signal closed
+signal wizard_requested
 
 var settings
 
@@ -68,6 +69,16 @@ func _build() -> void:
 	_check(box, "Show the ghost of the best lap (G switches while driving)", "driving/ghost")
 	_check(box, "Save telemetry for every lap (recordings/laps; compare two with qts-sim lap-compare)", "driving/lap_telemetry")
 	_choice(box, "Track map (N switches while driving)", "driving/map_mode", ["Off", "Whole track, north up", "Zoomed, north up", "Zoomed, heading up"])
+
+	# D-159: the wheel wizard again, and the gamepad's speed-limited steering.
+	_heading(box, "Controls")
+	_check(box, "Gamepad: less steering at speed, so the whole stick is usable", "input/pad_speed_steer")
+	var wizard := Button.new()
+	wizard.text = "Run the wheel and pedal wizard"
+	wizard.pressed.connect(func() -> void:
+		settings.save()
+		wizard_requested.emit())
+	_row(box, "Wheel, pedals and shifter", wizard)
 
 	box.add_child(HSeparator.new())
 	var buttons := HBoxContainer.new()
