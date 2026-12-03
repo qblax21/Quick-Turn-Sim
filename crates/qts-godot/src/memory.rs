@@ -123,7 +123,26 @@ fn gpu_process_memory(counter: &str) -> u64 {
     total
 }
 
+/// Linux and others with `/proc` (D-160): resident set now (VmRSS) and its
+/// peak (VmHWM) as the working set and its peak; no video memory count.
 #[cfg(not(windows))]
 pub fn process_memory() -> ProcessMemory {
-    ProcessMemory::default()
+    let mut out = ProcessMemory::default();
+    if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+        out.working_set = proc_kib(&status, "VmRSS:");
+        out.peak_working_set = proc_kib(&status, "VmHWM:");
+        out.private = proc_kib(&status, "RssAnon:");
+    }
+    out
+}
+
+/// A `/proc/self/status` field given in kB, in bytes; 0 if missing.
+#[cfg(not(windows))]
+fn proc_kib(status: &str, key: &str) -> u64 {
+    status
+        .lines()
+        .find_map(|l| l.strip_prefix(key))
+        .and_then(|v| v.split_whitespace().next())
+        .and_then(|n| n.parse::<u64>().ok())
+        .map_or(0, |k| k * 1024)
 }

@@ -329,6 +329,15 @@ jobs:
           cd out/linux/QuickTurnSimDemo
           ./QuickTurnSimDemo.x86_64 --headless --self-test
 
+      # Launch to driving and peak RAM on every commit (D-160): Very Low on
+      # Mesa's software OpenGL, warm, cold-cache and with reads throttled.
+      # Fails over 4 s or 300 MB warm.
+      - name: Startup time and memory (gate)
+        timeout-minutes: 20
+        run: |
+          OUT=startup_check.txt bash tools/startup_check.sh out/linux/QuickTurnSimDemo VeryLow 3
+          { echo "### Startup, Linux, Very Low"; echo '```'; cat startup_check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Bench the Linux demo at 1280x800 in software
         timeout-minutes: 20
         run: |
