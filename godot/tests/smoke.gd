@@ -129,11 +129,16 @@ func _run() -> void:
 	drift_garage._on_safe_baseline()
 	check(absf(drift_garage.values.get("rear.pressure_kpa", 0.0) - safe.values["rear.pressure_kpa"]) < 1e-9, "the garage sets the safe drift baseline")
 	drift_garage.queue_free()
-	var scanned: Array = sim.input_scan()
-	for d in scanned:
-		check(d.axes.size() == 8, "device %s reports eight axes" % d.name)
-	sim.input_scan_close()
-	print("devices read directly: %d" % scanned.size())
+	# Reading attached devices opens them: only when asked
+	# (QTS_SMOKE_INPUT=1), so a check never touches a wheel on the desk.
+	if OS.get_environment("QTS_SMOKE_INPUT") == "1":
+		var scanned: Array = sim.input_scan()
+		for d in scanned:
+			check(d.axes.size() == 8, "device %s reports eight axes" % d.name)
+		sim.input_scan_close()
+		print("devices read directly: %d" % scanned.size())
+	else:
+		print("devices read directly: skipped (set QTS_SMOKE_INPUT=1)")
 	check(sim.ffb_set("min_force", 0.05), "minimum force can be set")
 	check(not sim.ffb_set("min_force", 0.6), "too much minimum force is rejected")
 	check(sim.ffb_set("min_force", 0.0), "minimum force can be cleared")
@@ -180,7 +185,8 @@ func _run() -> void:
 			check(st.has("clip_lap_percent") and st.has("clip_last_lap_percent"), label + ": status reports the lap's clipping")
 			check(st.get("tick_rate_fixed", 0) > 0 and st.get("step_worst_us", 0.0) > 0.0, label + ": status reports the physics rate and step time")
 			var drift: Dictionary = sim.drift()
-			check(drift.has("active") and drift.active == (track == "harrow_drift_park"), label + ": drift judging only on the drift track")
+			# Judged drift zones: Harrow and, since D-143, Brackenfold Hill.
+			check(drift.has("active") and drift.active == (track in ["harrow_drift_park", "brackenfold_hill"]), label + ": drift judging only on the tracks with drift zones")
 			hud.drift_hud.update_from(drift)
 			var coach: Dictionary = sim.coach()
 			check(coach.has("serial") and coach.has("corners"), label + ": the coach reports its state")
