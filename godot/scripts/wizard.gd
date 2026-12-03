@@ -13,7 +13,7 @@ extends CanvasLayer
 signal closed
 signal test_drive_requested(device_id: String)
 
-const STEPS := ["welcome", "wheel", "centre", "rotation", "throttle", "brake", "clutch", "shaping", "check", "ffb", "test_drive", "done"]
+const STEPS := ["welcome", "wheel", "centre", "rotation", "throttle", "brake", "clutch", "shifter", "shaping", "check", "ffb", "test_drive", "done"]
 const PEDALS := {"throttle": "accelerator", "brake": "brake pedal", "clutch": "clutch pedal"}
 # Column torque of hard cornering (qts-sim ffb-gain, D-083).
 const HARD_CORNER_NM := 17.0
@@ -56,6 +56,12 @@ var check_steer := []
 var check_pedal_peak := {}
 var check_report := ""
 var tested_gain := -1.0
+# The H-pattern shifter (D-159): the gates in the order asked for, the next
+# one to find, the buttons held at the start of the step, and those taken.
+const SHIFTER_GATES := ["gear_1", "gear_2", "gear_3", "gear_4", "gear_5", "gear_6", "gear_r"]
+var gate_index := 0
+var held_at_start := {}
+var gates_found := {}
 var test_report := ""
 
 var title: Label
@@ -217,6 +223,31 @@ func _go(index: int) -> void:
 			skip.text = "Skip this pedal"
 			skip.pressed.connect(func() -> void: _go(step + 1))
 			controls.add_child(skip)
+		"shifter":
+			title.text = "%d. H-pattern shifter" % (step + 1)
+			body.text = "Put the shifter in first gear and hold it there; then second, and so on through sixth, then reverse. A gear you do not have can be skipped. With paddles or a sequential lever, press No H-pattern shifter."
+			next_button.disabled = true
+			gate_index = 0
+			gates_found.clear()
+			_refresh_scan()
+			held_at_start.clear()
+			for id in scan:
+				held_at_start[id] = Array(scan[id].get("buttons", []))
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
+			var skip_gear := Button.new()
+			skip_gear.text = "Skip this gear"
+			skip_gear.pressed.connect(func() -> void: gate_index += 1)
+			row.add_child(skip_gear)
+			var none := Button.new()
+			none.text = "No H-pattern shifter"
+			none.pressed.connect(func() -> void:
+				reader.shift_mode = "sequential"
+				for g in SHIFTER_GATES:
+					reader.direct[g] = {"device": "", "button": 0}
+				_go(step + 1))
+			row.add_child(none)
+			controls.add_child(row)
 		"shaping":
 			title.text = "%d. Brake feel and deadzones" % (step + 1)
 			body.text = "A curve above 1 makes the first part of the brake gentler and the end firmer, closer to a real pedal on a load cell. Deadzones ignore a little travel at each end so a pedal at rest reads zero and a pedal at the floor reads full."
@@ -367,12 +398,50 @@ func _process(_delta: float) -> void:
 		"check":
 			_refresh_scan()
 			_watch_check()
+		"shifter":
+			_refresh_scan()
+			_watch_shifter()
 		"shaping":
 			var parts: Array = []
 			for action in pedal_axis.keys():
 				var id: String = reader.direct[action].device
 				parts.append("%s %.0f%%" % [PEDALS[action], reader.direct_calibrated(action, _raw(id, pedal_axis[action])) * 100.0])
 			live.text = "   ".join(parts)
+
+
+# The shifter step (D-159): a button newly held since the step began is the
+# gate asked for; once all are found (or skipped), the gear the lever is in
+# is shown, to test-shift through the gate.
+func _watch_shifter() -> void:
+	var held := []
+	for id in scan:
+		for b in scan[id].get("buttons", []):
+			held.append([id, int(b)])
+	if gate_index < SHIFTER_GATES.size():
+		var gate: String = SHIFTER_GATES[gate_index]
+		for h in held:
+			var key := "%s:%d" % h
+			if Array(held_at_start.get(h[0], [])).has(h[1]) or gates_found.values().has(key):
+				continue
+			gates_found[gate] = key
+			reader.direct[gate] = {"device": h[0], "button": h[1]}
+			gate_index += 1
+			break
+		var name := "reverse" if gate_index < SHIFTER_GATES.size() and SHIFTER_GATES[gate_index] == "gear_r" else "gear %d" % (gate_index + 1)
+		live.text = ("Now %s." % name if gate_index < SHIFTER_GATES.size() else "") + "  Found: %d of %d" % [gates_found.size(), SHIFTER_GATES.size()]
+		return
+	if gates_found.is_empty():
+		live.text = "No gates were found; press No H-pattern shifter, or Back to try again."
+		return
+	reader.shift_mode = "h_pattern"
+	next_button.disabled = false
+	var in_gear := "neutral"
+	for gate in gates_found:
+		var key: String = gates_found[gate]
+		for h in held:
+			if "%s:%d" % h == key:
+				in_gear = "reverse" if gate == "gear_r" else gate.trim_prefix("gear_")
+	live.text = "Test-shift through the gate: in gear %s. Next when it follows the lever." % in_gear
 
 
 func _next() -> void:

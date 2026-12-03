@@ -40,6 +40,23 @@ var keyboard_steer := 0.0
 # The core, for matching the wheel's rotation to the car; set by main.
 var sim_bridge = null
 var keyboard_throttle := 0.0
+# Gamepad tuning (D-159). The car's geometry for speed-sensitive steering,
+# set by main when a session starts; empty without one.
+var pad_car := {}
+var pad_speed_steer := true
+# Stick deadzone and curve: the D-085 values, kept.
+const PAD_DEADZONE := 0.08
+const PAD_CURVE := 1.6
+# Triggers: dead at rest and full before the stop, as worn triggers rarely
+# read exactly 0 or 1. UNVERIFIED, this project's own.
+const PAD_TRIGGER_DEAD := 0.04
+# Full stick at speed asks for the road-wheel angle that turns the car at
+# about this lateral acceleration plus a peak front slip angle, so the
+# whole stick travel is usable instead of the first few millimetres.
+# From the steady-state turn: road angle = wheelbase * a_lat / v^2 + slip.
+# UNVERIFIED, this project's own estimates for road tyres.
+const PAD_LIMIT_LAT_M_S2 := 9.0
+const PAD_LIMIT_SLIP_RAD := 0.12
 var keyboard_brake := 0.0
 
 
@@ -224,6 +241,28 @@ func _button(action: String) -> bool:
 	return m.device >= 0 and Input.is_joy_button_pressed(m.device, m.button)
 
 
+# A trigger with its dead ends taken off (D-159).
+static func _trigger(v: float) -> float:
+	return clampf((v - PAD_TRIGGER_DEAD) / (1.0 - 2.0 * PAD_TRIGGER_DEAD), 0.0, 1.0)
+
+
+# The share of full lock the stick reaches at the car's speed (D-159): 1
+# when slow, down to the angle near the grip limit when fast.
+func pad_steer_limit() -> float:
+	if not pad_speed_steer or pad_car.is_empty() or sim_bridge == null or not sim_bridge.is_running():
+		return 1.0
+	return steer_limit_at(sim_bridge.hud().get("speed", 0.0), pad_car)
+
+
+static func steer_limit_at(speed: float, car: Dictionary) -> float:
+	var lock: float = car.get("max_steering_wheel_angle", 0.0) / maxf(car.get("steering_ratio", 1.0), 0.01)
+	if lock <= 0.0:
+		return 1.0
+	var v := maxf(speed, 1.0)
+	var angle: float = car.get("wheelbase", 2.5) * PAD_LIMIT_LAT_M_S2 / (v * v) + PAD_LIMIT_SLIP_RAD
+	return clampf(angle / lock, 0.1, 1.0)
+
+
 func _first_gamepad() -> int:
 	var pads := Input.get_connected_joypads()
 	return pads[0] if pads.size() > 0 else -1
@@ -258,16 +297,17 @@ func read(delta: float) -> Dictionary:
 			steer = sim_bridge.matched_steer(steer)
 	elif pad >= 0:
 		var x := Input.get_joy_axis(pad, JOY_AXIS_LEFT_X)
-		if absf(x) > 0.08:
-			steer = -signf(x) * pow((absf(x) - 0.08) / 0.92, 1.6)
+		if absf(x) > PAD_DEADZONE:
+			steer = -signf(x) * pow((absf(x) - PAD_DEADZONE) / (1.0 - PAD_DEADZONE), PAD_CURVE)
+			steer *= pad_steer_limit()
 	if is_mapped("throttle"):
 		throttle = _calibrated_pedal("throttle")
 	elif pad >= 0:
-		throttle = maxf(throttle, Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT))
+		throttle = maxf(throttle, _trigger(Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT)))
 	if is_mapped("brake"):
 		brake = _calibrated_pedal("brake")
 	elif pad >= 0:
-		brake = maxf(brake, Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT))
+		brake = maxf(brake, _trigger(Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT)))
 	if is_mapped("clutch"):
 		clutch = _calibrated_pedal("clutch")
 	if is_mapped("handbrake"):

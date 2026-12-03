@@ -129,6 +129,34 @@ func _run() -> void:
 	drift_garage._on_safe_baseline()
 	check(absf(drift_garage.values.get("rear.pressure_kpa", 0.0) - safe.values["rear.pressure_kpa"]) < 1e-9, "the garage sets the safe drift baseline")
 	drift_garage.queue_free()
+	# Gamepad steering limited by speed (D-159): full lock when slow, about
+	# a quarter of it at 40 m/s for a 2.5 m wheelbase and 30 degrees of lock.
+	var pad_car := {"wheelbase": 2.5, "max_steering_wheel_angle": 7.854, "steering_ratio": 15.0}
+	var IR = load("res://scripts/input_reader.gd")
+	check(IR.steer_limit_at(5.0, pad_car) == 1.0, "gamepad steering has full lock when slow")
+	var fast: float = IR.steer_limit_at(40.0, pad_car)
+	check(fast > 0.2 and fast < 0.3, "gamepad steering at 40 m/s is limited near the grip limit: %.3f" % fast)
+	check(is_equal_approx(IR._trigger(0.02), 0.0) and is_equal_approx(IR._trigger(0.97), 1.0), "gamepad triggers ignore their dead ends")
+	# The wizard's shifter step (D-159) on a made-up scan, no device read:
+	# gates found in order from newly held buttons, then the lever followed.
+	var wz = load("res://scripts/wizard.gd").new()
+	var wz_reader = InputReader.new()
+	wz_reader._ready()
+	wz.reader = wz_reader
+	wz.live = Label.new()
+	wz.next_button = Button.new()
+	wz.held_at_start = {"pad": [9]}
+	for b in [0, 1, 2, 3, 4, 5, 6]:
+		wz.scan = {"pad": {"buttons": [9, b]}}
+		wz._watch_shifter()
+	check(wz.gates_found.size() == 7 and wz_reader.direct["gear_r"].button == 6 and wz_reader.direct["gear_1"].button == 0, "the shifter step maps seven gates from new presses")
+	wz.scan = {"pad": {"buttons": [9, 2]}}
+	wz._watch_shifter()
+	check(wz_reader.shift_mode == "h_pattern" and wz.live.text.contains("in gear 3"), "and follows the lever: " + wz.live.text)
+	wz.live.free()
+	wz.next_button.free()
+	wz_reader.free()
+	wz.free()
 	# Reading attached devices opens them: only when asked
 	# (QTS_SMOKE_INPUT=1), so a check never touches a wheel on the desk.
 	if OS.get_environment("QTS_SMOKE_INPUT") == "1":

@@ -1322,6 +1322,11 @@ func _show_settings() -> void:
 		settings_screen.queue_free()
 		settings_screen = null
 		_show_menu())
+	settings_screen.wizard_requested.connect(func() -> void:
+		settings_screen.queue_free()
+		settings_screen = null
+		_show_menu()
+		_show_wizard())
 	add_child(settings_screen)
 
 
@@ -1414,6 +1419,9 @@ func _start_driving(car_id: String, track_id: String, auto_clutch: bool, auto_sh
 	add_child(world)
 	world.build(sim)
 	var info: Dictionary = sim.car_info()
+	# Gamepad steering limited by speed for this car (D-159).
+	reader.pad_car = info
+	reader.pad_speed_steer = settings.get_value("input/pad_speed_steer")
 	car_view = CarView.new()
 	add_child(car_view)
 	car_view.build(info)

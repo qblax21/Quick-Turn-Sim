@@ -47,6 +47,8 @@ const DEFAULTS := {
 	"ffb/wheel_model": "",
 	"ffb/match_rotation": true,
 	"input/wizard_done": false,
+	# Gamepad steering limited near the grip limit at speed (D-159).
+	"input/pad_speed_steer": true,
 }
 
 # Graphics presets (D-117): each sets these display values at once; any

@@ -4644,3 +4644,36 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   runs spread 87 to 104 µs and a build without the pipeline change was no
   faster than the new one, so there is no cost to attribute, but a clean
   figure needs an idle machine. NOT cleanly measured.
+
+## D-159 Wheel wizard: H-pattern step, re-run from Settings, tuned gamepad
+
+- **Already there** (D-085, D-131): the first-run wizard finds the wheel,
+  its centre and rotation (turn it a quarter turn, which sets the lock),
+  each pedal pressed to the floor for its calibration, curves and
+  deadzones, a rest check that widens a deadzone for a pedal that does not
+  read zero, the base recognised and its FFB preset picked, a test drive
+  that sets the gain, and saving; "Skip the wizard" on every screen, and
+  "run the wizard" on the Controls screen.
+- **Added:**
+  - an H-pattern step after the clutch: put the lever in first, second
+    ... sixth, then reverse; each newly held button is that gate. "Skip
+    this gear" for a five-speed, "No H-pattern shifter" for paddles or a
+    sequential lever. Then a live "in gear N" readout to test-shift
+    through the gate before Next. The gates are saved as the core's
+    direct shifter mapping and the shift mode set to H-pattern;
+  - Settings has a Controls section with "Run the wheel and pedal wizard"
+    and the gamepad option below;
+  - gamepad defaults: the stick keeps its D-085 deadzone and curve, and at
+    speed full stick now asks for about the steering a car needs near the
+    grip limit (road angle = wheelbase x 9 m/s² / v² + 0.12 rad of slip,
+    as a share of the car's lock; full lock below about 6 m/s, a quarter of
+    it at 40 m/s for the Tern GT), so the whole stick is usable instead of
+    the first few millimetres. Triggers lose 4 % at each end. All
+    UNVERIFIED, this project's own estimates; the speed limit can be
+    turned off in Settings.
+- **Checked:** the smoke test runs the shifter step on a made-up device
+  (seven gates found in order, then the lever followed into third) and the
+  gamepad limits (1.0 when slow, 0.2 to 0.3 at 40 m/s, triggers' dead
+  ends). NOT checked on a real shifter or wheel: the checks never read the
+  attached devices (the smoke test's device scan now needs
+  QTS_SMOKE_INPUT=1, and wizard_check.gd, which scans, was not run).
