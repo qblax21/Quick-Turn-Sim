@@ -51,6 +51,8 @@ foreach ($preset in $Presets) {
         $log = [System.IO.Path]::GetTempFileName()
         $args = @("--resolution", "1280x720")
         if ($preset -ieq "VeryLow") { $args += @("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3") }
+        # No sound device on a CI runner (D-160).
+        if ($Software) { $args += @("--audio-driver", "Dummy") }
         $args += @("--", "--startup-bench=$preset")
         $t0 = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000.0
         $p = Start-Process -FilePath $Exe -ArgumentList $args -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err" -WindowStyle Normal
