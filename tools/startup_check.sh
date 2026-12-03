@@ -64,7 +64,8 @@ run_once() {
     pid=$!
     line=""
     for _ in $(seq 1 1200); do
-        line=$(grep -m1 "^startup bench" "$log" || true)
+        # The whole line: stdout may be flushed part way through it.
+        line=$(grep -m1 "^startup bench.*RAM peak [0-9]* MB" "$log" || true)
         [ -n "$line" ] && break
         kill -0 "$pid" 2>/dev/null || break
         sleep 0.1
@@ -82,6 +83,7 @@ run_once() {
         return 1
     fi
     rm -f "$log"
+    echo "  $line" >&2
     # "... car on track at N ms after engine start, unix U, RAM peak M MB"
     local unix ram
     unix=$(sed -n 's/.*unix \([0-9.]*\).*/\1/p' <<<"$line")
