@@ -88,6 +88,10 @@ run_once() {
     local unix ram
     unix=$(sed -n 's/.*unix \([0-9.]*\).*/\1/p' <<<"$line")
     ram=$(sed -n 's/.*RAM peak \([0-9]*\) MB.*/\1/p' <<<"$line")
+    if [ -z "$unix" ] || [ -z "$ram" ] || [ "$ram" = 0 ]; then
+        echo "$kind run: could not read the startup line" >&2
+        return 1
+    fi
     awk -v k="$kind" -v t0="$t0" -v u="$unix" -v r="$ram" -v kb="$read_kb" \
         'BEGIN { printf "%s %.2f %d %.1f\n", k, u - t0, r, kb / 1024 }'
 }
