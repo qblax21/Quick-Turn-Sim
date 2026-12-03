@@ -33,6 +33,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The share of the wheel's peak torque "auto gain to peak" aims a lap's
+/// peak at (D-158): 90 %, leaving room above it before the clip.
+pub const PEAK_GAIN_TARGET: f64 = 0.9;
 /// How long the sim thread sleeps between checks of the clock.
 const IDLE_SLEEP: Duration = Duration::from_micros(250);
 /// Longest stretch of ticks an input change is spread over, as a fraction
@@ -335,6 +338,9 @@ pub struct HostStatus {
     /// The gain that keeps clipping under [`GAIN_TARGET_CLIP_PERCENT`] on
     /// this lap (D-123), once there are enough samples.
     pub suggested_gain: Option<f64>,
+    /// The gain that puts this lap's peak at 90 % of the wheel's peak
+    /// torque (D-158).
+    pub suggested_gain_peak: Option<f64>,
     /// Largest `|requested|` force over the last two seconds or so, as a
     /// fraction of the device's peak. Above the soft-clip knee the wheel is
     /// being compressed; above one it is saturated.
@@ -1697,6 +1703,11 @@ impl SimThread {
                     cfg.gain,
                     cfg.soft_clip_knee,
                     GAIN_TARGET_CLIP_PERCENT,
+                    f64::from(self.session.tick_rate_hz()),
+                );
+                s.suggested_gain_peak = self.gain_helper.suggest_peak(
+                    cfg.gain,
+                    PEAK_GAIN_TARGET,
                     f64::from(self.session.tick_rate_hz()),
                 );
                 s.peak_requested = self.peak_now.max(self.peak_before);

@@ -1433,6 +1433,7 @@ func _start_driving(car_id: String, track_id: String, auto_clutch: bool, auto_sh
 	add_child(hud)
 	hud.setup(sim)
 	hud.ffb_meter.gain_requested.connect(_apply_suggested_gain)
+	hud.ffb_meter.peak_gain_requested.connect(_apply_peak_gain)
 	hud.set_map_mode(map_mode)
 	if device_id != "":
 		sim.ffb_open(device_id, DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE))
@@ -1649,6 +1650,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				hud.flash("FFB log armed: it records the next full lap")
 		KEY_K:
 			_apply_suggested_gain()
+		KEY_J:
+			_apply_peak_gain()
 		KEY_BRACKETLEFT:
 			_nudge_ffb("gain", -0.01, 0.0, 1.5)
 		KEY_BRACKETRIGHT:
@@ -1685,6 +1688,22 @@ func _apply_suggested_gain() -> void:
 		settings.set_ffb(config.get("id", ""), "gain", snappedf(g, 0.01))
 		settings.save()
 		hud.flash("gain %.2f, for clipping under 2%% of a lap like this one" % g)
+
+
+# The gain that puts this lap's peak at 90 % of the wheel's torque (D-158),
+# remembered for the preset in use (the CSL Elite's, on that wheel).
+func _apply_peak_gain() -> void:
+	if not hud.ffb_meter_visible():
+		return
+	var g: float = sim.status().get("suggested_gain_peak", -1.0)
+	if g <= 0.0:
+		hud.flash("No peak gain yet: drive 5 s of a timed lap")
+		return
+	var config: Dictionary = sim.ffb_config()
+	if sim.ffb_set("gain", snappedf(g, 0.01)):
+		settings.set_ffb(config.get("id", ""), "gain", snappedf(g, 0.01))
+		settings.save()
+		hud.flash("gain %.2f: this lap's peak at 90%% of the wheel's torque" % g)
 
 
 # Photo mode: the session is paused while it is open and resumes after,

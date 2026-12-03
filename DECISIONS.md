@@ -4613,3 +4613,34 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   error output. The step now keeps stderr in its message and does not fail
   the build (`continue-on-error`), as it was always meant as a record.
   Until it reports, the startup figures come from real-GPU runs only.
+
+## D-158 The FFB meter shows what the force is made of, and sets a 90 % peak gain
+
+- **"What am I feeling"** (the F4 meter, D-123, extended): a second graph
+  of the last six seconds splits the force into its parts, each as a
+  share of the wheel's peak torque:
+  - steering: the self-aligning torque through the column after gain and
+    filtering (blue);
+  - road texture: the high-passed front load difference times the road
+    detail gain (yellow), which carries each surface's roughness (D-156);
+  - kerb and cues: the extra detail gain on a kerb plus the clutch-shudder
+    and gear-grind cues (magenta).
+  The two detail parts are drawn five times larger (said in the legend):
+  on tarmac they are a few percent of the steering torque. The pipeline
+  reports them as `road_nm` and `kerb_nm`, which add up to `detail_nm`
+  while it is inside its limit (unit test). The clipping bar, lamp and
+  lap percentages were already there.
+- **Auto gain to 90 % peak** (J, or the meter's button): the gain that
+  puts this lap's peak request at 90 % of the wheel's torque, from the
+  same per-lap histogram as K's clipping suggestion. The peak is the level
+  the top 0.1 % of the lap stays above, so one kerb strike does not set
+  it. Remembered for the preset in use (the CSL Elite's on that wheel).
+  Checked: a Ridgeline lap at gain 0.60 peaked at 1.341; the suggested
+  0.400 gave 0.906 on the same lap.
+- **Assets:** none; all drawn.
+- **Tick time:** the added per-tick work is two multiplications and two
+  numbers in the sample. Measured with interleaved runs of the old and new
+  `qts-sim bench` while another copy of the game was rendering on the PC:
+  runs spread 87 to 104 µs and a build without the pipeline change was no
+  faster than the new one, so there is no cost to attribute, but a clean
+  figure needs an idle machine. NOT cleanly measured.

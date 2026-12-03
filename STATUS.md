@@ -149,6 +149,9 @@ sees in the demo is described in `DEMO.md`.
   rear tyres make it clean at all 22 table paces (101 of 102 in 0.01
   steps) with 0 side-by-side touches; pace matching uses only the range
   where its laps improve steadily (to 2:00.0 Ridgeline, 1:16.3 Harrow).
+- **FFB meter shows what you feel** (D-158): F4 now graphs steering,
+  road texture and kerb/cue parts separately, and J sets the gain that puts
+  a lap's peak at 90 % of the wheel's torque (0.906 measured).
 - **Launch to driving** (D-157): 2.1 to 3.1 s on Very Low and 2.7 s on
   Medium (was 2.7 to 4.6 and 3.2 to 4.7), peak RAM 213 and 552 MB, on
   this PC's SSD. The menu's track backdrop now builds after the menu

@@ -170,6 +170,36 @@ impl GainHelper {
     }
 }
 
+impl GainHelper {
+    /// The gain that puts this lap's peak request at `target` of the
+    /// wheel's peak (D-158): 0.9 for "90 % of peak". The peak is the level
+    /// the top 0.1 % of the lap's ticks stay above, so a single spike (a
+    /// kerb strike, a crash) does not set it. Same samples and limits as
+    /// [`GainHelper::suggest`].
+    pub fn suggest_peak(&self, gain: f64, target: f64, tick_rate: f64) -> Option<f64> {
+        let enough = (HELPER_MIN_S * tick_rate) as u64;
+        let (bins, ticks) = if self.ticks >= enough {
+            (&self.bins, self.ticks)
+        } else {
+            let (b, t) = self.last.as_ref()?;
+            (b, *t)
+        };
+        if ticks < enough {
+            return None;
+        }
+        let allowed = ticks / 1000;
+        let mut above = 0u64;
+        for i in (0..HELPER_BINS).rev() {
+            above += u64::from(bins[i]);
+            if above > allowed {
+                let level = (i + 1) as f64 * HELPER_MAX / HELPER_BINS as f64;
+                return Some((gain * target / level).clamp(0.05, 1.5));
+            }
+        }
+        None
+    }
+}
+
 /// The request at which the soft clip starts to count as clipping: where it
 /// removes [`CLIP_THRESHOLD`] of force.
 pub fn clip_onset(knee: f64) -> f64 {
