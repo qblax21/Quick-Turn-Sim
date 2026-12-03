@@ -24,6 +24,7 @@ const Title := preload("res://scripts/title.gd")
 const ChampionshipScreen := preload("res://scripts/championship.gd")
 const PauseMenu := preload("res://scripts/pause_menu.gd")
 const Results := preload("res://scripts/results.gd")
+const SoundPanel := preload("res://scripts/sound_panel.gd")
 # Automatically saved session replays kept; older ones are deleted.
 const KEEP_SESSION_REPLAYS := 20
 # Sessions shorter than this are not kept, s.
@@ -1641,6 +1642,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			hud.visible = not hud.visible
 		KEY_F4:
 			hud.toggle_ffb_meter()
+		KEY_F10:
+			_toggle_sound_panel()
 		KEY_F6:
 			hud.toggle_perf_overlay()
 		KEY_F7:
@@ -1696,6 +1699,23 @@ func _apply_suggested_gain() -> void:
 		settings.set_ffb(config.get("id", ""), "gain", snappedf(g, 0.01))
 		settings.save()
 		hud.flash("gain %.2f, for clipping under 2%% of a lap like this one" % g)
+
+
+# Engine sound tuning (D-161), for the car being driven.
+var sound_panel = null
+
+
+func _toggle_sound_panel() -> void:
+	if sound_panel:
+		sound_panel.queue_free()
+		sound_panel = null
+		return
+	if not sim.is_running():
+		return
+	sound_panel = SoundPanel.new()
+	sound_panel.setup(audio, _find_data_dir().path_join("cars").path_join(session_car + ".toml"), sim.car_info())
+	sound_panel.closed.connect(_toggle_sound_panel)
+	add_child(sound_panel)
 
 
 # The gain that puts this lap's peak at 90 % of the wheel's torque (D-158),

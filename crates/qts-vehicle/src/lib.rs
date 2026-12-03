@@ -20,7 +20,7 @@ pub mod spin;
 
 pub use car::{Assists, Car, CarOutput, CarState, DriverControls, Environment, WheelOutput};
 pub use ground::{FlatGround, Ground, GroundSample};
-pub use params::CarParams;
+pub use params::{CarParams, EngineSoundParams};
 
 /// Parameter sets for unit tests in this and other crates. Round numbers,
 /// not data for any real vehicle.
@@ -152,6 +152,7 @@ pub mod test_support {
             },
             drivetrain,
             traction_control: TractionControlParams::default(),
+            sound: None,
         }
     }
 

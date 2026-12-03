@@ -1447,6 +1447,8 @@ impl SimBridge {
             "tire_width_rear" => l.tire_width[1],
             "max_steering_wheel_angle" => c.steering.max_wheel_angle_rad,
             "steering_ratio" => c.steering.ratio,
+            "sound" => sound_dict(&c.sound.clone().unwrap_or_default()),
+            "sound_in_file" => c.sound.is_some(),
             "forward_gears" => gears,
             "redline_rpm" => redline,
             "electric" => electric,
@@ -2581,5 +2583,17 @@ mod tests {
         assert!((q.y - h.sin() as f32).abs() < 1e-6);
         assert!(q.x.abs() < 1e-6 && q.z.abs() < 1e-6);
         assert!((q.w - h.cos() as f32).abs() < 1e-6);
+    }
+}
+
+/// The engine sound's settings (D-161) as the front end reads them.
+fn sound_dict(p: &qts_vehicle::EngineSoundParams) -> VarDictionary {
+    vd! {
+        "intake_gain" => p.intake_gain,
+        "exhaust_gain" => p.exhaust_gain,
+        "mechanical_gain" => p.mechanical_gain,
+        "limiter_gain" => p.limiter_gain,
+        "firing_per_rev" => p.firing_per_rev,
+        "limiter_hz" => p.limiter_hz,
     }
 }

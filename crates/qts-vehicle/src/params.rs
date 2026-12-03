@@ -39,6 +39,44 @@ pub struct CarParams {
     /// Traction control. Absent from a data file means not fitted.
     #[serde(default)]
     pub traction_control: TractionControlParams,
+    /// How the engine sounds (D-161): presentation only, never read by the
+    /// physics. Absent means the game's defaults.
+    #[serde(default)]
+    pub sound: Option<EngineSoundParams>,
+}
+
+/// The synthesised engine sound's layers (D-161), set by ear in the game's
+/// sound panel and saved to the car file. Presentation only.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct EngineSoundParams {
+    /// Intake roar under load, 0 to 1.
+    pub intake_gain: f64,
+    /// Exhaust: the firing pulses, 0 to 1.
+    pub exhaust_gain: f64,
+    /// Mechanical whine and valve train, rising with engine speed, 0 to 1.
+    pub mechanical_gain: f64,
+    /// The rev limiter's cut, 0 to 1.
+    pub limiter_gain: f64,
+    /// Firing pulses per crank revolution: 2 for a four-cylinder
+    /// four-stroke, 3 for a six; a two-rotor rotary also fires twice per
+    /// eccentric-shaft turn.
+    pub firing_per_rev: f64,
+    /// How fast the limiter cuts in and out, Hz.
+    pub limiter_hz: f64,
+}
+
+impl Default for EngineSoundParams {
+    fn default() -> Self {
+        Self {
+            intake_gain: 0.5,
+            exhaust_gain: 0.8,
+            mechanical_gain: 0.3,
+            limiter_gain: 0.6,
+            firing_per_rev: 2.0,
+            limiter_hz: 14.0,
+        }
+    }
 }
 
 /// Traction control: the accelerator demand is scaled back while the

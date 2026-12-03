@@ -174,3 +174,13 @@ release_rate_per_s = { value = 14.0, source = "unused", confidence = "placeholde
 apply_rate_per_s = { value = 4.0, source = "unused", confidence = "placeholder" }
 control_gain_per_s = { value = 100.0, source = "unused", confidence = "placeholder" }
 min_speed_m_per_s = { value = 2.0, source = "unused", confidence = "placeholder" }
+
+[sound]
+# The engine's synthesised sound (D-161). Presentation only; never read by the physics.
+# Starting values (two-rotor rotary: two firing pulses per eccentric-shaft turn; loud exhaust and a hard limiter, as drift builds run); NOT yet tuned by ear: use the sound panel (F10) and Save.
+intake_gain = { value = 0.5, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }
+exhaust_gain = { value = 0.9, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }
+mechanical_gain = { value = 0.25, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }
+limiter_gain = { value = 0.8, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }
+firing_per_rev = { value = 2.0, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }
+limiter_hz = { value = 18.0, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }

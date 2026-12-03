@@ -175,3 +175,13 @@ release_rate_per_s = { value = 14.0, source = "controller tuning guess", confide
 apply_rate_per_s = { value = 4.0, source = "controller tuning guess", confidence = "placeholder" }
 control_gain_per_s = { value = 100.0, source = "controller tuning guess", confidence = "placeholder" }
 min_speed_m_per_s = { value = 2.0, source = "reference speed floor so a launch is not read as infinite slip", confidence = "placeholder" }
+
+[sound]
+# The engine's synthesised sound (D-161). Presentation only; never read by the physics.
+# Starting values (four-cylinder four-stroke: two firing pulses per crank turn; turbo intake a little forward); NOT yet tuned by ear: use the sound panel (F10) and Save.
+intake_gain = { value = 0.6, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }
+exhaust_gain = { value = 0.7, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }
+mechanical_gain = { value = 0.3, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }
+limiter_gain = { value = 0.6, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }
+firing_per_rev = { value = 2.0, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }
+limiter_hz = { value = 14.0, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }

@@ -14,3 +14,13 @@ description = "Car A with a clutch-pack limited-slip differential."
 # car, with the base file's settings (D-084, sourced in D-107): 39 N.m
 # preload, 40 and 50 degree ramps.
 kind = "clutch_pack"
+
+[sound]
+# The engine's synthesised sound (D-161). Presentation only; never read by the physics.
+# Starting values (as the Tern GT); NOT yet tuned by ear: use the sound panel (F10) and Save.
+intake_gain = { value = 0.6, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }
+exhaust_gain = { value = 0.7, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }
+mechanical_gain = { value = 0.3, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }
+limiter_gain = { value = 0.6, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }
+firing_per_rev = { value = 2.0, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }
+limiter_hz = { value = 14.0, source = "starting value, not tuned by ear (D-161)", confidence = "placeholder" }

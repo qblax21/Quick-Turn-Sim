@@ -19,6 +19,7 @@ extends Node
 const ReplayView := preload("res://scripts/replay_view.gd")
 const CarView := preload("res://scripts/car_view.gd")
 const Capture := preload("res://scripts/capture.gd")
+const EngineSound := preload("res://scripts/engine_sound.gd")
 const TyreSmoke := preload("res://scripts/tyre_smoke.gd")
 # Smoke run up before a screenshot, s (longer than the smoke lives):
 # stills are taken out of order, so their smoke is built up again (D-133).
@@ -45,6 +46,10 @@ var still_no := 0
 var step := 1
 var stills_only := false
 var lead_smoke = null
+# The soundtrack (D-161): each segment's engine and tyres, played offline
+# from the replay at every frame, joined in order.
+var soundtrack := PackedFloat32Array()
+var audio_only := false
 
 
 func _arg(name: String, default: String = "") -> String:
@@ -61,6 +66,7 @@ func run(bridge, scene_camera: Camera3D, out: String) -> int:
 	out_dir = out
 	step = maxi(int(_arg("kit-step", "1")), 1)
 	stills_only = _arg("kit-stills-only", "") == "1"
+	audio_only = _arg("kit-audio-only", "") == "1"
 	for sub in ["screenshots", "trailer"]:
 		DirAccess.make_dir_recursive_absolute(out_dir.path_join(sub))
 	var ridge_from := float(_arg("ridgeline-from", "0"))
@@ -76,7 +82,8 @@ func run(bridge, scene_camera: Camera3D, out: String) -> int:
 		return 1
 	if not await _segment("harrow", _arg("harrow"), harrow_from, harrow_len, lead):
 		return 1
-	print("steam kit: %d trailer frames and %d screenshots in %s" % [frame_no, still_no, out_dir])
+	_write_wav(out_dir.path_join("trailer_audio.wav"), soundtrack)
+	print("steam kit: %d trailer frames, %d screenshots and %.1f s of sound in %s" % [frame_no, still_no, soundtrack.size() / float(EngineSound.RATE), out_dir])
 	return 0
 
 
@@ -107,6 +114,10 @@ func _segment(name: String, path: String, from: float, length: float, lead: Arra
 	if not await _open(path, from + length + 1.0):
 		printerr("steam kit: could not open %s: %s" % [path, sim.last_error()])
 		return false
+	_score(from, length)
+	if audio_only:
+		sim.replay_close()
+		return true
 	var view = ReplayView.new()
 	view.setup(sim, camera)
 	add_child(view)
@@ -159,6 +170,79 @@ func _segment(name: String, path: String, from: float, length: float, lead: Arra
 	view.queue_free()
 	await get_tree().process_frame
 	return true
+
+
+# This segment's sound (D-161): the replay's engine speed and throttle at
+# every frame through the car's engine model, and the tyres' squeal from
+# their slip as the game's audio works it out, mixed and appended.
+func _score(from: float, length: float) -> void:
+	var info: Dictionary = sim.car_info()
+	var engine = EngineSound.new()
+	engine.build(info.get("sound", {}), info.get("redline_rpm", 7000.0))
+	var frames: Array = []
+	var squeal: Array = []
+	for k in int(length * FPS):
+		var f: Dictionary = sim.replay_frame(from + float(k) / FPS)
+		frames.append([f.get("engine_rpm", 0.0), f.get("throttle", 0.0)])
+		squeal.append(_squeal(f))
+	var engine_part: PackedFloat32Array = engine.render(frames, FPS)
+	# Squeal: the game's two-band noise loop, louder and higher with slip.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261115
+	var loop: PackedFloat32Array = EngineSound.noise(rng, 2.0, [[900.0, 8.0, 1.0], [1400.0, 8.0, 0.6]], false)
+	var pk := 0.0001
+	for v in loop:
+		pk = maxf(pk, absf(v))
+	var phase := 0.0
+	var level := 0.0
+	var blend := 1.0 - exp(-14.0 / EngineSound.RATE)
+	for i in engine_part.size():
+		var q: float = squeal[mini(int(float(i) / EngineSound.RATE * FPS), squeal.size() - 1)]
+		level += (q * 0.55 - level) * blend
+		var j := int(phase)
+		engine_part[i] += 0.5 * level * loop[j] / pk
+		phase += 0.85 + 0.3 * q
+		if phase >= loop.size():
+			phase -= loop.size()
+	soundtrack.append_array(engine_part)
+
+
+# How hard the tyres slide, 0 to 1, as audio.gd weighs it (tarmac).
+static func _squeal(f: Dictionary) -> float:
+	var sr: PackedFloat32Array = f.get("slip_ratio", PackedFloat32Array())
+	var sa: PackedFloat32Array = f.get("slip_angle", PackedFloat32Array())
+	var ld: PackedFloat32Array = f.get("load", PackedFloat32Array())
+	var n := mini(sr.size(), mini(sa.size(), ld.size()))
+	if n == 0:
+		return 0.0
+	var speed: float = absf(f.get("speed", 0.0))
+	var moving := clampf(speed / 3.0, 0.0, 1.0)
+	var total := 0.0
+	for i in n:
+		var weight := clampf(ld[i] / 4000.0, 0.0, 1.5)
+		var lateral := tan(clampf(sa[i], -1.2, 1.2)) * moving
+		var slide := sqrt(sr[i] * sr[i] + lateral * lateral)
+		var t := clampf((slide - 0.07) / 0.23, 0.0, 1.0)
+		total += weight * t * t * (3.0 - 2.0 * t)
+	return clampf(total / n, 0.0, 1.0)
+
+
+# 16-bit mono WAV of `samples`, peak-normalised to -1 dBFS.
+static func _write_wav(path: String, samples: PackedFloat32Array) -> void:
+	var peak := 0.0001
+	for v in samples:
+		peak = maxf(peak, absf(v))
+	var g := 0.89 / peak
+	var bytes := PackedByteArray()
+	bytes.resize(samples.size() * 2)
+	for i in samples.size():
+		bytes.encode_s16(i * 2, int(clampf(samples[i] * g, -1.0, 1.0) * 32767.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = EngineSound.RATE
+	wav.stereo = false
+	wav.data = bytes
+	wav.save_to_wav(path)
 
 
 # The Harrow shot list: `[kind, start, end]`, as the director's.
