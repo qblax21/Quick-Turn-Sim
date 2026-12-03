@@ -4677,3 +4677,20 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   ends). NOT checked on a real shifter or wheel: the checks never read the
   attached devices (the smoke test's device scan now needs
   QTS_SMOKE_INPUT=1, and wizard_check.gd, which scans, was not run).
+
+## D-161 Engine sound in layers, tuned in game and saved to the car file; trailer scored
+
+- One synthesised engine model (`engine_sound.gd`) with intake, exhaust,
+  overrun, mechanical and rev-limiter layers, built from the car file's new
+  `[sound]` section (gains, firing pulses per revolution, limiter rate). The
+  game plays it live; the store kit plays the same model offline from the
+  replays' engine speed, throttle and tyre slip to score the 38 s trailer.
+- F10 while driving opens the tuning panel: a slider per layer, an 8 s
+  load and engine-speed sweep, and "Save to the car file" (rewrites
+  `[sound]`). Starting values for the Tern GT, Tern GT LSD and Kestrel RC are
+  in their files, marked NOT tuned by ear.
+- Audio size: nothing shipped (all synthesised). The trailer soundtrack is a
+  1.60 MB WAV before encoding, AAC 128 kbit/s in the MP4 (about 0.6 MB);
+  -12.6 LUFS integrated, peak about -1 dBFS.
+- Not done by ear: nobody has listened to it; the values are reasoned, not
+  tuned.

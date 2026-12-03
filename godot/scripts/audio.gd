@@ -1,9 +1,11 @@
-# SPDX-License-Identifier: Apache-2.0
+﻿# SPDX-License-Identifier: Apache-2.0
 # Placeholder sound, synthesised at start-up: no recorded samples. Each sound
 # is a short loop whose pitch and volume follow values the simulation core
 # reports (engine speed, slip, load, speed). Presentation only: nothing here
 # feeds back into the simulation.
 extends Node
+
+const EngineSound := preload("res://scripts/engine_sound.gd")
 
 const RATE := 22050
 const SMOOTHING_PER_S := 14.0
@@ -21,21 +23,41 @@ var muted := false
 # One-shot thump for hits on trees and barriers.
 var thump: AudioStreamPlayer
 var impacts_heard := -1
+# The engine's layers (D-161), built for the car at start.
+var engine = EngineSound.new()
+var clock := 0.0
+# While the sound panel sweeps: {"rpm": .., "throttle": ..} in place of the
+# car's (D-161).
+var preview := {}
 
 
 func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261115
-	_add("engine_on", _harmonics({0.5: 0.15, 1.0: 0.25, 1.5: 0.12, 2.0: 1.0, 2.5: 0.1, 3.0: 0.2, 4.0: 0.6, 5.0: 0.1, 6.0: 0.4, 8.0: 0.25, 10.0: 0.15, 12.0: 0.1}, ENGINE_REF_RPM / 60.0, rng))
-	_add("engine_off", _harmonics({1.0: 0.2, 2.0: 1.0, 4.0: 0.35, 6.0: 0.12}, ENGINE_REF_RPM / 60.0, rng))
-	_add("motor", _harmonics({6.0: 1.0, 12.0: 0.3, 18.0: 0.15, 24.0: 0.06}, MOTOR_REF_RPM / 60.0, rng))
-	_add("squeal", _noise(rng, 2.0, [[900.0, 8.0, 1.0], [1400.0, 8.0, 0.6]], false))
-	_add("loose", _noise(rng, 2.0, [[500.0, 0.6, 1.0], [1800.0, 0.8, 0.5]], true))
-	_add("road", _noise(rng, 2.0, [[140.0, 0.7, 1.0]], false))
-	_add("wind", _noise(rng, 2.0, [[1500.0, 0.5, 1.0]], false))
+	set_engine({}, 7000.0)
+	_add("motor", EngineSound.harmonics({6.0: 1.0, 12.0: 0.3, 18.0: 0.15, 24.0: 0.06}, MOTOR_REF_RPM / 60.0, rng))
+	_add("squeal", EngineSound.noise(rng, 2.0, [[900.0, 8.0, 1.0], [1400.0, 8.0, 0.6]], false))
+	_add("loose", EngineSound.noise(rng, 2.0, [[500.0, 0.6, 1.0], [1800.0, 0.8, 0.5]], true))
+	_add("road", EngineSound.noise(rng, 2.0, [[140.0, 0.7, 1.0]], false))
+	_add("wind", EngineSound.noise(rng, 2.0, [[1500.0, 0.5, 1.0]], false))
 	# Gears grinding: harsh, rattling metal.
-	_add("grind", _noise(rng, 1.0, [[2600.0, 3.0, 1.0], [4100.0, 4.0, 0.7], [700.0, 2.0, 0.4]], true))
+	_add("grind", EngineSound.noise(rng, 1.0, [[2600.0, 3.0, 1.0], [4100.0, 4.0, 0.7], [700.0, 2.0, 0.4]], true))
 	_add_thump(rng)
+
+
+# (Re)builds the engine layers for a car's [sound] settings (D-161).
+func set_engine(sound: Dictionary, redline_rpm: float) -> void:
+	engine.build(sound, redline_rpm)
+	for k in EngineSound.LAYERS:
+		var key: String = "eng_" + k
+		var playing: bool = players.has(key) and players[key].playing
+		if players.has(key):
+			players[key].queue_free()
+			players.erase(key)
+		_add(key, engine.loops[k])
+		levels[key] = 0.0
+		if playing:
+			players[key].play()
 
 
 func _add(key: String, samples: PackedFloat32Array) -> void:
@@ -85,71 +107,9 @@ func _add_thump(rng: RandomNumberGenerator) -> void:
 	add_child(thump)
 
 
-# One second of a sum of sines. `orders` maps multiples of `base_hz` to
-# amplitudes; base_hz * order must be a whole number so the loop is seamless.
-func _harmonics(orders: Dictionary, base_hz: float, rng: RandomNumberGenerator) -> PackedFloat32Array:
-	var out := PackedFloat32Array()
-	out.resize(RATE)
-	for order in orders:
-		var step: float = TAU * round(base_hz * order) / RATE
-		var amp: float = orders[order]
-		var phase := rng.randf() * TAU
-		for i in range(RATE):
-			out[i] += amp * sin(phase + step * i)
-	return out
-
-
-# Filtered noise. Each band is [centre Hz, Q, gain]. `crunch` adds a slow
-# random envelope, for loose surfaces.
-func _noise(rng: RandomNumberGenerator, seconds: float, bands: Array, crunch: bool) -> PackedFloat32Array:
-	var n := int(seconds * RATE)
-	var fade := RATE / 8
-	var total := n + fade
-	var white := PackedFloat32Array()
-	white.resize(total)
-	var envelope := 1.0
-	var target := 1.0
-	for i in range(total):
-		if crunch:
-			if i % 180 == 0:
-				target = rng.randf_range(0.25, 1.0)
-			envelope += (target - envelope) * 0.02
-		white[i] = rng.randf_range(-1.0, 1.0) * envelope
-	var mixed := PackedFloat32Array()
-	mixed.resize(total)
-	for band in bands:
-		var w0: float = TAU * band[0] / RATE
-		var alpha: float = sin(w0) / (2.0 * band[1])
-		var a0 := 1.0 + alpha
-		var b0 := alpha / a0
-		var a1 := -2.0 * cos(w0) / a0
-		var a2 := (1.0 - alpha) / a0
-		var gain: float = band[2]
-		var x1 := 0.0
-		var x2 := 0.0
-		var y1 := 0.0
-		var y2 := 0.0
-		for i in range(total):
-			var x := white[i]
-			var y := b0 * (x - x2) - a1 * y1 - a2 * y2
-			x2 = x1
-			x1 = x
-			y2 = y1
-			y1 = y
-			mixed[i] += gain * y
-	# Blend the tail into the head so the loop has no click.
-	var out := PackedFloat32Array()
-	out.resize(n)
-	for i in range(n):
-		out[i] = mixed[i]
-	for i in range(fade):
-		var t := float(i) / fade
-		out[i] = mixed[i] * t + mixed[n + i] * (1.0 - t)
-	return out
-
-
 func start(car_info: Dictionary, track_info: Dictionary) -> void:
 	electric = car_info.get("electric", false)
+	set_engine(car_info.get("sound", {}), car_info.get("redline_rpm", 7000.0))
 	loose = PackedByteArray()
 	for id in track_info.get("surface_ids", PackedStringArray()):
 		loose.append(1 if id in LOOSE_SURFACES else 0)
@@ -199,20 +159,23 @@ func update(hud: Dictionary, input: Dictionary, delta: float, paused: bool) -> v
 	var speed: float = absf(hud.get("speed", 0.0))
 	var rpm: float = hud.get("engine_rpm", 0.0)
 	var throttle: float = clampf(input.get("throttle", 0.0), 0.0, 1.0)
+	clock += delta
+	if not preview.is_empty():
+		rpm = preview.rpm
+		throttle = preview.throttle
+		master = 0.0 if muted else 1.0
 
 	if electric:
 		var power: float = maxf(hud.get("drive_power_w", 0.0), hud.get("regen_power_w", 0.0))
 		var load := clampf(power / 250000.0, 0.0, 1.0)
 		var turning := clampf(rpm / 300.0, 0.0, 1.0)
 		_drive("motor", master * turning * (0.04 + 0.3 * load), 0.2 + rpm / MOTOR_REF_RPM * 0.8, delta)
-		_drive("engine_on", 0.0, 1.0, delta)
-		_drive("engine_off", 0.0, 1.0, delta)
+		for k in EngineSound.LAYERS:
+			_drive("eng_" + k, 0.0, 1.0, delta)
 	else:
-		var pitch := clampf(rpm, 500.0, 9000.0) / ENGINE_REF_RPM
-		var running := clampf(rpm / 400.0, 0.0, 1.0)
-		var rev := clampf(rpm / 7000.0, 0.0, 1.0)
-		_drive("engine_on", master * running * throttle * (0.3 + 0.4 * rev), pitch, delta)
-		_drive("engine_off", master * running * (1.0 - 0.7 * throttle) * (0.14 + 0.2 * rev), pitch, delta)
+		var m: Dictionary = engine.mix(rpm, throttle, clock)
+		for k in EngineSound.LAYERS:
+			_drive("eng_" + k, master * m[k][0], m[k][1], delta)
 		_drive("motor", 0.0, 1.0, delta)
 
 	# Tires: how hard each one is sliding, weighted by its load.

@@ -18,7 +18,9 @@ param(
     [int]$Step = 1,
     [switch]$StillsOnly,
     [string]$Preset = "",
-    [switch]$OpenGL
+    [switch]$OpenGL,
+    # Only the soundtrack (D-161): trailer_audio.wav from the replays.
+    [switch]$AudioOnly
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -66,6 +68,7 @@ $userArgs = @(
     "--kit-step=$Step"
 )
 if ($StillsOnly) { $userArgs += "--kit-stills-only=1" }
+if ($AudioOnly) { $userArgs += "--kit-audio-only=1" }
 if ($Preset) { $userArgs += "--kit-preset=$Preset" }
 Write-Host "Rendering (the window shows the scene; it takes a few minutes)"
 $log = Join-Path $Out "render.log"
@@ -80,13 +83,22 @@ if ($p.ExitCode -ne 0) {
     Write-Error "Rendering failed with exit code $($p.ExitCode)."
 }
 
+$wav = Join-Path $Out "trailer_audio.wav"
+if ($AudioOnly) {
+    Write-Host ("Soundtrack: {0}  {1:N2} MB" -f $wav, ((Get-Item $wav).Length / 1MB))
+    exit 0
+}
 if ($StillsOnly) {
     Get-ChildItem (Join-Path $Out "screenshots") -Filter *.png | ForEach-Object { Write-Host ("  {0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB)) }
     exit 0
 }
 $rate = [math]::Max([int](60 / $Step), 1)
 $video = Join-Path $Out "trailer_1080p60.mp4"
-& $Ffmpeg -hide_banner -loglevel error -y -framerate $rate -i (Join-Path $Out "trailer\frame_%05d.png") -r 60 -c:v libx264 -preset slow -crf 16 -pix_fmt yuv420p -movflags +faststart $video
+# With the soundtrack (D-161): the engine and tyres played offline from the
+# same replays, AAC at 128 kbit/s.
+$audioArgs = @()
+if (Test-Path $wav) { $audioArgs = @("-i", $wav, "-c:a", "aac", "-b:a", "128k", "-shortest") }
+& $Ffmpeg -hide_banner -loglevel error -y -framerate $rate -i (Join-Path $Out "trailer\frame_%05d.png") @audioArgs -r 60 -c:v libx264 -preset slow -crf 16 -pix_fmt yuv420p -movflags +faststart $video
 if ($LASTEXITCODE -ne 0) { Write-Error "ffmpeg failed." }
 Write-Host ""
 Write-Host "Screenshots:"
