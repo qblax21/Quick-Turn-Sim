@@ -23,6 +23,7 @@ pub mod contact;
 pub mod data;
 pub mod direct_input;
 pub mod drift;
+pub mod drift_school;
 pub mod drivers;
 pub mod ffb_log;
 pub mod ghost;

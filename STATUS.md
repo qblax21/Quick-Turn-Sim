@@ -152,6 +152,9 @@ sees in the demo is described in `DEMO.md`.
 - **Wheel wizard** (D-159): now includes an H-pattern shifter step with a
   test-shift readout, and can be re-run from Settings; gamepad steering is
   limited near the grip limit at speed. Not tried on real hardware.
+- **Drift school** (D-169): with the Kestrel RC selected, three skidpad
+  drills (steady donut, figure-8, clutch kick) with live hints and a pass
+  mark. Thresholds untested by a person.
 - **Computer difficulty** (D-168): in the championship the computer aims at
   100 to 110 % of your best lap, with human mistakes (lock-ups, missed
   apexes, running wide, early lifts) that grow as it eases; within 1 % of
