@@ -26,6 +26,7 @@ const PauseMenu := preload("res://scripts/pause_menu.gd")
 const Results := preload("res://scripts/results.gd")
 const SoundPanel := preload("res://scripts/sound_panel.gd")
 const TyrePage := preload("res://scripts/tyre_page.gd")
+const Records := preload("res://scripts/records.gd")
 # Automatically saved session replays kept; older ones are deleted.
 const KEEP_SESSION_REPLAYS := 20
 # Sessions shorter than this are not kept, s.
@@ -993,6 +994,7 @@ func _show_menu() -> void:
 	title.replays_requested.connect(_show_replays)
 	title.controls_requested.connect(_show_input_setup)
 	title.settings_requested.connect(_show_settings)
+	title.records_requested.connect(_show_records)
 	add_child(title)
 
 
@@ -1725,6 +1727,21 @@ func _apply_suggested_gain() -> void:
 		settings.set_ffb(config.get("id", ""), "gain", snappedf(g, 0.01))
 		settings.save()
 		hud.flash("gain %.2f, for clipping under 2%% of a lap like this one" % g)
+
+
+# Time-trial records (D-167).
+var records_screen = null
+
+
+func _show_records() -> void:
+	_close_overlays()
+	records_screen = Records.new()
+	records_screen.setup(sim)
+	records_screen.back_requested.connect(func() -> void:
+		records_screen.queue_free()
+		records_screen = null
+		_show_menu())
+	add_child(records_screen)
 
 
 # The tyre page (D-165), read only.

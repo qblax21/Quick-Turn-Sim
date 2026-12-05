@@ -19,6 +19,8 @@ qts-telemetry = { path = "crates/qts-telemetry" }
 qts-sim = { path = "crates/qts-sim" }
 serde = { version = "1", features = ["derive"] }
 toml = "1"
+# Deflate for time-trial records (D-167): pure Rust, MIT/Zlib/Apache-2.0.
+miniz_oxide = "=0.8.9"
 
 [workspace.lints.rust]
 missing_docs = "warn"

@@ -88,8 +88,10 @@ Commands:
                                          attached controllers and time the reads
   ffb-test --device ID [--seconds N] [--amplitude A]
   ffb-timing [--ffb PRESET] [--device-rate HZ] [--seconds N]   force-feedback timing on the null device (D-155)
-  tick-bench [--laps N]   physics tick time p50/p99, grip and drift on Harrow and Ridgeline (D-164)
+  tick-bench [--laps N]   physics tick time p50/p99, grip and drift laps by the computer (D-164)
   tyre-rig [--out DIR]   each compound swept over slip, load, temperature and pressure, to CSV and SVG (D-165)
+  trial-verify FILE.qtr ...   re-simulate time-trial records; rejects any that do not match (D-167)
+  trials DIR   list a car and track's time-trial records (D-167)
                                          send a slow sine to a device
 ";
 
@@ -516,10 +518,64 @@ fn cmd_pace_check(args: &Args) -> Result<(), String> {
 }
 
 /// Physics tick time for CI's budget (D-164): the computer drives `--laps`
-/// laps (default 3) of Harrow and Ridgeline, in grip and in drift mode, on
+/// laps (default 3) of Harrow and Ridgeline in grip mode, and of Harrow and
+/// Brackenfold Hill in drift mode (Ridgeline has no judged zones), on
 /// this one thread, and each tick (the physics step only, not the driver)
 /// is timed. Prints p50 and p99 per run and one `budget` line each, which
 /// tools/tick_budget.py compares with tools/tick_budget.txt.
+/// Time-trial records (D-167): `trial-verify FILE...` re-simulates each
+/// and says whether it stands; `trials DIR` lists a records folder.
+fn cmd_trial_verify(args: &Args) -> Result<(), String> {
+    let root = data_root()?;
+    let files = args.positional.get(1..).unwrap_or(&[]);
+    if files.is_empty() {
+        return Err("usage: trial-verify FILE.qtr ...".into());
+    }
+    let mut bad = 0;
+    for f in files {
+        match qts_sim::time_trial::verify_file(&root, std::path::Path::new(f.as_str())) {
+            Ok(v) => println!(
+                "{f}: verified, {:.3} s ({} checkpoints)",
+                v.lap_s, v.checkpoints
+            ),
+            Err(e) => {
+                bad += 1;
+                println!("{f}: REJECTED: {e}");
+            }
+        }
+    }
+    if bad > 0 {
+        Err(format!("{bad} record(s) rejected"))
+    } else {
+        Ok(())
+    }
+}
+
+fn cmd_trials(args: &Args) -> Result<(), String> {
+    let dir = args
+        .positional
+        .get(1)
+        .ok_or("usage: trials RECORDS_DIR/CAR__TRACK")?;
+    for (i, e) in qts_sim::time_trial::board(std::path::Path::new(dir.as_str()))
+        .iter()
+        .enumerate()
+    {
+        let status = match e.verified {
+            Some(true) => "verified",
+            Some(false) => "REJECTED",
+            None => "not checked",
+        };
+        println!(
+            "{:2}. {:8.3} s  {:6} bytes  {status}  {}",
+            i + 1,
+            e.lap_s,
+            e.bytes,
+            e.path.display()
+        );
+    }
+    Ok(())
+}
+
 fn cmd_tick_bench(args: &Args) -> Result<(), String> {
     use qts_sim::ai::{AiConfig, AiDriver};
     let root = data_root()?;
@@ -528,7 +584,9 @@ fn cmd_tick_bench(args: &Args) -> Result<(), String> {
         ("harrow_drift_park", "grip", "hatch_tern_gt"),
         ("harrow_drift_park", "drift", "coupe_kestrel_rc"),
         ("ridgeline_circuit", "grip", "hatch_tern_gt"),
-        ("ridgeline_circuit", "drift", "coupe_kestrel_rc"),
+        // The computer drifts only where there are judged zones: Ridgeline
+        // has none, so the second drift run is Brackenfold Hill.
+        ("brackenfold_hill", "drift", "coupe_kestrel_rc"),
     ];
     println!(
         "{:<18} {:<6} {:<17} {:>7} {:>8} {:>8} {:>8}",
@@ -2007,6 +2065,8 @@ fn main() -> ExitCode {
         "ffb-timing" => cmd_ffb_timing(&args).map(|()| true),
         "tick-bench" => cmd_tick_bench(&args).map(|()| true),
         "tyre-rig" => cmd_tyre_rig(&args).map(|()| true),
+        "trial-verify" => cmd_trial_verify(&args).map(|()| true),
+        "trials" => cmd_trials(&args).map(|()| true),
         "" | "help" | "--help" | "-h" => {
             println!("{PRODUCT_NAME} headless simulator\n\n{USAGE}");
             Ok(true)
