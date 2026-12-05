@@ -8,7 +8,11 @@
 #   cold      the page cache dropped first (needs sudo), as after a reboot;
 #   throttled cold, and the game's reads limited to THROTTLE_MBPS through
 #             a cgroup (systemd-run, needs sudo): a slow disk, measured.
-# Fails if the warm Very Low run takes more than MAX_S or MAX_MB.
+# Fails if a warm Very Low run takes more than MAX_S, or more than MAX_MB of
+# RAM without Godot's own video memory count (on a runner with no GPU the
+# software renderer keeps video memory in the process, as D-128's memory
+# check allows for). The first run is a first launch, shaders compiled from
+# nothing on the software renderer: reported, not gated.
 #   tools/startup_check.sh DIR [PRESET] [RUNS]
 set -u
 dir=${1:?game folder}
@@ -72,8 +76,9 @@ run_once() {
     done
     local game read_kb=0
     game=$(pgrep -n -f "startup-bench=$preset" || true)
-    if [ -n "$game" ] && [ -r "/proc/$game/io" ]; then
-        read_kb=$(awk '/^read_bytes/ {print int($2 / 1024)}' "/proc/$game/io" 2>/dev/null || echo 0)
+    if [ -n "$game" ] && [ -e "/proc/$game/io" ]; then
+        # Another process's I/O counters need privileges on the runner.
+        read_kb=$(sudo awk '/^read_bytes/ {print int($2 / 1024)}' "/proc/$game/io" 2>/dev/null || echo 0)
     fi
     wait "$pid" 2>/dev/null
     if [ -z "$line" ]; then
@@ -85,25 +90,28 @@ run_once() {
     rm -f "$log"
     echo "  $line" >&2
     # "... car on track at N ms after engine start, unix U, RAM peak M MB"
-    local unix ram
+    local unix ram video
     unix=$(sed -n 's/.*unix \([0-9.]*\).*/\1/p' <<<"$line")
     ram=$(sed -n 's/.*RAM peak \([0-9]*\) MB.*/\1/p' <<<"$line")
+    video=$(sed -n 's/.*video \([0-9]*\) MB.*/\1/p' <<<"$line")
     if [ -z "$unix" ] || [ -z "$ram" ] || [ "$ram" = 0 ]; then
         echo "$kind run: could not read the startup line" >&2
         return 1
     fi
-    awk -v k="$kind" -v t0="$t0" -v u="$unix" -v r="$ram" -v kb="$read_kb" \
-        'BEGIN { printf "%s %.2f %d %.1f\n", k, u - t0, r, kb / 1024 }'
+    awk -v k="$kind" -v t0="$t0" -v u="$unix" -v r="$ram" -v v="${video:-0}" -v kb="$read_kb" \
+        'BEGIN { printf "%s %.2f %d %.1f %d\n", k, u - t0, r - v, kb / 1024, r }'
 }
 
 status=0
 echo "read limit device: $(device)"
 {
-    echo "startup check: $exe, preset $preset; kind, launch to driving s, peak RAM MB, read from disk MB"
+    echo "startup check: $exe, preset $preset; kind, launch to driving s, peak RAM without video MB, read from disk MB, peak RAM MB"
     for kind in warm cold throttled; do
         for i in $(seq 1 "$runs"); do
             if [ "$kind" != warm ] && [ "$i" -gt 1 ]; then break; fi
-            run_once "$kind" || echo "$kind failed"
+            k=$kind
+            if [ "$kind" = warm ] && [ "$i" = 1 ]; then k=first; fi
+            run_once "$k" || echo "$k failed"
         done
     done
 } >"$out"
