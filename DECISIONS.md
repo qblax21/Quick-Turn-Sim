@@ -4822,3 +4822,29 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
 - **Tick time:** mean 80.2 to 80.9 µs without the keeper, 80.3 to 81.7 µs
   with it (`qts-sim bench`, interleaved runs); it hashes the state every
   250 ticks while a lap runs.
+
+## D-168 Computer difficulty as a share of your best lap, with human mistakes
+
+- **The slider** (championship, with "match my best" on): the computer
+  aims at 100 to 110 % of the player's best lap on that car and track. It
+  makes human mistakes, none at 100 % and growing to the most at 110 %, so
+  a harder computer is also a cleaner one.
+- **Mistakes** (grip mode, `AiDriver::with_mistakes(level, seed)`): before
+  each corner (an apex of its planned speeds) a running total gains 0.4 x
+  level; each time it passes 1 the corner gets one of: a brief lock-up past
+  its threshold braking, a missed apex (a car's width wide through it),
+  too much speed in (runs wide on the way out), or an early lift well
+  before braking. The number per lap is steady and only where they fall
+  and which kind is random, from a generator seeded per car and track, so
+  races and their replays come out the same. All UNVERIFIED, this
+  project's own.
+- **Hitting the target:** mistakes cost time, so the clean pace aims faster
+  by 0.6 % x level, measured with `qts-sim ai --mistakes 1` on the Tern GT
+  at Ridgeline over 4 seeds: 0.0 to 1.3 % (mean 0.67 %) at pace 0.75, 0.15
+  to 0.8 % (mean 0.54 %) at pace 0.85. A first version that rolled each
+  corner independently spread -0.2 to +1.8 % and missed the target by
+  1.15 %.
+- **Checked** (`tests/ai_difficulty.rs`, best lap 106.0 s): 100 % gave
+  105.914 s (-0.08 %), 104 % gave 110.273 s (+0.03 %) and 108 % gave 114.893
+  s (+0.36 %), all within the 1 % asked for; the same seed gives the same
+  lap. At level 0 nothing changes, so the pace table stands.

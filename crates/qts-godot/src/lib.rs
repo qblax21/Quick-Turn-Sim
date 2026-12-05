@@ -163,6 +163,8 @@ pub struct SimBridge {
     ffb: Option<FfbConfig>,
     /// The tyre page's tyres (D-165): car id, front and rear tyre, tarmac.
     tyre_cache: Option<(String, [qts_tire::TireParams; 2], qts_tire::SurfaceParams)>,
+    /// Human mistakes for the next computer car made (D-168), 0 to 1.
+    opponent_mistakes: f64,
     last_error: String,
     ghost_dir: Option<std::path::PathBuf>,
     /// Set when the player switched traction control off. Stored this way
@@ -1111,6 +1113,11 @@ impl SimBridge {
         let Some(root) = self.root() else {
             return false;
         };
+        let mistakes = if mode == "grip" {
+            self.opponent_mistakes
+        } else {
+            0.0
+        };
         let track_id = self
             .loaded
             .as_ref()
@@ -1118,7 +1125,12 @@ impl SimBridge {
             .unwrap_or_default();
         let made = Session::from_data(&root, car_id, &track_id, AiDriver::session_config())
             .and_then(|session| {
-                let driver = AiDriver::new(session.track(), config)?;
+                // Seeded per car and track, so a race replays the same.
+                let seed = car_id
+                    .bytes()
+                    .chain(track_id.bytes())
+                    .fold(17u64, |h, b| h.wrapping_mul(31).wrapping_add(u64::from(b)));
+                let driver = AiDriver::new(session.track(), config)?.with_mistakes(mistakes, seed);
                 let o = Opponent::new(session, driver, ahead_m);
                 Ok(if laps > 0 { o.racing(laps) } else { o })
             });
@@ -1317,6 +1329,42 @@ impl SimBridge {
             },
             None => vd! { "ok" => false },
         }
+    }
+
+    /// The computer's difficulty (D-168): for a target of `percent` of the
+    /// player's best lap `best_s`, `ok`, `pace`, `mistakes` (0 to 1),
+    /// `target` (seconds) and `clamped`.
+    #[func]
+    fn ai_difficulty(
+        &mut self,
+        car_id: GString,
+        track_id: GString,
+        best_s: f64,
+        percent: f64,
+    ) -> VarDictionary {
+        let _ = self.ai_pace_for(car_id.clone(), track_id.clone(), best_s);
+        let d = self.pace_table.as_ref().and_then(|t| {
+            qts_sim::championship::difficulty(
+                t,
+                &car_id.to_string(),
+                &track_id.to_string(),
+                best_s,
+                percent,
+            )
+        });
+        match d {
+            Some(d) => vd! {
+                "ok" => true, "pace" => d.pace, "mistakes" => d.mistakes, "target" => d.target_s, "clamped" => d.clamped,
+            },
+            None => vd! { "ok" => false },
+        }
+    }
+
+    /// Human mistakes (D-168) for the computer cars made from now on, 0 to
+    /// 1; grip racing only.
+    #[func]
+    fn set_opponent_mistakes(&mut self, level: f64) {
+        self.opponent_mistakes = level.clamp(0.0, 1.0);
     }
 
     /// Pose of the computer-driven car: "visible", "transform", "wheels"
