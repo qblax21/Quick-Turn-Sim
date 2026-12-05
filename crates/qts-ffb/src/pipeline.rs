@@ -104,6 +104,37 @@ pub struct FfbConfig {
     /// rad/s.
     #[serde(default = "default_soft_lock_damping")]
     pub soft_lock_damping_nm_s_per_rad: f64,
+    /// Drift (D-166): pull toward counter-steer as the rear slides, N·m at
+    /// the wheel per radian of rear-axle slip past `drift_slip_start_rad`.
+    /// It stands for what a real column feels in a slide, the front tyres'
+    /// aligning moment swinging the wheel toward the direction of travel,
+    /// made stronger so it reads through a belt-driven base. Zero turns it
+    /// off (every preset but the drift one).
+    #[serde(default)]
+    pub drift_counter_nm_per_rad: f64,
+    /// Rear-axle slip, rad, below which the pull is off; it ramps in over
+    /// the next `drift_slip_start_rad` again, so it never steps.
+    #[serde(default)]
+    pub drift_slip_start_rad: f64,
+    /// Largest counter-steer pull, N·m at the wheel.
+    #[serde(default)]
+    pub drift_counter_max_nm: f64,
+    /// The cue at the limit (D-166): share of the steering torque taken
+    /// away as the front tyres run past their peak slip angle, 0 to 1. Zero
+    /// turns it off.
+    #[serde(default)]
+    pub limit_lightening: f64,
+    /// Front slip angle, rad, where the lightening starts; it is full a
+    /// further `limit_slip_range_rad` on.
+    #[serde(default = "default_limit_slip")]
+    pub limit_slip_start_rad: f64,
+    /// See `limit_slip_start_rad`.
+    #[serde(default = "default_limit_slip")]
+    pub limit_slip_range_rad: f64,
+}
+
+fn default_limit_slip() -> f64 {
+    0.12
 }
 
 fn default_soft_lock_full_deg() -> f64 {
@@ -199,6 +230,12 @@ pub struct FfbInput {
     /// The car's steering-wheel angle at full lock, rad, for the soft lock.
     /// `None` leaves the wheel free.
     pub lock_angle_rad: Option<f64>,
+    /// Slip of the rear axle, rad: the direction its centre moves against
+    /// the body's heading, positive when it moves left (the tail out to
+    /// the left, which wants steering to the left) (D-166).
+    pub rear_axle_slip_rad: f64,
+    /// Mean slip angle of the front tyres, rad, unsigned (D-166).
+    pub front_slip_rad: f64,
 }
 
 /// Every stage of the pipeline for one tick.
@@ -219,6 +256,8 @@ pub struct FfbSample {
     /// The kerb and drivetrain-cue part of `detail_nm` before its limit,
     /// N·m (D-158).
     pub kerb_nm: f64,
+    /// Counter-steer pull in a slide, N·m at the wheel (D-166).
+    pub drift_nm: f64,
     /// Total requested output as a fraction of device peak torque, before
     /// the soft clip. May exceed ±1.
     pub requested: f64,
@@ -360,6 +399,18 @@ impl FfbPipeline {
         self.grind_phase = [0.0; 2];
     }
 
+    /// 0 below the front tyres' peak slip, 1 well past it (D-166), with a
+    /// smooth step between so the cue is clear but never a jolt.
+    fn lightening(&self, front_slip_rad: f64) -> f64 {
+        let c = &self.config;
+        if !front_slip_rad.is_finite() || c.limit_slip_range_rad <= 0.0 {
+            return 0.0;
+        }
+        let t = ((front_slip_rad.abs() - c.limit_slip_start_rad) / c.limit_slip_range_rad)
+            .clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    }
+
     /// Processes one physics tick.
     pub fn step(&mut self, input: &FfbInput) -> FfbSample {
         let c = &self.config;
@@ -396,7 +447,9 @@ impl FfbPipeline {
         } else {
             self.slewed = self.lowpass;
         }
-        let filtered = self.slewed;
+        // The cue at the limit (D-166): lighter past the fronts' peak.
+        let filtered = self.slewed
+            * (1.0 - c.limit_lightening.clamp(0.0, 1.0) * self.lightening(input.front_slip_rad));
 
         // Wheel motion from the measured angle.
         let raw_velocity = match (input.device_angle_rad, self.prev_angle) {
@@ -444,7 +497,21 @@ impl FfbPipeline {
         let detail = (self.detail_hp * detail_gain + shudder + grind)
             .clamp(-c.detail_limit_nm, c.detail_limit_nm);
 
-        let requested = (filtered + effects + detail) / c.device_max_torque_nm;
+        // Counter-steer pull in a slide (D-166), ramped in past the start.
+        let slip = if input.rear_axle_slip_rad.is_finite() {
+            input.rear_axle_slip_rad
+        } else {
+            0.0
+        };
+        let past = (slip.abs() - c.drift_slip_start_rad).max(0.0);
+        let ramp = if c.drift_slip_start_rad > 0.0 {
+            (past / c.drift_slip_start_rad).min(1.0)
+        } else {
+            1.0
+        };
+        let drift = (c.drift_counter_nm_per_rad * past * ramp).min(c.drift_counter_max_nm.max(0.0))
+            * slip.signum();
+        let requested = (filtered + effects + detail + drift) / c.device_max_torque_nm;
         let clipped_level = soft_clip(requested, c.soft_clip_knee);
         let output = apply_min_force(clipped_level, c.min_force);
 
@@ -479,6 +546,7 @@ impl FfbPipeline {
             detail_nm: detail,
             road_nm: road,
             kerb_nm: kerb,
+            drift_nm: drift,
             requested,
             output,
             clipped: (requested.abs() - clipped_level.abs()).max(0.0),
@@ -518,6 +586,12 @@ pub fn test_config() -> FfbConfig {
         gear_grind_nm: 0.0,
         soft_lock_full_deg: 3.0,
         soft_lock_damping_nm_s_per_rad: 0.5,
+        drift_counter_nm_per_rad: 0.0,
+        drift_slip_start_rad: 0.0,
+        drift_counter_max_nm: 0.0,
+        limit_lightening: 0.0,
+        limit_slip_start_rad: 0.12,
+        limit_slip_range_rad: 0.12,
     }
 }
 
@@ -913,6 +987,8 @@ mod tests {
             clutch_shudder: f64::NAN,
             gear_grind: f64::INFINITY,
             lock_angle_rad: Some(f64::NAN),
+            rear_axle_slip_rad: f64::NAN,
+            front_slip_rad: f64::INFINITY,
         });
         assert!(s.output.is_finite() && s.output == 0.0);
         let mut cfg = test_config();

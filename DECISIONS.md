@@ -4758,3 +4758,33 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   takes a picture of it with the computer driving (no device opened).
 - **Checked** (`tests/tyre_rig.rs`): sweeps complete, no force at no slip,
   a rising then levelling curve, and the most grip at the window's optimum.
+
+## D-166 Drift force feedback: counter-steer pull, a lighter wheel at the limit, and a Drift preset
+
+- **Counter-steer pull:** the pipeline now gets the rear axle's slip (the
+  direction its centre moves against the heading) and adds a torque toward
+  counter-steer that grows with it past a start angle, ramped in so it
+  never steps, up to a ceiling. It stands for what a real column feels in a
+  slide (the front tyres' aligning moment swinging the wheel toward the
+  direction of travel), made strong enough to read through a belt-driven
+  base. Shown on the F4 meter's sample as `drift_nm`.
+- **The limit cue:** past the front tyres' peak slip angle the steering
+  torque gets lighter by a set share, through a smooth step, so going
+  over the limit is felt without the wheel dropping away.
+- **Transitions:** the Drift preset filters a little more (40 Hz, 400 N·m/s
+  slew, against 60 Hz and 600) so a switch swings rather than snaps; a 3
+  N·m reversal still takes 15 ms.
+- **Preset:** `fanatec_csl_elite_drift`, the CSL Elite's settings plus the
+  drift ones: pull 6 N·m per rad past 6 degrees (ramped over the next 6),
+  at most 1.5 N·m; lightening 35 % from 7 degrees of front slip, full 6
+  degrees on. All judgement, marked placeholder, NOT tried on the wheel.
+  Every other preset leaves all of it off.
+- **Checked** (`tests/drift_ffb.rs`, the Kestrel RC drifting Harrow's
+  linked left-right-left zones, a figure-8's switches): in 48,753 ticks of
+  sliding past 15 degrees the pull pointed the way of the slide every
+  tick, and the computer counter-steered the same way 99.8 % of them; over
+  13 switches the force at the wheel took the new side a median 16 ms and
+  at worst 65 ms after the rear slip crossed zero (the test allows 150);
+  past the fronts' peak the steering torque was x0.65 of the same preset
+  without the cue.
+- **Tick time:** a square root, an arctangent and a few products per tick.

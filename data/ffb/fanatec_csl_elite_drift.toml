@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: CC-BY-4.0
+# Force-feedback preset for a Fanatec CSL Elite wheel base.
+#
+# INITIAL, UNTUNED PRESET. It was written from the pipeline design and the
+# published peak torque of the base. On 2026-11-15 the base was opened
+# through DirectInput and a test torque confirmed the output sign: a positive
+# command turns the wheel left, so `invert = false` is correct. Gain,
+# filtering and effects have NOT been tuned by driving; start with low gain.
+
+id = "fanatec_csl_elite_drift"
+name = "Fanatec CSL Elite, Drift (untuned)"
+description = "The CSL Elite preset for drifting the Kestrel RC (D-166): a pull toward counter-steer as the rear slides, a lighter wheel past the front tyres' peak, and a slightly gentler slew so transitions do not snap. Not tuned on hardware."
+tuned = false
+invert = false
+
+device_max_torque_nm = { value = 6.0, source = "UNVERIFIED: Fanatec's product pages for the discontinued base, as quoted in search results, give up to 6 Nm at the steering axis; the pages could not be read first-hand (data/wheels/fanatec_csl_elite.toml). Override it on the Controls screen", confidence = "placeholder" }
+device_rotation_rad = { value = 15.708, source = "assumes the base is set to 900 degrees of rotation", confidence = "placeholder" }
+gain = { value = 0.26, source = "derived (D-079, re-measured after D-083): 0.75 knee times 6 N.m over 17.0 N.m, the highest 99th-percentile column torque over scripted Ridgeline laps of every car (qts-sim ffb-gain); confirm with F5 logs", confidence = "estimated" }
+lowpass_cutoff_hz = { value = 40.0, source = "drift (D-166): a little more smoothing than the grip preset's 60 Hz, so a transition swings rather than snaps; judgement, not measured", confidence = "placeholder" }
+slew_limit_nm_per_s = { value = 400.0, source = "drift (D-166): two thirds of the grip preset's 600, still a full reversal of a 3 N.m pull in 15 ms; judgement, not measured", confidence = "placeholder" }
+soft_clip_knee = { value = 0.75, source = "start compressing at three quarters of full output", confidence = "placeholder" }
+damping_nm_s_per_rad = { value = 0.03, source = "small added damping against oscillation, first guess", confidence = "placeholder" }
+friction_nm = { value = 0.0, source = "the belt drive has friction of its own", confidence = "placeholder" }
+friction_smoothing_rad_per_s = { value = 0.5, source = "smoothing speed for the friction effect", confidence = "placeholder" }
+inertia_nm_s2_per_rad = { value = 0.0, source = "no added inertia", confidence = "placeholder" }
+velocity_filter_hz = { value = 30.0, source = "filter on measured wheel velocity, first guess", confidence = "placeholder" }
+road_detail_gain_nm_per_n = { value = 0.0003, source = "first guess", confidence = "placeholder" }
+kerb_gain_nm_per_n = { value = 0.0015, source = "first guess", confidence = "placeholder" }
+detail_highpass_hz = { value = 10.0, source = "keeps steady cornering load out of the detail channels", confidence = "placeholder" }
+detail_limit_nm = { value = 1.0, source = "ceiling on the detail channels", confidence = "placeholder" }
+device_update_rate_hz = { value = 500.0, source = "half the physics rate; the real update limit of the base is not known", confidence = "placeholder" }
+clutch_shudder_nm = { value = 0.3, source = "a light cue, judged against the 1.0 N.m detail ceiling; not tuned on the wheel", confidence = "placeholder" }
+gear_grind_nm = { value = 0.4, source = "a light cue, judged against the 1.0 N.m detail ceiling; not tuned on the wheel", confidence = "placeholder" }
+min_force = { value = 0.0, source = "off by default; raise it only if small forces disappear into the base's own friction", confidence = "placeholder" }
+
+# Drift (D-166). Judgement for a belt-driven 6 N.m base, NOT measured or
+# tried on the wheel.
+drift_counter_nm_per_rad = { value = 6.0, source = "D-166: 1.5 N.m (a quarter of the base) by about 20 degrees of rear slip; judgement", confidence = "placeholder" }
+drift_slip_start_rad = { value = 0.10, source = "D-166: about 6 degrees, past grip driving's rear slip, ramped in over the next 6", confidence = "placeholder" }
+drift_counter_max_nm = { value = 1.5, source = "D-166: a quarter of the base's torque, so the column's own torque still reads", confidence = "placeholder" }
+limit_lightening = { value = 0.35, source = "D-166: a third lighter past the peak, clear without dropping the wheel; judgement", confidence = "placeholder" }
+limit_slip_start_rad = { value = 0.12, source = "D-166: about 7 degrees, near the peak of the placeholder tyres' lateral force (tyre rig, D-165)", confidence = "placeholder" }
+limit_slip_range_rad = { value = 0.10, source = "D-166: full lightening about 6 degrees further on", confidence = "placeholder" }
