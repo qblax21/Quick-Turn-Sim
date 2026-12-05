@@ -302,6 +302,15 @@ pub struct SurfaceParams {
     pub roughness_amplitude_m: f64,
     /// Dominant wavelength of the roughness, m.
     pub roughness_wavelength_m: f64,
+    /// How far the tyres settle into a loose surface, m (D-170): the ground
+    /// there is this much lower, so a car drops in a little where it meets
+    /// it. Zero for a hard surface.
+    #[serde(default)]
+    pub sink_m: f64,
+    /// How hard the surface rumbles through the steering, 0 to 1 (D-170),
+    /// as a share of the force-feedback preset's `surface_rumble_nm`.
+    #[serde(default)]
+    pub ffb_rumble: f64,
 }
 
 impl TireParams {

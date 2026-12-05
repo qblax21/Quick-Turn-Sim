@@ -1505,7 +1505,8 @@ impl Ground for Track {
             normal = Vec3::new(-gx, -gy, 1.0).normalized_or(Vec3::Z);
         }
         GroundSample {
-            height: self.ground_height(x, y) + ridge + rough,
+            // A loose surface lets the tyres settle in (D-170).
+            height: self.ground_height(x, y) + ridge + rough - surface.sink_m,
             normal,
             surface,
             surface_index: index,

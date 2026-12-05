@@ -151,6 +151,8 @@ pub mod test_support {
             plough_coefficient: 0.0,
             roughness_amplitude_m: 0.0,
             roughness_wavelength_m: 1.0,
+            sink_m: 0.0,
+            ffb_rumble: 0.0,
         }
     }
 
@@ -168,6 +170,8 @@ pub mod test_support {
             plough_coefficient: 0.12,
             roughness_amplitude_m: 0.008,
             roughness_wavelength_m: 0.6,
+            sink_m: 0.0,
+            ffb_rumble: 0.0,
         }
     }
 }

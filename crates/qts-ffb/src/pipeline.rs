@@ -131,6 +131,10 @@ pub struct FfbConfig {
     /// See `limit_slip_start_rad`.
     #[serde(default = "default_limit_slip")]
     pub limit_slip_range_rad: f64,
+    /// Rumble on a loose surface at full strength, N·m at the wheel
+    /// (D-170); each surface's `ffb_rumble` sets its share. Zero is off.
+    #[serde(default)]
+    pub surface_rumble_nm: f64,
 }
 
 fn default_limit_slip() -> f64 {
@@ -152,6 +156,9 @@ pub const SHUDDER_HZ: f64 = 11.0;
 /// what a wheel base reproduces; two incommensurate tones in its range
 /// give the rattle.
 pub const GRIND_HZ: [f64; 2] = [37.0, 53.0];
+/// The surface rumble's two tones, Hz (D-170): stones under the tyres,
+/// felt as a coarse buzz; judgement, not measured.
+pub const RUMBLE_HZ: [f64; 2] = [23.0, 41.0];
 
 impl FfbConfig {
     /// Checks that values are inside the ranges the pipeline assumes.
@@ -236,6 +243,9 @@ pub struct FfbInput {
     pub rear_axle_slip_rad: f64,
     /// Mean slip angle of the front tyres, rad, unsigned (D-166).
     pub front_slip_rad: f64,
+    /// Rumble of the surface under the front tyres, 0 to 1, already
+    /// scaled up from rest with speed (D-170).
+    pub surface_rumble: f64,
 }
 
 /// Every stage of the pipeline for one tick.
@@ -348,6 +358,7 @@ pub struct FfbPipeline {
     detail_prev_in: f64,
     detail_hp: f64,
     shudder_phase: f64,
+    rumble_phase: [f64; 2],
     grind_phase: [f64; 2],
 }
 
@@ -368,6 +379,7 @@ impl FfbPipeline {
             detail_prev_in: 0.0,
             detail_hp: 0.0,
             shudder_phase: 0.0,
+            rumble_phase: [0.0; 2],
             grind_phase: [0.0; 2],
         })
     }
@@ -396,6 +408,7 @@ impl FfbPipeline {
         self.detail_prev_in = 0.0;
         self.detail_hp = 0.0;
         self.shudder_phase = 0.0;
+        self.rumble_phase = [0.0; 2];
         self.grind_phase = [0.0; 2];
     }
 
@@ -492,9 +505,18 @@ impl FfbPipeline {
             * finite01(input.gear_grind)
             * 0.5
             * ((tau * self.grind_phase[0]).sin() + (tau * self.grind_phase[1]).sin());
+        // Loose-surface rumble (D-170): two tones by the surface's share.
+        for (phase, hz) in self.rumble_phase.iter_mut().zip(RUMBLE_HZ) {
+            *phase = (*phase + hz * dt).fract();
+        }
+        let rumble = c.surface_rumble_nm
+            * finite01(input.surface_rumble)
+            * 0.5
+            * ((tau * self.rumble_phase[0]).sin() + (tau * self.rumble_phase[1]).sin());
         let road = self.detail_hp * c.road_detail_gain_nm_per_n;
-        let kerb = self.detail_hp * (detail_gain - c.road_detail_gain_nm_per_n) + shudder + grind;
-        let detail = (self.detail_hp * detail_gain + shudder + grind)
+        let kerb =
+            self.detail_hp * (detail_gain - c.road_detail_gain_nm_per_n) + shudder + grind + rumble;
+        let detail = (self.detail_hp * detail_gain + shudder + grind + rumble)
             .clamp(-c.detail_limit_nm, c.detail_limit_nm);
 
         // Counter-steer pull in a slide (D-166), ramped in past the start.
@@ -592,6 +614,7 @@ pub fn test_config() -> FfbConfig {
         limit_lightening: 0.0,
         limit_slip_start_rad: 0.12,
         limit_slip_range_rad: 0.12,
+        surface_rumble_nm: 0.0,
     }
 }
 
@@ -989,6 +1012,7 @@ mod tests {
             lock_angle_rad: Some(f64::NAN),
             rear_axle_slip_rad: f64::NAN,
             front_slip_rad: f64::INFINITY,
+            surface_rumble: f64::NAN,
         });
         assert!(s.output.is_finite() && s.output == 0.0);
         let mut cfg = test_config();

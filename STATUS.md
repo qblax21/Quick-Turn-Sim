@@ -152,6 +152,10 @@ sees in the demo is described in `DEMO.md`.
 - **Wheel wizard** (D-159): now includes an H-pattern shifter step with a
   test-shift readout, and can be re-run from Settings; gamepad steering is
   limited near the grip limit at speed. Not tried on real hardware.
+- **Gravel checked** (D-170): braking on Quarry Road's gravel 0.63 to 0.66 g,
+  inside published loose-gravel figures with ABS off (ABS on would stop
+  longer in reality); coasting drag unvalidated. Gravel lets the tyres sink
+  2 cm and loose surfaces rumble through the wheel.
 - **Drift school** (D-169): with the Kestrel RC selected, three skidpad
   drills (steady donut, figure-8, clutch kick) with live hints and a pass
   mark. Thresholds untested by a person.

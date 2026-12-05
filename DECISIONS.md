@@ -4876,3 +4876,43 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   (it took 270 s: the 1.5 s switch window is demanding).
 - Text only, no assets; nothing feeds back into the simulation.
   `--drift-school-shot` takes a picture of the panel.
+
+## D-170 Gravel validated against published figures; a slight sink and a rumble on loose surfaces
+
+- **Test** (`tests/gravel.rs`): the Tern GT put on Quarry Road's first
+  gravel straight, and on the Proving Ground's tarmac strip, at 60, 100 and
+  140 km/h; brakes full on, then coasting (clutch in); and a steering step
+  at 60 km/h.
+
+  | Entry | Braking, gravel (tarmac) | Stop on gravel | Coasting, gravel (tarmac) |
+  |---|---|---|---|
+  | 60 km/h | 0.63 g (1.01) | 23 m, measured | 0.052 g (0.020) |
+  | 100 km/h | 0.64 g (1.09) | 61 m, measured | 0.068 g (0.036) |
+  | 140 km/h | 0.66 g (1.13) | 117 m, worked out from 66 m of gravel | 0.092 g (0.060) |
+
+  Steering: peak yaw rate 0.381 rad/s on gravel against 0.419 on tarmac
+  (91 %).
+- **Against published figures:**
+  - braked on loose gravel (2 in crushed limestone): 0.59 to 0.66 g with
+    ABS off, 0.37 to 0.52 g with ABS on (SAE 1999-01-1287, NHTSA). The
+    model's 0.63 to 0.66 g sits in the ABS-off band, but the Tern GT's ABS
+    is on: real ABS stops longer on gravel because it keeps a wedge of
+    stones from building in front of the tyres, and the model has no wedge.
+    Not changed; noted in gravel.toml.
+  - coasting into deep gravel arrester beds: about 0.3 g (Ambrož,
+    Trajkovski and Kunc 2020), 0.45 g at 40 mph (Laker 1966), largely
+    independent of entry speed (Jehu and Laker 1969). Those beds are 300 mm
+    of loose stone; Quarry Road is gravel over a hard base, where 0.05 to
+    0.09 g is plausible but NOT validated: no figure for a gravel road was
+    found. The rolling drag stays placeholder.
+- **Sink:** a surface may let the tyres settle in (`sink_m`): gravel 2 cm,
+  so a car drops in a little where it meets it. UNVERIFIED, judgement.
+- **Rumble:** each surface has an `ffb_rumble` share (gravel 1, dirt verge
+  0.6, grass 0.35) and each wheel preset a `surface_rumble_nm` (0.3 N·m on
+  the CSL Elite presets, 0.2 generic): two tones, 23 and 41 Hz, in the
+  kerb-and-cues channel of the F4 meter, faded in from rest by 5 m/s.
+  Judgement, not tried on a wheel.
+- **Tick time:** a subtraction in the ground lookup and two sines in the
+  force-feedback pipeline. `qts-sim bench` 82.4 to 83.7 µs against 80.2 to
+  81.7 earlier the same day; the build before this could not run against
+  the new data files, so no clean A/B.
