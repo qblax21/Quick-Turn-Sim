@@ -27,6 +27,40 @@ The original definition of done is met: the project owner has driven it
 with a wheel and force feedback, and all tests pass on CI. What a player
 sees in the demo is described in `DEMO.md`.
 
+## Current state (2026-12-05)
+
+Done and green on CI through D-170: startup gate (D-160), export audit and
+zip budget (D-163), tick-time budget (D-164), tyre rig and tyre page
+(D-165), drift FFB pass (D-166), verified time-trial records (D-167),
+computer difficulty with human mistakes (D-168), drift school (D-169) and
+gravel validation (D-170). None of D-160 to D-170 has been tried by a
+person at the wheel.
+
+Open bugs and notes:
+
+- **Input leak from other controllers.** In the drift school the car was
+  seen revving in 5th: an axis from another attached controller (not the
+  bound one) reached the throttle. Every device's axes are read, not just
+  the bound device's. Being fixed next (bind each action to one device by
+  GUID).
+- **Drift school thresholds are strict guesses.** The computer needed
+  270 s to log 4 figure-8 switches inside the 1.5 s window; the donut band
+  of 20 to 45 degrees is also a guess. To be loosened and tried by a person.
+- **Disk-read counter reads 0** in `tools/startup_check.sh`, so the
+  cold-start figure has no bytes-read number yet.
+- **Gravel braking ignores ABS.** The Tern GT brakes at 0.63 to 0.66 g on
+  gravel, inside the published ABS-off band; real cars with ABS stop
+  longer there (0.37 to 0.52 g) because the model has no gravel wedge.
+  Coasting drag on gravel is an unvalidated placeholder.
+- The time-trial Records screen was not checked by eye.
+- The gravel change's tick time had no clean A/B (82 to 84 us against 80
+  to 82 us earlier the same day, inside the gate).
+
+Next, in order: per-device input binding and a live-inputs page; Harrow's
+environment within a size, frame-time and VRAM budget; setup-screen
+effect lines, copy/paste setups and two Kestrel RC base setups; an OpenXR
+cockpit view behind `--vr`.
+
 ## What works
 
 ### Simulation core
