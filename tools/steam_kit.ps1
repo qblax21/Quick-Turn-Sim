@@ -83,11 +83,18 @@ if ($p.ExitCode -ne 0) {
     Write-Error "Rendering failed with exit code $($p.ExitCode)."
 }
 
+# The soundtrack kept as Ogg Vorbis (D-163); the WAV Godot writes is only a
+# step on the way.
 $wav = Join-Path $Out "trailer_audio.wav"
-if ($AudioOnly) {
-    Write-Host ("Soundtrack: {0}  {1:N2} MB" -f $wav, ((Get-Item $wav).Length / 1MB))
-    exit 0
+$ogg = Join-Path $Out "trailer_audio.ogg"
+if (Test-Path $wav) {
+    $wavMB = (Get-Item $wav).Length / 1MB
+    & $Ffmpeg -hide_banner -loglevel error -y -i $wav -c:a libvorbis -q:a 4 $ogg
+    if ($LASTEXITCODE -ne 0) { Write-Error "ffmpeg could not encode the soundtrack." }
+    Remove-Item -Force -Confirm:$false $wav
+    Write-Host ("Soundtrack: {0}  {1:N2} MB (WAV was {2:N2} MB)" -f $ogg, ((Get-Item $ogg).Length / 1MB), $wavMB)
 }
+if ($AudioOnly) { exit 0 }
 if ($StillsOnly) {
     Get-ChildItem (Join-Path $Out "screenshots") -Filter *.png | ForEach-Object { Write-Host ("  {0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB)) }
     exit 0
@@ -97,7 +104,7 @@ $video = Join-Path $Out "trailer_1080p60.mp4"
 # With the soundtrack (D-161): the engine and tyres played offline from the
 # same replays, AAC at 128 kbit/s.
 $audioArgs = @()
-if (Test-Path $wav) { $audioArgs = @("-i", $wav, "-c:a", "aac", "-b:a", "128k", "-shortest") }
+if (Test-Path $ogg) { $audioArgs = @("-i", $ogg, "-c:a", "aac", "-b:a", "128k", "-shortest") }
 & $Ffmpeg -hide_banner -loglevel error -y -framerate $rate -i (Join-Path $Out "trailer\frame_%05d.png") @audioArgs -r 60 -c:v libx264 -preset slow -crf 16 -pix_fmt yuv420p -movflags +faststart $video
 if ($LASTEXITCODE -ne 0) { Write-Error "ffmpeg failed." }
 Write-Host ""

@@ -183,6 +183,12 @@ jobs:
           & $godot --headless --path godot --import
           ./tools/package.ps1 -Demo -CheckBudget -Godot $godot -Template out/godot-template/godot_template_release.exe
 
+      # What ships (D-163): the 20 biggest files, nothing from out/ or the
+      # store kit, and the zip within 5 % of the last release.
+      - name: Export audit
+        shell: pwsh
+        run: python tools/export_audit.py out/QuickTurnSimDemo out/QuickTurnSimDemo.zip
+
       - name: Run the packaged demo
         shell: pwsh
         run: |
