@@ -4779,7 +4779,7 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   at most 1.5 N·m; lightening 35 % from 7 degrees of front slip, full 6
   degrees on. All judgement, marked placeholder, NOT tried on the wheel.
   Every other preset leaves all of it off.
-- **Checked** (`tests/drift_ffb.rs`, the Kestrel RC drifting Harrow's
+- **Checked** (`tests/drift_ffb_pass.rs`, the Kestrel RC drifting Harrow's
   linked left-right-left zones, a figure-8's switches): in 48,753 ticks of
   sliding past 15 degrees the pull pointed the way of the slide every
   tick, and the computer counter-steered the same way 99.8 % of them; over
