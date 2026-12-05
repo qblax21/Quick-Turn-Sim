@@ -152,6 +152,13 @@ sees in the demo is described in `DEMO.md`.
 - **Wheel wizard** (D-159): now includes an H-pattern shifter step with a
   test-shift readout, and can be re-run from Settings; gamepad steering is
   limited near the grip limit at speed. Not tried on real hardware.
+- **CI budgets** (D-160, D-164), on the Linux runner: Very Low launch to
+  driving 1.7 to 2.0 s warm, 2.2 s cold cache, 7.6 s with reads held to
+  20 MB/s (gate 4 s warm); 102 MB peak RAM headless (gate 300 MB; 382 to
+  415 MB with the runner's software renderer). Physics tick p50 / p99:
+  Harrow grip 37 / 50 us, Harrow drift 39 / 51, Ridgeline grip 95 / 116,
+  Brackenfold drift 66 / 80 (gate: p99 +10 % against a calibration
+  workload timed in the same run).
 - **Verified time trial** (D-167): each solo lap among your 10 best is
   kept as a ~32 KB record of its inputs; re-simulating it headless
   rejects an edited input or time. Local board on the title menu;
