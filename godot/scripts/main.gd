@@ -719,7 +719,11 @@ func _startup_bench(preset: String) -> void:
 	var kept: Dictionary = settings.values.duplicate()
 	settings.apply_graphics_preset(preset)
 	_close_overlays()
-	_start_driving("hatch_tern_gt", "ridgeline_circuit", true, true, settings.get_value("menu/ffb_preset"), "", false)
+	# A fresh install has no preset saved yet: the first one (D-160).
+	var preset_id: String = settings.get_value("menu/ffb_preset")
+	if preset_id == "":
+		preset_id = sim.list_ids("ffb")[0]
+	_start_driving("hatch_tern_gt", "ridgeline_circuit", true, true, preset_id, "", false)
 	if not sim.is_running():
 		printerr("startup bench: session did not start: " + sim.last_error())
 		get_tree().quit(1)
