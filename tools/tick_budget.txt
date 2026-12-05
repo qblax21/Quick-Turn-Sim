@@ -1,0 +1,4 @@
+# Physics tick time per run on the CI runner (ubuntu-latest), microseconds
+# (D-164): `qts-sim tick-bench --laps 3`, one thread. CI fails when a run's
+# p99 is more than 10 % over its line here. Refresh from a CI log when a
+# change is meant to cost time, and say so in DECISIONS.md.
