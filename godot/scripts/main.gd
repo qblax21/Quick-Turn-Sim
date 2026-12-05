@@ -749,7 +749,12 @@ func _startup_bench(preset: String) -> void:
 	await get_tree().process_frame
 	while warming:
 		await get_tree().process_frame
-	await RenderingServer.frame_post_draw
+	# Headless (no renderer; CI measures the game's own RAM that way, D-160)
+	# draws nothing: a processed frame stands for the drawn one.
+	if DisplayServer.get_name() == "headless":
+		await get_tree().process_frame
+	else:
+		await RenderingServer.frame_post_draw
 	var ready_ms := Time.get_ticks_msec()
 	var pm: Dictionary = sim.process_memory()
 	settings.values = kept
