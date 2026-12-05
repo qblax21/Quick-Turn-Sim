@@ -6,11 +6,12 @@
 //! into the simulation. The thresholds are this project's own, UNVERIFIED:
 //! chosen to be reachable with the Kestrel RC's safe drift setup.
 //!
-//! - **Donut:** hold a slide of 20 to 45 degrees round the skidpad for 10 s
-//!   without a break.
+//! - **Donut:** hold a slide of 15 to 50 degrees round the skidpad for 10 s
+//!   without a break (20 to 45 in D-169; widened in D-171, still a guess).
 //! - **Figure-8:** switch the slide from one side to the other 4 times, each
 //!   switch from a slide past 15 degrees to one past 15 the other way
-//!   within 1.5 s.
+//!   within 2.5 s (1.5 s in D-169, which took the computer 270 s to pass;
+//!   widened in D-171, still a guess).
 //! - **Clutch kick:** 3 times, from gripping (under 5 degrees) at over 30
 //!   km/h, dip the clutch and let it snap back with the throttle down, so the
 //!   slide passes 20 degrees within 1 s.
@@ -42,7 +43,7 @@ impl Drill {
     /// What to do, in a line.
     pub fn brief(self) -> &'static str {
         match self {
-            Self::Donut => "Steady donut: hold a slide of 20 to 45 degrees round the circle for 10 seconds.",
+            Self::Donut => "Steady donut: hold a slide of 15 to 50 degrees round the circle for 10 seconds.",
             Self::FigureEight => "Figure-8: swing the slide from one side to the other, 4 clean switches.",
             Self::ClutchKick => "Clutch kick: from grip at over 30 km/h, throttle down, dip the clutch and let it snap back. 3 times.",
         }
@@ -115,11 +116,11 @@ pub struct DrillJudge {
 }
 
 /// Slide angles, degrees.
-const DONUT_MIN: f64 = 20.0;
-const DONUT_MAX: f64 = 45.0;
+const DONUT_MIN: f64 = 15.0;
+const DONUT_MAX: f64 = 50.0;
 const DONUT_HOLD_S: f64 = 10.0;
 const SWITCH_SLIDE: f64 = 15.0;
-const SWITCH_WITHIN_S: f64 = 1.5;
+const SWITCH_WITHIN_S: f64 = 2.5;
 const SWITCHES: u32 = 4;
 const KICK_GRIP: f64 = 5.0;
 const KICK_SLIDE: f64 = 20.0;

@@ -38,14 +38,12 @@ person at the wheel.
 
 Open bugs and notes:
 
-- **Input leak from other controllers.** In the drift school the car was
-  seen revving in 5th: an axis from another attached controller (not the
-  bound one) reached the throttle. Every device's axes are read, not just
-  the bound device's. Being fixed next (bind each action to one device by
-  GUID).
-- **Drift school thresholds are strict guesses.** The computer needed
-  270 s to log 4 figure-8 switches inside the 1.5 s window; the donut band
-  of 20 to 45 degrees is also a guess. To be loosened and tried by a person.
+- **Input leak from other controllers: fixed in D-171.** Controls are
+  bound to one device by GUID and unbound devices are not read; Settings
+  has a live-inputs page per device. Checked with simulated devices only,
+  not on the attached wheel and pedals.
+- **Drift school thresholds loosened in D-171** (figure-8 window 2.5 s,
+  donut 15 to 50 degrees). Still guesses; not tried by a person.
 - **Disk-read counter reads 0** in `tools/startup_check.sh`, so the
   cold-start figure has no bytes-read number yet.
 - **Gravel braking ignores ABS.** The Tern GT brakes at 0.63 to 0.66 g on

@@ -17,6 +17,7 @@ const TyreSmoke := preload("res://scripts/tyre_smoke.gd")
 const Audio := preload("res://scripts/audio.gd")
 const Settings := preload("res://scripts/settings.gd")
 const SettingsScreen := preload("res://scripts/settings_screen.gd")
+const LiveInputs := preload("res://scripts/live_inputs.gd")
 const ReplayPicker := preload("res://scripts/replay_picker.gd")
 const ReplayView := preload("res://scripts/replay_view.gd")
 const SteamKit := preload("res://scripts/steam_kit.gd")
@@ -1379,6 +1380,12 @@ func _show_settings() -> void:
 		settings_screen = null
 		_show_menu()
 		_show_wizard())
+	settings_screen.live_inputs_requested.connect(func() -> void:
+		var page = LiveInputs.new()
+		page.setup(reader)
+		page.layer = settings_screen.layer + 1
+		page.closed.connect(func() -> void: page.queue_free())
+		add_child(page))
 	add_child(settings_screen)
 
 

@@ -4916,3 +4916,34 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   force-feedback pipeline. `qts-sim bench` 82.4 to 83.7 µs against 80.2 to
   81.7 earlier the same day; the build before this could not run against
   the new data files, so no clean A/B.
+
+## D-171 Controls bound to one device by GUID; unbound devices are not read; drift school loosened
+
+- **Bug**: in the drift school the car revved in 5th with nobody on the
+  pedals. The gamepad fallback read the first attached device of any kind
+  as a gamepad, so another controller (a pedal set, shifter or button box)
+  fed its axis 5 to the throttle as the right trigger and its button 5 to
+  shift-up as the right shoulder.
+- **Fix** (`input_reader.gd`): every axis and button mapping stores the
+  device's GUID and which of the devices with that GUID it is. The device is
+  found by GUID each read; Godot's device number, which changes with plug-in
+  order, is no longer trusted. A device that is not connected reads as
+  unmapped. Mappings saved before D-171 take the GUID of the device they
+  name, once. The gamepad fallback reads only one device, kept by GUID:
+  the one picked on the new page, or else the first device Godot knows as a
+  gamepad that carries no assigned control. Every other device is ignored.
+  The controls read on the physics thread were already bound per device.
+- **Live inputs per device** (Settings, Controls): every attached device
+  with its GUID, what is assigned to it (or "ignored while driving"), its
+  axes and pressed buttons live, and "Use as gamepad".
+- **Test** (`godot/tests/input_binding.gd`, run in CI after packaging): a
+  simulated pedal set with the throttle assigned and a simulated button box
+  holding axis 5 at full and button 5 down. Only the pedal moves the
+  throttle, nothing shifts up, the binding follows the pedal when the two
+  are plugged in the other order, and a real gamepad still works as the
+  fallback.
+- **Drift school**: the figure-8 switch window goes from 1.5 to 2.5 s and
+  the donut band from 20-45 to 15-50 degrees. Both are guesses, UNVERIFIED,
+  pending a person trying them. The computer's own drift laps of Harrow now
+  pass the figure-8 after 162 s (270 s before); it drives a racing line,
+  not figure-8s, so that is a reachability check only.

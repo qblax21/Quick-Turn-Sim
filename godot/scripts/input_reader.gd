@@ -63,9 +63,9 @@ var keyboard_brake := 0.0
 func _ready() -> void:
 	for action in AXIS_ACTIONS:
 		axes[action] = {"device": -1, "axis": 0, "min": -1.0, "center": 0.0, "max": 1.0, "invert": false,
-			"deadzone_low": 0.0, "deadzone_high": 0.0, "curve": 1.0, "limit": 1.0}
+			"deadzone_low": 0.0, "deadzone_high": 0.0, "curve": 1.0, "limit": 1.0, "guid": "", "slot": 0}
 	for action in BUTTON_ACTIONS:
-		buttons[action] = {"device": -1, "button": 0}
+		buttons[action] = {"device": -1, "button": 0, "guid": "", "slot": 0}
 	for action in AXIS_ACTIONS:
 		direct[action] = {"device": "", "axis": 0, "min": -1.0, "center": 0.0, "max": 1.0, "invert": false,
 			"deadzone_low": 0.0, "deadzone_high": 0.0, "curve": 1.0, "limit": 1.0}
@@ -89,6 +89,7 @@ func load_config() -> void:
 			direct[action][key] = cfg.get_value("direct_" + action, key, direct[action][key])
 	use_direct = cfg.get_value("input", "use_direct", true)
 	shift_mode = cfg.get_value("input", "shift_mode", "sequential")
+	pad_guid = cfg.get_value("input", "pad_guid", "")
 
 
 func save_config() -> void:
@@ -104,6 +105,7 @@ func save_config() -> void:
 			cfg.set_value("direct_" + action, key, direct[action][key])
 	cfg.set_value("input", "use_direct", use_direct)
 	cfg.set_value("input", "shift_mode", shift_mode)
+	cfg.set_value("input", "pad_guid", pad_guid)
 	cfg.save(CONFIG_PATH)
 
 
@@ -205,15 +207,15 @@ func load_profile(device_name: String) -> Dictionary:
 
 
 func is_mapped(action: String) -> bool:
-	return axes[action].device >= 0 and axes[action].device in Input.get_connected_joypads()
+	return _bound_device(axes[action]) >= 0
 
 
-# Raw value of a mapped axis, or 0 if unmapped.
+# Raw value of a mapped axis, or 0 if unmapped or its device is missing.
 func raw_axis(action: String) -> float:
-	var m: Dictionary = axes[action]
-	if m.device < 0:
+	var id := _bound_device(axes[action])
+	if id < 0:
 		return 0.0
-	return Input.get_joy_axis(m.device, m.axis)
+	return devices.axis(id, axes[action].axis)
 
 
 # Calibrated steering in -1..1, positive to the RIGHT as devices report it.
@@ -237,8 +239,8 @@ func _calibrated_pedal(action: String) -> float:
 
 
 func _button(action: String) -> bool:
-	var m: Dictionary = buttons[action]
-	return m.device >= 0 and Input.is_joy_button_pressed(m.device, m.button)
+	var id := _bound_device(buttons[action])
+	return id >= 0 and devices.button(id, buttons[action].button)
 
 
 # A trigger with its dead ends taken off (D-159).
@@ -263,9 +265,101 @@ static func steer_limit_at(speed: float, car: Dictionary) -> float:
 	return clampf(angle / lock, 0.1, 1.0)
 
 
+# Where devices are read from: Godot's Input, or a stand-in in the tests.
+class DeviceSource:
+	func connected() -> Array:
+		return Input.get_connected_joypads()
+
+	func guid(id: int) -> String:
+		return Input.get_joy_guid(id)
+
+	func known_gamepad(id: int) -> bool:
+		return Input.is_joy_known(id)
+
+	func axis(id: int, a: int) -> float:
+		return Input.get_joy_axis(id, a)
+
+	func button(id: int, b: int) -> bool:
+		return Input.is_joy_button_pressed(id, b)
+
+
+var devices := DeviceSource.new()
+# The gamepad used for the fallback controls, by GUID (D-171). Empty until
+# one is picked: then the first connected device that Godot knows as a
+# gamepad and that carries no assigned control.
+var pad_guid := ""
+
+
+# The device a mapping is bound to, found by its GUID (D-171): -1 when that
+# device is not connected. Godot's device numbers change with the order
+# devices are plugged in, so the number alone is not trusted; a mapping
+# saved before D-171 takes the GUID of the device it names, once.
+func _bound_device(m: Dictionary) -> int:
+	if m.device < 0:
+		return -1
+	var ids: Array = devices.connected()
+	if m.get("guid", "") == "":
+		if not m.device in ids:
+			return -1
+		m["guid"] = devices.guid(m.device)
+		m["slot"] = _slot_of(m.device)
+		return m.device
+	var nth := 0
+	for id in ids:
+		if devices.guid(id) == m.guid:
+			if nth == int(m.get("slot", 0)):
+				m.device = id
+				return id
+			nth += 1
+	return -1
+
+
+# Which of the devices with the same GUID this one is (two of one model).
+func _slot_of(id: int) -> int:
+	var nth := 0
+	for other in devices.connected():
+		if other == id:
+			return nth
+		if devices.guid(other) == devices.guid(id):
+			nth += 1
+	return 0
+
+
+# Binds a mapping to device `id`, by its GUID.
+func bind(m: Dictionary, id: int) -> void:
+	m.device = id
+	m["guid"] = devices.guid(id) if id >= 0 else ""
+	m["slot"] = _slot_of(id) if id >= 0 else 0
+
+
+# The GUIDs of devices that carry an assigned control.
+func _bound_guids() -> Dictionary:
+	var out := {}
+	for m in axes.values() + buttons.values():
+		if m.device >= 0 and m.get("guid", "") != "":
+			out[m.guid] = true
+	return out
+
+
+# The gamepad for the fallback controls (D-171): only the device bound as
+# the gamepad, never any other attached device. A wheel, pedal set, shifter
+# or button box is not a gamepad, and before D-171 the first device of any
+# kind was read as one, so a pedal or button box drove the throttle and
+# shifted up.
 func _first_gamepad() -> int:
-	var pads := Input.get_connected_joypads()
-	return pads[0] if pads.size() > 0 else -1
+	var ids: Array = devices.connected()
+	if pad_guid == "":
+		var bound := _bound_guids()
+		for id in ids:
+			if devices.known_gamepad(id) and not bound.has(devices.guid(id)):
+				pad_guid = devices.guid(id)
+				break
+	if pad_guid == "":
+		return -1
+	for id in ids:
+		if devices.guid(id) == pad_guid:
+			return id
+	return -1
 
 
 # Returns steer (-1 right .. 1 left), pedals (0..1) and the button bit field.
@@ -296,18 +390,18 @@ func read(delta: float) -> Dictionary:
 		if sim_bridge != null:
 			steer = sim_bridge.matched_steer(steer)
 	elif pad >= 0:
-		var x := Input.get_joy_axis(pad, JOY_AXIS_LEFT_X)
+		var x := devices.axis(pad, JOY_AXIS_LEFT_X)
 		if absf(x) > PAD_DEADZONE:
 			steer = -signf(x) * pow((absf(x) - PAD_DEADZONE) / (1.0 - PAD_DEADZONE), PAD_CURVE)
 			steer *= pad_steer_limit()
 	if is_mapped("throttle"):
 		throttle = _calibrated_pedal("throttle")
 	elif pad >= 0:
-		throttle = maxf(throttle, _trigger(Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT)))
+		throttle = maxf(throttle, _trigger(devices.axis(pad, JOY_AXIS_TRIGGER_RIGHT)))
 	if is_mapped("brake"):
 		brake = _calibrated_pedal("brake")
 	elif pad >= 0:
-		brake = maxf(brake, _trigger(Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT)))
+		brake = maxf(brake, _trigger(devices.axis(pad, JOY_AXIS_TRIGGER_LEFT)))
 	if is_mapped("clutch"):
 		clutch = _calibrated_pedal("clutch")
 	if is_mapped("handbrake"):
@@ -320,10 +414,10 @@ func read(delta: float) -> Dictionary:
 	var down := Input.is_physical_key_pressed(KEY_Q) or Input.is_physical_key_pressed(KEY_PAGEDOWN) or _button("shift_down")
 	var reset := Input.is_physical_key_pressed(KEY_R) or _button("reset")
 	if pad >= 0 and buttons["shift_up"].device < 0:
-		up = up or Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER)
-		down = down or Input.is_joy_button_pressed(pad, JOY_BUTTON_LEFT_SHOULDER)
-		reset = reset or Input.is_joy_button_pressed(pad, JOY_BUTTON_BACK)
-		if Input.is_joy_button_pressed(pad, JOY_BUTTON_A):
+		up = up or devices.button(pad, JOY_BUTTON_RIGHT_SHOULDER)
+		down = down or devices.button(pad, JOY_BUTTON_LEFT_SHOULDER)
+		reset = reset or devices.button(pad, JOY_BUTTON_BACK)
+		if devices.button(pad, JOY_BUTTON_A):
 			handbrake = 1.0
 	if up:
 		bits |= BUTTON_SHIFT_UP

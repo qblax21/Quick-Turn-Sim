@@ -282,7 +282,7 @@ func _axis_row(parent: Control, action: String) -> void:
 	var clear := Button.new()
 	clear.text = "Clear"
 	clear.pressed.connect(func() -> void:
-		reader.axes[action].device = -1
+		reader.bind(reader.axes[action], -1)
 		reader.direct[action].device = "")
 	row.add_child(clear)
 	parent.add_child(row)
@@ -367,7 +367,7 @@ func _button_row(parent: Control, action: String) -> void:
 	var clear := Button.new()
 	clear.text = "Clear"
 	clear.pressed.connect(func() -> void:
-		reader.buttons[action].device = -1
+		reader.bind(reader.buttons[action], -1)
 		reader.direct[action].device = "")
 	row.add_child(clear)
 	parent.add_child(row)
@@ -605,7 +605,7 @@ func _detect_axis() -> void:
 	var said: Array = []
 	if best_pad[0] > 0.3:
 		var m: Dictionary = reader.axes[listening]
-		m.device = best_pad[1]
+		reader.bind(m, best_pad[1])
 		m.axis = best_pad[2]
 		m.min = -1.0
 		m.center = 0.0 if listening == "steer" else -1.0
@@ -677,7 +677,7 @@ func _detect_button() -> void:
 			for pad in Input.get_connected_joypads():
 				for b in range(JOY_BUTTON_MAX):
 					if Input.is_joy_button_pressed(pad, b):
-						reader.buttons[listening].device = pad
+						reader.bind(reader.buttons[listening], pad)
 						reader.buttons[listening].button = b
 			status.text = "Assigned %s to %s button %d." % [BUTTON_LABELS[listening], scan[id].name, button]
 			_gate_assigned()
@@ -686,7 +686,7 @@ func _detect_button() -> void:
 	for pad in Input.get_connected_joypads():
 		for button in range(JOY_BUTTON_MAX):
 			if Input.is_joy_button_pressed(pad, button):
-				reader.buttons[listening].device = pad
+				reader.bind(reader.buttons[listening], pad)
 				reader.buttons[listening].button = button
 				status.text = "Assigned %s to device %d button %d." % [BUTTON_LABELS[listening], pad, button]
 				_gate_assigned()

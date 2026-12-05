@@ -6,6 +6,7 @@ extends CanvasLayer
 
 signal closed
 signal wizard_requested
+signal live_inputs_requested
 
 var settings
 
@@ -79,6 +80,10 @@ func _build() -> void:
 		settings.save()
 		wizard_requested.emit())
 	_row(box, "Wheel, pedals and shifter", wizard)
+	var live := Button.new()
+	live.text = "Show live inputs per device"
+	live.pressed.connect(func() -> void: live_inputs_requested.emit())
+	_row(box, "Attached controllers", live)
 
 	box.add_child(HSeparator.new())
 	var buttons := HBoxContainer.new()

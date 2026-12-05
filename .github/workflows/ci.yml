@@ -193,6 +193,15 @@ jobs:
           & $godot --headless --path godot --import
           ./tools/package.ps1 -Demo -CheckBudget -Godot $godot -Template out/godot-template/godot_template_release.exe
 
+      # Controls bound by device GUID; unbound devices never read (D-171).
+      - name: Input binding check
+        shell: pwsh
+        run: |
+          $godot = (Get-ChildItem "$env:RUNNER_TEMP\godot" -Recurse -Filter "*_console.exe" | Select-Object -First 1).FullName
+          $out = & $godot --headless --path godot --script res://tests/input_binding.gd 2>&1
+          $out | Write-Host
+          if (-not ($out -match 'input binding: PASS')) { exit 1 }
+
       # What ships (D-163): the 20 biggest files, nothing from out/ or the
       # store kit, and the zip within 5 % of the last release.
       - name: Export audit
