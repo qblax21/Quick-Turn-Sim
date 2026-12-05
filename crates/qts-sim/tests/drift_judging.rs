@@ -44,6 +44,7 @@ fn sample(s: f64, slip: f64, gap: f64, tail: f64) -> Sample {
         steer_lock: 0.5,
         throttle: 0.5,
         rear_slip_deg: slip,
+        speed_m_s: 15.0,
     }
 }
 

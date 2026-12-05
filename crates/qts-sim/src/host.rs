@@ -96,7 +96,8 @@ impl Default for RenderPose {
 }
 
 impl RenderPose {
-    pub(crate) fn of(session: &Session) -> Self {
+    /// The car's pose in `session` now.
+    pub fn of(session: &Session) -> Self {
         let car = session.car();
         let s = &car.state;
         let mut wheels = [WheelPose::default(); 4];
@@ -887,6 +888,8 @@ struct SimThread {
     laps: Option<LapRecorder>,
     recorder: Option<ReplayRecorder>,
     ghost: GhostRecorder,
+    /// The best run through each judged drift zone (D-162).
+    zone_ghosts: crate::zone_ghost::ZoneGhosts,
     ai: Option<crate::ai::AiDriver>,
     opponent: Option<Box<Opponent>>,
     opponent_prev: Option<RenderPose>,
@@ -978,6 +981,13 @@ impl SimThread {
         *lock(&shared.coach) = Some(coach.slot());
         let drift = crate::drift::DriftJudge::new(&session);
         *lock(&shared.drift) = Some(drift.slot());
+        // Zone ghosts live beside the lap ghost, in `zones` (D-162).
+        let zone_dir = options
+            .ghost_path
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map(|d| d.join("zones"));
+        let zone_ghosts = crate::zone_ghost::ZoneGhosts::new(&session, zone_dir.as_deref());
         Self {
             drift,
             tandem: None,
@@ -993,6 +1003,7 @@ impl SimThread {
                 GhostRecorder::new(saved)
             },
             coach,
+            zone_ghosts,
             session,
             pipeline,
             options,
@@ -1565,6 +1576,8 @@ impl SimThread {
                 r.observe(&self.session, &o.session);
             }
         }
+        self.zone_ghosts
+            .observe(&self.session, &self.drift, &self.current);
         let score = self.drift.just_counted();
         if self
             .ghost
@@ -1668,7 +1681,11 @@ impl SimThread {
                 p.cones_down.clear();
                 p.cones_down
                     .extend_from_slice(&self.session.timing().cone_down);
-                p.ghost = self.ghost.pose_now(&self.session, p.alpha);
+                // In a judged zone with a best run, that run (D-162).
+                p.ghost = self
+                    .zone_ghosts
+                    .pose_now(&self.session)
+                    .or_else(|| self.ghost.pose_now(&self.session, p.alpha));
                 p.opponent = match (self.opponent_prev, self.opponent_cur) {
                     (Some(a), Some(b)) => Some(RenderPose::lerp(&a, &b, p.alpha)),
                     _ => None,

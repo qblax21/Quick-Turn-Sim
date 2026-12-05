@@ -106,6 +106,8 @@ pub struct Sample {
     pub throttle: f64,
     /// Larger slip angle of the two rear tyres, degrees.
     pub rear_slip_deg: f64,
+    /// Speed, m/s (D-162).
+    pub speed_m_s: f64,
 }
 
 /// The likely reason a drift spun, read from the samples before it (D-127).
@@ -218,6 +220,15 @@ pub struct ZoneScore {
     pub straightened: u32,
     /// The penalty, if any.
     pub penalty: Option<Penalty>,
+    /// Speed at the zone's entry, m/s (D-162).
+    pub entry_speed_m_s: f64,
+    /// Largest slip angle in the zone, degrees (D-162).
+    pub max_angle_deg: f64,
+    /// How cleanly the slide was there from the zone's start, 0 to 1
+    /// (D-162): the share of the zone's first fifth spent sliding. A slide
+    /// carried through the switch from the corner before scores 1; one that
+    /// straightened and had to be started again scores low.
+    pub transition: f64,
     /// For a spin: its likely cause.
     pub spin_cause: Option<SpinCause>,
 }
@@ -284,6 +295,17 @@ pub fn lap_total(zones: &[Option<ZoneScore>]) -> f64 {
 pub fn score_zone(zone: &DriftZoneDef, samples: &[Sample], dt: f64) -> ZoneScore {
     let n = samples.len().max(1) as f64;
     let mean = samples.iter().map(|x| x.slip_deg).sum::<f64>() / n;
+    let max_angle = samples.iter().map(|x| x.slip_deg).fold(0.0, f64::max);
+    let head = (samples.len() / 5).max(1).min(samples.len());
+    let transition = if samples.is_empty() {
+        0.0
+    } else {
+        samples[..head]
+            .iter()
+            .filter(|x| x.slip_deg >= SLIDE_DEG)
+            .count() as f64
+            / head as f64
+    };
     let sliding = samples.iter().filter(|x| x.slip_deg >= SLIDE_DEG).count() as f64 / n;
     // Straightening: from a slide to under STRAIGHT_DEG and back to a slide.
     let mut straightened = 0;
@@ -363,6 +385,9 @@ pub fn score_zone(zone: &DriftZoneDef, samples: &[Sample], dt: f64) -> ZoneScore
         sliding,
         straightened,
         penalty,
+        entry_speed_m_s: samples.first().map_or(0.0, |x| x.speed_m_s),
+        max_angle_deg: max_angle,
+        transition,
     }
 }
 
@@ -509,6 +534,8 @@ pub struct DriftJudge {
     lap: Vec<Option<ZoneScore>>,
     slot: Arc<Mutex<DriftSlot>>,
     just_counted: Option<f64>,
+    /// A zone closed on the tick just observed: its index and score (D-162).
+    just_closed: Option<(usize, ZoneScore)>,
     /// Rear grip the setup gives away against the safe baseline (D-127).
     setup_notes: Vec<String>,
 }
@@ -536,6 +563,7 @@ impl DriftJudge {
             lap: vec![None; zones],
             slot: Arc::new(Mutex::new(slot)),
             just_counted: None,
+            just_closed: None,
             setup_notes: session.setup_notes().to_vec(),
         }
     }
@@ -555,6 +583,7 @@ impl DriftJudge {
             return;
         };
         self.just_counted = None;
+        self.just_closed = None;
         let t = session.timing();
         let finished = (t.runs, t.invalid_runs);
         if let Some(before) = self.seen {
@@ -675,6 +704,7 @@ impl DriftJudge {
                 .abs()
                 .max(out.wheels[3].slip_angle.abs())
                 .to_degrees(),
+            speed_m_s: out.speed,
         })
     }
 
@@ -688,6 +718,7 @@ impl DriftJudge {
         }
         let score = score_zone(&def.zones[i], &samples, self.dt);
         self.lap[i] = Some(score.clone());
+        self.just_closed = Some((i, score.clone()));
         let judged: Vec<Option<ZoneScore>> =
             self.lap.iter().filter(|z| z.is_some()).cloned().collect();
         let mut s = self.lock();
@@ -695,6 +726,17 @@ impl DriftJudge {
         s.lap_so_far = lap_total(&judged);
         s.zones_so_far = judged.len() as u32;
         s.last_zone = Some(score);
+    }
+
+    /// The zone being judged now, by index (D-162).
+    pub fn current_zone(&self) -> Option<usize> {
+        self.current
+    }
+
+    /// The zone that closed on the tick just observed, with its score
+    /// (D-162).
+    pub fn just_closed(&self) -> Option<&(usize, ZoneScore)> {
+        self.just_closed.as_ref()
     }
 
     /// The score of a counted lap finished on the tick just observed; for
