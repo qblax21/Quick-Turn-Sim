@@ -4,6 +4,8 @@
 # and one generated grain texture only; no art.
 extends Node3D
 
+const Scenery := preload("res://scripts/scenery.gd")
+
 const SURFACE_COLORS := {
 	"tarmac": Color(0.23, 0.24, 0.26),
 	"gravel": Color(0.62, 0.55, 0.42),
@@ -92,6 +94,11 @@ func build(sim) -> void:
 		paths[path.id] = path
 	if has_terrain:
 		surround.position.y = _build_terrain(paths, _surface_color(info.get("default_surface", "tarmac")))
+	elif Scenery.wants(info):
+		# D-174: land and forest beyond the drivable square, for screenshots.
+		var scenery := Scenery.new()
+		add_child(scenery)
+		scenery.build(paths, extent, surround.position.y - 0.02)
 
 	# Regions are stacked slightly above the ground in the order the core
 	# applies them, so later ones draw on top.

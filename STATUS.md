@@ -58,9 +58,12 @@ Open bugs and notes:
 - The gravel change's tick time had no clean A/B (82 to 84 us against 80
   to 82 us earlier the same day, inside the gate).
 
-Next, in order: per-device input binding and a live-inputs page; Harrow's
-environment within a size, frame-time and VRAM budget; setup-screen
-effect lines, copy/paste setups and two Kestrel RC base setups; an OpenXR
+Harrow's backdrop (D-174), render bench on Low, RTX 3060, uncapped,
+without / with: mean frame 2.23 / 2.23 ms, 1 % low 4.11 / 4.04 ms, GPU
+0.54 / 0.70 ms, video memory 122 / 124 MB (driver 288 / 300 MB), zip about
++12 KB. Size budget is now the whole game under 10 GB (D-172).
+
+Next, in order: setup-screen effect lines, copy/paste setups and two Kestrel RC base setups; an OpenXR
 cockpit view behind `--vr`.
 
 ## What works

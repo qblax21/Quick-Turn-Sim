@@ -4986,3 +4986,38 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   `godot/tests/input_binding.gd` (a silent pedal set reads as released).
 - Not tried with the wheel woken and pedals moved; the fix only acts on the
   all-zero state.
+
+## D-174 Harrow's backdrop: land shaped from the road edges beyond the drivable square, instanced trees and rocks, one painted atlas
+
+- **Where** (`godot/scripts/scenery.gd`, Harrow only, drawing only): Harrow
+  has no modelled terrain and the car can drive anywhere on its flat
+  1.4 km ground square, so inside the square nothing changes: no shaped
+  ground and nothing that looks solid but is not. Beyond it the land rises
+  over 260 m, by more the further a point is from the nearest road edge (a
+  chamfer distance over a 40 m grid out to 2.4 km), with noise hills of 8
+  to 78 m, falling back to the plain at the grid's edge.
+- **Trees and rocks**: instanced low-poly trees (a 6-sided trunk and three
+  7-sided cones), whole to 520 m and pixel-dither faded into two crossed
+  cards (impostors) from 440 m; rocks as 18-triangle lumps. Trees are in
+  1.2 km chunks so whole trees past their range are culled; all cards and
+  all rocks are one draw each. 19 nodes; no shadows from the scenery.
+- **One atlas** of four 128-pixel tiles (bark, leaves, rock, the card's
+  tree) painted from noise at start-up, with mipmaps: nothing added to the
+  download but the script (about 12 KB). Built in about 140 ms. Seeded.
+- **Measured** (render bench, Low, RTX 3060, uncapped, the same build with
+  and without `--no-scenery`, nothing else running):
+
+  | | without | with |
+  | --- | --- | --- |
+  | mean frame | 2.23 ms | 2.23 ms |
+  | 1 % low | 4.11 ms | 4.04 ms |
+  | GPU | 0.54 ms | 0.70 ms |
+  | video memory (Godot / driver) | 122 / 288 MB | 124 / 300 MB |
+  | peak RAM | 653 MB | 691 MB |
+
+  Within the budget asked for (zip +2 MB, frame time on Low +5 %, video
+  memory +32 MB). Earlier rounds taken while builds ran, or with the window
+  held to the 144 Hz refresh (6.9 ms a frame), were thrown out.
+- **Seen from the cockpit** the gain is a forested horizon; the hills are
+  700 m and more away and soft in the fog. With the D-172 size budget, real
+  textures and better tree models are the next step if wanted.
