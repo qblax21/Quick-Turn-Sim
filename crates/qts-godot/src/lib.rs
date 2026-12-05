@@ -161,6 +161,8 @@ pub struct SimBridge {
     host: Option<RealtimeHost>,
     loaded: Option<Loaded>,
     ffb: Option<FfbConfig>,
+    /// The tyre page's tyres (D-165): car id, front and rear tyre, tarmac.
+    tyre_cache: Option<(String, [qts_tire::TireParams; 2], qts_tire::SurfaceParams)>,
     last_error: String,
     ghost_dir: Option<std::path::PathBuf>,
     /// Set when the player switched traction control off. Stored this way
@@ -1405,6 +1407,94 @@ impl SimBridge {
             "input_clutch" => h.input[3],
             "input_handbrake" => h.input[4],
         }
+    }
+
+    /// The tyre page (D-165): each axle's lateral (friction against slip
+    /// angle, degrees) and longitudinal (against slip ratio) curves at the
+    /// axle's load, tread temperature and pressure now, and each wheel's
+    /// operating point `[slip angle deg, |Fy|/Fz, slip ratio, Fx/Fz]`.
+    /// Read only; empty without a session.
+    #[func]
+    fn tyre_page(&mut self) -> VarDictionary {
+        let (Some(host), Some(l), Some(root)) = (&self.host, &self.loaded, &self.root) else {
+            return VarDictionary::new();
+        };
+        if self.tyre_cache.as_ref().is_none_or(|c| c.0 != l.car.id) {
+            let tyres =
+                [&l.car.tire_front, &l.car.tire_rear].map(|id| root.load_tire(id).map(|t| t.value));
+            let surface = root.load_surface("tarmac").map(|s| s.value);
+            match (tyres, surface) {
+                ([Ok(f), Ok(r)], Ok(s)) => self.tyre_cache = Some((l.car.id.clone(), [f, r], s)),
+                _ => return VarDictionary::new(),
+            }
+        }
+        let Some((_, tyres, surface)) = &self.tyre_cache else {
+            return VarDictionary::new();
+        };
+        let (_, h) = host.render();
+        let mut axles: Array<VarDictionary> = Array::new();
+        for (a, p) in tyres.iter().enumerate() {
+            let w = &h.wheels[2 * a..2 * a + 2];
+            let load = (0.5 * (w[0].load + w[1].load)).max(500.0);
+            let thermal = qts_tire::ThermalState {
+                surface_c: 0.5 * (w[0].temp_surface_c + w[1].temp_surface_c),
+                core_c: 0.5 * (w[0].temp_core_c + w[1].temp_core_c),
+                carcass_c: 0.5 * (w[0].temp_carcass_c + w[1].temp_carcass_c),
+                gas_c: 0.5 * (w[0].temp_carcass_c + w[1].temp_carcass_c),
+            };
+            let pressure = 0.5 * (w[0].pressure_pa + w[1].pressure_pa);
+            let share = if p.vertical.nominal_pressure_pa > 0.0 {
+                pressure / p.vertical.nominal_pressure_pa
+            } else {
+                1.0
+            };
+            let curve = |long: bool| -> PackedVector2Array {
+                let max = if long {
+                    qts_sim::tyre_rig::KAPPA_MAX
+                } else {
+                    qts_sim::tyre_rig::ALPHA_MAX_DEG
+                };
+                (0..=qts_sim::tyre_rig::STEPS)
+                    .map(|i| {
+                        let slip = max * i as f64 / qts_sim::tyre_rig::STEPS as f64;
+                        let mut o = qts_sim::tire_plots::op_with(
+                            load,
+                            if long { slip } else { 0.0 },
+                            if long { 0.0 } else { slip },
+                        );
+                        o.grip_factor = thermal.grip_factor(&p.thermal);
+                        o.stiffness_factor = thermal.stiffness_factor(&p.thermal);
+                        o.dpi = share - 1.0;
+                        let f = qts_tire::steady_state(p, surface, &o);
+                        let mu = if long { f.fx } else { f.fy.abs() } / load;
+                        Vector2::new(slip as f32, mu as f32)
+                    })
+                    .collect()
+            };
+            axles.push(&vd! {
+                "name" => gstr(&p.name),
+                "load" => load,
+                "temp" => 0.6 * thermal.surface_c + 0.4 * thermal.core_c,
+                "pressure_kpa" => pressure / 1000.0,
+                "lat" => curve(false),
+                "long" => curve(true),
+            });
+        }
+        let points: PackedFloat32Array = h
+            .wheels
+            .iter()
+            .flat_map(|w| {
+                let fz = w.load.max(1.0);
+                [
+                    w.slip_angle.to_degrees().abs(),
+                    w.fy.abs() / fz,
+                    w.slip_ratio,
+                    w.fx / fz,
+                ]
+                .map(|v| v as f32)
+            })
+            .collect();
+        vd! { "axles" => axles, "points" => points, "placeholder" => true }
     }
 
     /// One byte per cone: 1 if it has been knocked down.

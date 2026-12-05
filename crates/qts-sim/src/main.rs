@@ -89,6 +89,7 @@ Commands:
   ffb-test --device ID [--seconds N] [--amplitude A]
   ffb-timing [--ffb PRESET] [--device-rate HZ] [--seconds N]   force-feedback timing on the null device (D-155)
   tick-bench [--laps N]   physics tick time p50/p99, grip and drift on Harrow and Ridgeline (D-164)
+  tyre-rig [--out DIR]   each compound swept over slip, load, temperature and pressure, to CSV and SVG (D-165)
                                          send a slow sine to a device
 ";
 
@@ -1410,6 +1411,39 @@ fn steer_row(s: &Session) -> SteerRow {
     }
 }
 
+/// The tyre test rig (D-165): every compound swept over slip angle and
+/// slip ratio at 3 loads, 3 temperatures and 3 pressures on tarmac, to
+/// `OUT/rig_ID.csv` and `OUT/rig_ID.svg` (default docs/tyres/rig).
+fn cmd_tyre_rig(args: &Args) -> Result<(), String> {
+    use qts_sim::tyre_rig::{csv, svg, sweep};
+    let root = data_root()?;
+    let out = args.text("out").unwrap_or("docs/tyres/rig");
+    std::fs::create_dir_all(out).map_err(|e| format!("{out}: {e}"))?;
+    let surface = root
+        .load_surface("tarmac")
+        .map_err(|e| e.to_string())?
+        .value;
+    for id in root.list("tires").map_err(|e| e.to_string())? {
+        let p = root.load_tire(&id).map_err(|e| e.to_string())?.value;
+        let points = sweep(&p, &surface);
+        let peak = |long: bool| {
+            points
+                .iter()
+                .filter(|q| q.longitudinal == long && q.temp_c == qts_sim::tyre_rig::OPTIMUM_C)
+                .map(|q| q.force_n / q.load_n)
+                .fold(0.0, f64::max)
+        };
+        let (c, s) = (format!("{out}/rig_{id}.csv"), format!("{out}/rig_{id}.svg"));
+        std::fs::write(&c, csv(&points)).map_err(|e| format!("{c}: {e}"))?;
+        std::fs::write(&s, svg(&points, &p.name)).map_err(|e| format!("{s}: {e}"))?;
+        println!("{id:24} {} points; peak friction at 30 C: lateral {:.2}, longitudinal {:.2} -> {c}, {s}", points.len(), peak(false), peak(true));
+    }
+    println!(
+        "PLACEHOLDER: the tyre files' coefficients are not yet validated against measured data."
+    );
+    Ok(())
+}
+
 fn cmd_tire_plots(args: &Args) -> Result<(), String> {
     use qts_sim::tire_plots::{curves, peak, svg};
     let root = data_root()?;
@@ -1972,6 +2006,7 @@ fn main() -> ExitCode {
         "ffb-test" => cmd_ffb_test(&args).map(|()| true),
         "ffb-timing" => cmd_ffb_timing(&args).map(|()| true),
         "tick-bench" => cmd_tick_bench(&args).map(|()| true),
+        "tyre-rig" => cmd_tyre_rig(&args).map(|()| true),
         "" | "help" | "--help" | "-h" => {
             println!("{PRODUCT_NAME} headless simulator\n\n{USAGE}");
             Ok(true)

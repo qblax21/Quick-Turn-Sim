@@ -152,6 +152,11 @@ sees in the demo is described in `DEMO.md`.
 - **Wheel wizard** (D-159): now includes an H-pattern shifter step with a
   test-shift readout, and can be re-run from Settings; gamepad steering is
   limited near the grip limit at speed. Not tried on real hardware.
+- **Tyre rig and page** (D-165): `qts-sim tyre-rig` sweeps each compound
+  over slip, load, temperature and pressure to CSV and SVG; F11 shows the
+  car's live curves with each wheel's operating point. Values placeholder.
+- **Drift breakdown and zone ghosts** (D-162): entry speed, angles, line
+  and transition after each zone; a ghost of the best run per zone.
 - **FFB meter shows what you feel** (D-158): F4 now graphs steering,
   road texture and kerb/cue parts separately, and J sets the gain that puts
   a lap's peak at 90 % of the wheel's torque (0.906 measured).
