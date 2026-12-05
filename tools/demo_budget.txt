@@ -1,8 +1,10 @@
-# Demo size budget, in MB (D-115, D-121). tools\package.ps1 -Demo
-# -CheckBudget fails above either line.
+# Size budget, in MB (D-115, D-121; raised in D-172). tools\package.ps1
+# -Demo -CheckBudget fails above either line and warns past 80 % of it.
+# D-172: the whole game's goal is under 10 GB installed, so quality comes
+# first until the install nears that; lower these as it gets close.
 #   shipped  the parts this project makes: game pack, simulation library,
 #            data, licences (everything but the Godot runtime)
 #   install  the whole unzipped folder, runtime included; checked only when
 #            the slimmed runtime from tools\build_template.ps1 is used
-shipped 10
-install 56
+shipped 10000
+install 10240

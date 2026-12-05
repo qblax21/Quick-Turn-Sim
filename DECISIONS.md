@@ -4947,3 +4947,21 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   pending a person trying them. The computer's own drift laps of Harrow now
   pass the figure-8 after 162 s (270 s before); it drives a racing line,
   not figure-8s, so that is a reachability check only.
+
+## D-172 Size budget: the whole game under 10 GB, quality first until it gets close
+
+- **Goal** (the project owner, 2026-12-05): the initial game under 10 GB
+  of storage. At the time the demo is 20.4 MB zipped and about 130 MB
+  installed, so size is far from the limit; frame time and video memory are
+  the real ones.
+- **Budget** (`tools/demo_budget.txt`): install 10 240 MB and shipped
+  (everything but the Godot runtime) 10 000 MB, up from 56 and 10 MB.
+  `tools/package.ps1 -CheckBudget` still fails above either, and now warns
+  past 80 % of it: the point to start trimming and to lower the lines.
+- **Growth check** (`tools/export_audit.py`): growth over the last
+  release's zip is still printed in CI, and past 5 % it says so, but no
+  longer fails. The other audit checks (nothing from `out/` or the store
+  kit ships, no stray audio or video) are unchanged.
+- **How to apply**: spend storage where it buys quality (textures, models,
+  recorded sound), keep the per-feature frame-time and video-memory limits,
+  and say what each change adds to the download.

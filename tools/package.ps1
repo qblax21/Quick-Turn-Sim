@@ -221,6 +221,9 @@ if ($true) {
                 Write-Error ("Over the demo size budget: {0} {1:N1} MB, budget {2} MB." -f $c[0], ($c[1] / 1MB), $limit)
             }
             Write-Host ("Within the {0} budget of {1} MB." -f $c[0], $limit)
+            if ($c[1] / 1MB -gt 0.8 * $limit) {
+                Write-Warning ("{0} is past 80 % of its budget ({1:N0} of {2} MB): time to trim (D-172)." -f $c[0], ($c[1] / 1MB), $limit)
+            }
         }
     }
 }

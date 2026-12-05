@@ -7,7 +7,8 @@
 2. Fails if any pack (.pck) holds something that must not ship: the store
    kit's output (trailer, soundtrack, screenshots), anything from out/, or
    audio and video files (the game's sound is synthesised, D-161).
-3. Fails if the zip is more than 5 % bigger than the last release's, from
+3. Notes (since D-172, no longer fails) if the zip is more than 5 % bigger
+   than the last release's, from
    tools/release_size.txt ("zip_bytes N").
 """
 import os
@@ -60,9 +61,10 @@ def main() -> int:
     if base:
         growth = size / base
         print(f"zip: {size} bytes ({size / 1048576:.2f} MB); last release {base} bytes; {100 * (growth - 1):+.1f} % (limit +{100 * (GROWTH_LIMIT - 1):.0f} %)")
+        # D-172: reported, not a failure; the size limit is the 10 GB
+        # install budget in tools/demo_budget.txt. A jump here is worth a look.
         if growth > GROWTH_LIMIT:
-            print("FAIL: the zipped export grew more than 5 % over the last release")
-            ok = False
+            print("note: the zipped export grew more than 5 % over the last release")
     else:
         print(f"zip: {size} bytes; no baseline in {baseline_file}")
     print("export audit: " + ("ok" if ok else "FAILED"))
