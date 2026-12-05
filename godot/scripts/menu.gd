@@ -4,10 +4,13 @@ extends CanvasLayer
 
 signal drive_requested(car_id, track_id, auto_clutch, auto_shift, ffb_preset, device_id, direct_steering)
 signal back_requested
+# Drift school (D-169), for the drift car only.
+signal drift_school_requested(car_id, ffb_preset, device_id, direct_steering)
 
 var sim
 var settings
 var car_list: OptionButton
+var school_button: Button
 var track_list: OptionButton
 var preset_list: OptionButton
 var device_list: OptionButton
@@ -139,6 +142,18 @@ func _ready() -> void:
 	drive.custom_minimum_size = Vector2(160, 44)
 	drive.pressed.connect(_on_drive)
 	buttons.add_child(drive)
+	# Drift school (D-169): shown only with the drift car selected (the
+	# car with a safe drift baseline, D-127).
+	school_button = Button.new()
+	school_button.text = "Drift school"
+	school_button.custom_minimum_size = Vector2(160, 44)
+	school_button.pressed.connect(func() -> void:
+		_apply_setup()
+		drift_school_requested.emit(_selected(car_ids, car_list), _selected(preset_ids, preset_list),
+			device_ids[device_list.selected], direct_steering.button_pressed))
+	buttons.add_child(school_button)
+	_show_school()
+	car_list.item_selected.connect(func(_i: int) -> void: _show_school())
 	var back := Button.new()
 	back.text = "Back"
 	back.custom_minimum_size = Vector2(120, 44)
@@ -241,6 +256,10 @@ func _describe() -> void:
 
 func show_error(message: String) -> void:
 	error_label.text = message
+
+
+func _show_school() -> void:
+	school_button.visible = not sim.safe_drift_baseline(_selected(car_ids, car_list)).is_empty()
 
 
 func _on_drive() -> void:

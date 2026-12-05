@@ -27,6 +27,7 @@ const Results := preload("res://scripts/results.gd")
 const SoundPanel := preload("res://scripts/sound_panel.gd")
 const TyrePage := preload("res://scripts/tyre_page.gd")
 const Records := preload("res://scripts/records.gd")
+const DriftSchool := preload("res://scripts/drift_school.gd")
 # Automatically saved session replays kept; older ones are deleted.
 const KEEP_SESSION_REPLAYS := 20
 # Sessions shorter than this are not kept, s.
@@ -253,6 +254,8 @@ func _ready() -> void:
 			_memory_check.call_deferred()
 		elif arg.begins_with("--title-shot="):
 			_title_shot.call_deferred(arg.get_slice("=", 1))
+		elif arg.begins_with("--drift-school-shot="):
+			_drift_school_shot.call_deferred(arg.get_slice("=", 1))
 		elif arg.begins_with("--tyre-page-shot="):
 			_tyre_page_shot.call_deferred(arg.get_slice("=", 1))
 		elif arg.begins_with("--ffb-meter-shot="):
@@ -269,6 +272,19 @@ func _ffb_meter_shot(path: String) -> void:
 	await get_tree().create_timer(40.0).timeout
 	get_viewport().get_texture().get_image().save_png(path)
 	print("ffb meter shot saved: ", path, " suggested gain ", sim.status().get("suggested_gain", -1.0))
+	sim.stop_session()
+	get_tree().quit()
+
+
+# Drift school's panel with the donut drill started (D-169); a picture
+# after 3 s, then quit. No wheel is opened; nobody drives.
+func _drift_school_shot(path: String) -> void:
+	self_testing = true
+	_start_drift_school("coupe_kestrel_rc", "fanatec_csl_elite", "", false)
+	sim.drill_start("donut")
+	await get_tree().create_timer(3.0).timeout
+	get_viewport().get_texture().get_image().save_png(path)
+	print("drift school shot saved: ", path)
 	sim.stop_session()
 	get_tree().quit()
 
@@ -1136,6 +1152,7 @@ func _show_select() -> void:
 		sim.battle_reset()
 		_start_driving(car_id, track_id, auto_clutch, auto_shift, ffb_preset, device_id, direct_steering))
 	menu.back_requested.connect(_show_menu)
+	menu.drift_school_requested.connect(_start_drift_school)
 	add_child(menu)
 
 
@@ -1384,6 +1401,9 @@ func _save_session_replay() -> void:
 
 
 func _clear_session() -> void:
+	if school_panel:
+		school_panel.queue_free()
+		school_panel = null
 	for node in [world, car_view, ghost_view, opponent_view, skid_marks, tyre_smoke, hud]:
 		if node:
 			node.queue_free()
@@ -1736,6 +1756,21 @@ func _apply_suggested_gain() -> void:
 		settings.set_ffb(config.get("id", ""), "gain", snappedf(g, 0.01))
 		settings.save()
 		hud.flash("gain %.2f, for clipping under 2%% of a lap like this one" % g)
+
+
+# Drift school (D-169): the drift car on the test track's skidpad, with a
+# manual clutch for the clutch kick, and the drill panel.
+var school_panel = null
+
+
+func _start_drift_school(car_id: String, ffb_preset: String, device_id: String, direct_steering: bool) -> void:
+	sim.battle_reset()
+	_start_driving(car_id, "test_track", false, true, ffb_preset, device_id, direct_steering)
+	if not sim.is_running():
+		return
+	school_panel = DriftSchool.new()
+	school_panel.setup(sim)
+	add_child(school_panel)
 
 
 # Time-trial records (D-167).

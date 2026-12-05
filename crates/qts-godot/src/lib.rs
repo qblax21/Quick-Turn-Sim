@@ -1367,6 +1367,44 @@ impl SimBridge {
         self.opponent_mistakes = level.clamp(0.0, 1.0);
     }
 
+    /// Starts a drift-school drill (D-169): "donut", "figure8" or
+    /// "clutch_kick"; "" stops it. False for an unknown name or no session.
+    #[func]
+    fn drill_start(&mut self, name: GString) -> bool {
+        let Some(host) = &self.host else {
+            return false;
+        };
+        let name = name.to_string();
+        if name.is_empty() {
+            host.send(HostCommand::SetDrill(None));
+            return true;
+        }
+        match qts_sim::drift_school::Drill::parse(&name) {
+            Some(d) => {
+                host.send(HostCommand::SetDrill(Some(d)));
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The drill under way (D-169): `active`, `brief`, `hint`, `status`,
+    /// `progress` (0 to 1) and `passed`.
+    #[func]
+    fn drill_state(&self) -> VarDictionary {
+        match self.host.as_ref().and_then(RealtimeHost::drill) {
+            Some((d, s)) => vd! {
+                "active" => true,
+                "brief" => gstr(d.brief()),
+                "hint" => gstr(&s.hint),
+                "status" => gstr(&s.status),
+                "progress" => s.progress,
+                "passed" => s.passed,
+            },
+            None => vd! { "active" => false },
+        }
+    }
+
     /// Pose of the computer-driven car: "visible", "transform", "wheels"
     /// as in [`Self::ghost`].
     #[func]

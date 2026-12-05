@@ -441,6 +441,8 @@ pub enum HostCommand {
     /// (D-122), or hand it back with `None`. For the render bench and
     /// demonstrations; the session should have no assists.
     SetAiDriver(Option<crate::ai::AiConfig>),
+    /// Start a drift-school drill (D-169), or stop it with `None`.
+    SetDrill(Option<crate::drift_school::Drill>),
     /// Add a computer-driven car beside the player's, or remove it.
     SetOpponent(Option<Box<Opponent>>),
     /// Unplug every device in software (true) or plug them back (false),
@@ -523,6 +525,7 @@ impl std::fmt::Debug for HostCommand {
             HostCommand::StartReplay { .. } => "StartReplay",
             HostCommand::StopReplay { .. } => "StopReplay",
             HostCommand::SetAiDriver(_) => "SetAiDriver",
+            HostCommand::SetDrill(_) => "SetDrill",
             HostCommand::SetOpponent(_) => "SetOpponent",
             HostCommand::SimulateUnplug(_) => "SimulateUnplug",
             HostCommand::SaveReplay { .. } => "SaveReplay",
@@ -556,6 +559,7 @@ struct Published {
     ghost_score: Option<f64>,
     ghost_delta_s: Option<f64>,
     ghost_setup: String,
+    drill: Option<(crate::drift_school::Drill, crate::drift_school::DrillState)>,
 }
 
 struct Shared {
@@ -590,6 +594,7 @@ impl Shared {
                 ghost_score: None,
                 ghost_delta_s: None,
                 ghost_setup: String::new(),
+                drill: None,
             }),
             status: Mutex::new(HostStatus {
                 ffb_enabled: true,
@@ -759,6 +764,11 @@ impl RealtimeHost {
         lock(&self.shared.published).ghost_delta_s
     }
 
+    /// The drift-school drill under way and where it stands (D-169).
+    pub fn drill(&self) -> Option<(crate::drift_school::Drill, crate::drift_school::DrillState)> {
+        lock(&self.shared.published).drill.clone()
+    }
+
     /// Setup the best lap was driven with, as canonical text (empty for
     /// the car as delivered or when there is no best lap).
     pub fn ghost_setup(&self) -> String {
@@ -906,6 +916,8 @@ struct SimThread {
     ghost: GhostRecorder,
     /// The best run through each judged drift zone (D-162).
     zone_ghosts: crate::zone_ghost::ZoneGhosts,
+    /// The drift-school drill under way (D-169).
+    drill: Option<crate::drift_school::DrillJudge>,
     /// Every counted lap kept as a verifiable record if it is among this
     /// computer's best (D-167).
     trials: crate::time_trial::TrialKeeper,
@@ -1031,6 +1043,7 @@ impl SimThread {
             },
             coach,
             zone_ghosts,
+            drill: None,
             trials,
             session,
             pipeline,
@@ -1189,6 +1202,10 @@ impl SimThread {
             }
             HostCommand::SetDirectSteering(enabled) => self.direct_steering = enabled,
             HostCommand::SetMatchRotation(on) => self.match_rotation = on,
+            HostCommand::SetDrill(drill) => {
+                let rate = self.session.tick_rate_hz();
+                self.drill = drill.map(|d| crate::drift_school::DrillJudge::new(d, rate));
+            }
             HostCommand::SetAiDriver(config) => {
                 self.ai = match config {
                     Some(c) => match crate::ai::AiDriver::new(self.session.track(), c) {
@@ -1488,6 +1505,9 @@ impl SimThread {
             None => None,
         };
         self.session.step(&frame);
+        if let Some(d) = self.drill.as_mut() {
+            d.observe(&crate::drift_school::DrillSample::of(&self.session));
+        }
         let solo = self.ai.is_none() && self.opponent.is_none();
         self.trials.observe(&self.session, frame, solo);
         self.last_frame = frame;
@@ -1728,6 +1748,7 @@ impl SimThread {
                 p.ghost_time_s = self.ghost.best().map_or(0.0, GhostLap::seconds);
                 p.ghost_delta_s = self.ghost.delta_s();
                 p.ghost_score = self.ghost.best().and_then(|b| b.drift_score);
+                p.drill = self.drill.as_ref().map(|d| (d.drill(), d.state().clone()));
                 if let Some(best) = self.ghost.best() {
                     if p.ghost_setup != best.setup {
                         p.ghost_setup.clone_from(&best.setup);

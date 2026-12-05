@@ -4848,3 +4848,31 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   105.914 s (-0.08 %), 104 % gave 110.273 s (+0.03 %) and 108 % gave 114.893
   s (+0.36 %), all within the 1 % asked for; the same seed gives the same
   lap. At level 0 nothing changes, so the pace table stands.
+
+## D-169 Drift school: three drills on the skidpad with live hints
+
+- **Where:** "Drift school" in the car and track menu, shown only with the
+  drift car selected (the car with a safe drift baseline, D-127, the
+  Kestrel RC). It starts the test track with a manual clutch (for the
+  kick) and a text panel: three drill buttons, the drill's brief, a live
+  hint, a progress bar and the pass mark.
+- **Judging lives in the core** (`drift_school.rs`), from what the car
+  already reports (body slip angle, yaw rate, throttle, steering, clutch,
+  speed); the panel only shows it:
+  - steady donut: hold 20 to 45 degrees for 10 s without a break; hints
+    such as "More throttle to swing the rear out", "Too much angle: ease
+    off the throttle", "Counter-steer earlier: turn into the slide";
+  - figure-8: 4 switches from a slide past 15 degrees to one past 15 the
+    other way within 1.5 s; hints on the lift, the throttle through the
+    switch and catching the new slide;
+  - clutch kick: 3 kicks from grip (under 5 degrees) at over 30 km/h,
+    clutch dipped and let snap back with the throttle down, the slide past
+    20 degrees within 1 s; hints on throttle and clutch speed.
+  All thresholds are this project's own, UNVERIFIED.
+- **Checked** (`tests/drift_school.rs`): the donut passes only after 10 s
+  held (9 s, a break and 9.999 s do not), with the hints as above; the
+  clutch kick counts kicks from grip and not one from a slide; the
+  figure-8 counted 4 switches on the computer's own drift laps of Harrow
+  (it took 270 s: the 1.5 s switch window is demanding).
+- Text only, no assets; nothing feeds back into the simulation.
+  `--drift-school-shot` takes a picture of the panel.
