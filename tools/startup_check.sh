@@ -8,11 +8,10 @@
 #   cold      the page cache dropped first (needs sudo), as after a reboot;
 #   throttled cold, and the game's reads limited to THROTTLE_MBPS through
 #             a cgroup (systemd-run, needs sudo): a slow disk, measured.
-# Fails if a warm Very Low run takes more than MAX_S, or more than MAX_MB of
-# RAM without Godot's own video memory count (on a runner with no GPU the
-# software renderer keeps video memory in the process, as D-128's memory
-# check allows for). The first run is a first launch, shaders compiled from
-# nothing on the software renderer: reported, not gated.
+# Fails if a warm Very Low run takes more than MAX_S, or the headless run
+# (the game with no renderer) more than MAX_MB of RAM; see the gate below.
+# The first run is a first launch, shaders compiled from nothing on the
+# software renderer: reported, not gated.
 #   tools/startup_check.sh DIR [PRESET] [RUNS]
 set -u
 dir=${1:?game folder}
@@ -64,7 +63,10 @@ run_once() {
                 -p "IOReadBandwidthMax=$(device) ${THROTTLE_MBPS}M" --) ;;
     esac
     t0=$(date +%s.%N)
-    "${prefix[@]}" "$exe" --resolution 1280x720 --audio-driver Dummy "${render[@]}" -- "--startup-bench=$preset" >"$log" 2>&1 &
+    local how=("${render[@]}")
+    # Headless: no renderer at all, for the game's own RAM (see the gate).
+    if [ "$kind" = headless ]; then how=(--headless); fi
+    "${prefix[@]}" "$exe" --resolution 1280x720 --audio-driver Dummy "${how[@]}" -- "--startup-bench=$preset" >"$log" 2>&1 &
     pid=$!
     line=""
     for _ in $(seq 1 1200); do
@@ -106,7 +108,7 @@ status=0
 echo "read limit device: $(device)"
 {
     echo "startup check: $exe, preset $preset; kind, launch to driving s, peak RAM without video MB, read from disk MB, peak RAM MB"
-    for kind in warm cold throttled; do
+    for kind in warm cold throttled headless; do
         for i in $(seq 1 "$runs"); do
             if [ "$kind" != warm ] && [ "$i" -gt 1 ]; then break; fi
             k=$kind
@@ -117,15 +119,28 @@ echo "read limit device: $(device)"
 } >"$out"
 cat "$out"
 
-# The gate: every warm run within the limits.
-if ! awk -v s="$MAX_S" -v m="$MAX_MB" '
+# The gate. Time: every warm run (after the first) within MAX_S. RAM: the
+# headless run within MAX_MB. With no GPU the runner renders on Mesa's
+# software renderer, whose own buffers, compiled shaders and threads add
+# well over 100 MB that no GPU machine has (D-160: 383 MB here against 213
+# MB on a real GPU); headless, the same game with no renderer, is the RAM
+# the game itself needs. The software-rendered RAM is reported, not gated.
+if ! awk -v s="$MAX_S" '
     $1 == "warm" && $2 == "failed" { bad++ }
-    $1 == "warm" && $2 ~ /^[0-9.]+$/ { n++; if ($2 + 0 > s + 0 || $3 + 0 > m + 0) bad++ }
+    $1 == "warm" && $2 ~ /^[0-9.]+$/ { n++; if ($2 + 0 > s + 0) bad++ }
     END { if (n == 0 || bad > 0) exit 1 }' "$out"; then
-    echo "FAIL: warm $preset launch to driving over $MAX_S s or RAM over $MAX_MB MB (or no run)" | tee -a "$out"
+    echo "FAIL: warm $preset launch to driving over $MAX_S s (or no run)" | tee -a "$out"
     status=1
 else
-    echo "ok: warm $preset within $MAX_S s and $MAX_MB MB" | tee -a "$out"
+    echo "ok: warm $preset launch to driving within $MAX_S s" | tee -a "$out"
+fi
+if ! awk -v m="$MAX_MB" '
+    $1 == "headless" && $2 ~ /^[0-9.]+$/ { n++; if ($5 + 0 > m + 0) bad++ }
+    END { if (n == 0 || bad > 0) exit 1 }' "$out"; then
+    echo "FAIL: $preset peak RAM (headless) over $MAX_MB MB (or no run)" | tee -a "$out"
+    status=1
+else
+    echo "ok: $preset peak RAM (headless) within $MAX_MB MB" | tee -a "$out"
 fi
 [ -n "${xvfb_pid:-}" ] && kill "$xvfb_pid" 2>/dev/null
 exit $status
