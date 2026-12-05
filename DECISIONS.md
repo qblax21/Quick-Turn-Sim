@@ -4737,3 +4737,24 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   The existing budget (D-115) still caps what the project ships at 10 MB.
 - **Before and after:** the export itself is unchanged by this (no file was
   shipping that should not); the zip stays at 20.4 MB on CI.
+
+## D-165 Tyre test rig and a read-only tyre page in the game
+
+- **`qts-sim tyre-rig`:** every compound swept as a flat-track machine
+  would, over slip angle (0 to 15 degrees) and slip ratio (0 to 0.3) at 3
+  loads (0.5, 1 and 1.5 of nominal), 3 tread temperatures (10 °C cold, 30 °C
+  the grip window's optimum, 90 °C past the fade's start) and 3 pressures
+  (0.9, 1 and 1.1 of nominal): 1,674 points per compound, through the same
+  Magic Formula and thermal model the car uses. Written to
+  `docs/tyres/rig/rig_ID.csv` (80 KB) and a plot `rig_ID.svg` (5 KB).
+  Peak friction at 30 °C and nominal load: lateral 1.21, longitudinal
+  1.27 (summer tyres). 10 °C gives 3.4 % less, 90 °C 20 % less (at 8
+  degrees). The values are PLACEHOLDER until checked against measured
+  data, as the tyre files say; the plots and the page say so too.
+- **Tyre page** (F11 while driving, read only): the car's front and rear
+  curves as the core works them out now, at each axle's load, tread
+  temperature and pressure, with each wheel's operating point as a dot on
+  them. Drawn, no assets; refreshed 15 times a second. `--tyre-page-shot`
+  takes a picture of it with the computer driving (no device opened).
+- **Checked** (`tests/tyre_rig.rs`): sweeps complete, no force at no slip,
+  a rising then levelling curve, and the most grip at the window's optimum.

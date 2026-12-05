@@ -25,6 +25,7 @@ const ChampionshipScreen := preload("res://scripts/championship.gd")
 const PauseMenu := preload("res://scripts/pause_menu.gd")
 const Results := preload("res://scripts/results.gd")
 const SoundPanel := preload("res://scripts/sound_panel.gd")
+const TyrePage := preload("res://scripts/tyre_page.gd")
 # Automatically saved session replays kept; older ones are deleted.
 const KEEP_SESSION_REPLAYS := 20
 # Sessions shorter than this are not kept, s.
@@ -249,6 +250,8 @@ func _ready() -> void:
 			_memory_check.call_deferred()
 		elif arg.begins_with("--title-shot="):
 			_title_shot.call_deferred(arg.get_slice("=", 1))
+		elif arg.begins_with("--tyre-page-shot="):
+			_tyre_page_shot.call_deferred(arg.get_slice("=", 1))
 		elif arg.begins_with("--ffb-meter-shot="):
 			_ffb_meter_shot.call_deferred(arg.get_slice("=", 1))
 
@@ -263,6 +266,20 @@ func _ffb_meter_shot(path: String) -> void:
 	await get_tree().create_timer(40.0).timeout
 	get_viewport().get_texture().get_image().save_png(path)
 	print("ffb meter shot saved: ", path, " suggested gain ", sim.status().get("suggested_gain", -1.0))
+	sim.stop_session()
+	get_tree().quit()
+
+
+# The computer drives Ridgeline with the tyre page open (D-165); a picture
+# after 25 s, then quit. No wheel is opened.
+func _tyre_page_shot(path: String) -> void:
+	self_testing = true
+	_start_driving("hatch_tern_gt", "ridgeline_circuit", false, false, "fanatec_csl_elite", "", false)
+	sim.set_ai_driver("grip", 0.9)
+	_toggle_tyre_page()
+	await get_tree().create_timer(25.0).timeout
+	get_viewport().get_texture().get_image().save_png(path)
+	print("tyre page shot saved: ", path)
 	sim.stop_session()
 	get_tree().quit()
 
@@ -736,8 +753,11 @@ func _startup_bench(preset: String) -> void:
 	var pm: Dictionary = sim.process_memory()
 	settings.values = kept
 	settings.save()
-	print("startup bench %s: menu at %d ms, car on track at %d ms after engine start, unix %.3f, RAM peak %.0f MB, %s" % [
-		preset, menu_ms, ready_ms, Time.get_unix_time_from_system(),
+	# Godot's own count of video memory (D-160): with a software renderer it
+	# sits in the process's RAM, so the check can take it out, as D-128's.
+	var video_mb := float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)) / 1048576.0
+	print("startup bench %s: menu at %d ms, car on track at %d ms after engine start, unix %.3f, video %.0f MB, RAM peak %.0f MB, %s" % [
+		preset, menu_ms, ready_ms, Time.get_unix_time_from_system(), video_mb,
 		float(pm.get("peak_working_set", 0)) / 1048576.0, warm_up_report])
 	await get_tree().create_timer(3.0).timeout
 	get_tree().quit(0)
@@ -1648,6 +1668,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			hud.toggle_ffb_meter()
 		KEY_F10:
 			_toggle_sound_panel()
+		KEY_F11:
+			_toggle_tyre_page()
 		KEY_F6:
 			hud.toggle_perf_overlay()
 		KEY_F7:
@@ -1703,6 +1725,22 @@ func _apply_suggested_gain() -> void:
 		settings.set_ffb(config.get("id", ""), "gain", snappedf(g, 0.01))
 		settings.save()
 		hud.flash("gain %.2f, for clipping under 2%% of a lap like this one" % g)
+
+
+# The tyre page (D-165), read only.
+var tyre_page = null
+
+
+func _toggle_tyre_page() -> void:
+	if tyre_page:
+		tyre_page.queue_free()
+		tyre_page = null
+		return
+	if not sim.is_running():
+		return
+	tyre_page = TyrePage.new()
+	tyre_page.setup(sim)
+	add_child(tyre_page)
 
 
 # Engine sound tuning (D-161), for the car being driven.

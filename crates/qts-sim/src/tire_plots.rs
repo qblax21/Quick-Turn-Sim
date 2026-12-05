@@ -30,6 +30,13 @@ pub struct Curves {
     pub combined: Vec<(f64, Vec<(f64, f64)>)>,
 }
 
+/// A neutral operating point (nominal pressure, best temperature, no
+/// camber) at a load, slip ratio and slip angle in degrees; for the tyre
+/// rig too (D-165).
+pub fn op_with(fz: f64, kappa: f64, alpha_deg: f64) -> Operating {
+    op(fz, kappa, alpha_deg)
+}
+
 fn op(fz: f64, kappa: f64, alpha_deg: f64) -> Operating {
     Operating {
         fz,

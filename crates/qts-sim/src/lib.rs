@@ -36,6 +36,7 @@ pub mod telemetry;
 pub mod tire_plots;
 pub mod track;
 pub mod tyre_log;
+pub mod tyre_rig;
 pub mod wheel_link;
 pub mod zone_ghost;
 
