@@ -576,6 +576,21 @@ fn cmd_trials(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
+/// Milliseconds for a fixed floating-point workload, best of 5 (D-164).
+fn calibrate_ms() -> f64 {
+    let mut best = f64::INFINITY;
+    for _ in 0..5 {
+        let t0 = std::time::Instant::now();
+        let mut x = 1.0f64;
+        for i in 0..2_000_000u32 {
+            x = (x * 1.000_000_1 + f64::from(i).sqrt()).sin() + 1.5;
+        }
+        std::hint::black_box(x);
+        best = best.min(t0.elapsed().as_secs_f64() * 1000.0);
+    }
+    best
+}
+
 fn cmd_tick_bench(args: &Args) -> Result<(), String> {
     use qts_sim::ai::{AiConfig, AiDriver};
     let root = data_root()?;
@@ -588,6 +603,11 @@ fn cmd_tick_bench(args: &Args) -> Result<(), String> {
         // has none, so the second drift run is Brackenfold Hill.
         ("brackenfold_hill", "drift", "coupe_kestrel_rc"),
     ];
+    // A fixed CPU workload timed in the same run (D-164): the budget compares
+    // tick times relative to it, since CI runners differ in speed by a
+    // third from one run to the next.
+    let cal_ms = calibrate_ms();
+    println!("calibration {cal_ms:.2} ms (fixed arithmetic workload, best of 5)");
     println!(
         "{:<18} {:<6} {:<17} {:>7} {:>8} {:>8} {:>8}",
         "track", "mode", "car", "ticks", "p50 us", "p99 us", "max us"
@@ -620,7 +640,7 @@ fn cmd_tick_bench(args: &Args) -> Result<(), String> {
             times[times.len() - 1]
         );
         println!(
-            "budget {track}_{mode} p50 {:.2} p99 {:.2}",
+            "budget {track}_{mode} p50 {:.2} p99 {:.2} cal {cal_ms:.3}",
             pct(0.5),
             pct(0.99)
         );

@@ -18,9 +18,13 @@ LIMIT = 1.10
 def parse(lines):
     out = {}
     for line in lines:
-        m = re.match(r"\s*budget\s+(\S+)\s+p50\s+([\d.]+)\s+p99\s+([\d.]+)", line)
+        m = re.match(r"\s*budget\s+(\S+)\s+p50\s+([\d.]+)\s+p99\s+([\d.]+)(?:\s+cal\s+([\d.]+))?", line)
         if m:
-            out[m.group(1)] = (float(m.group(2)), float(m.group(3)))
+            # Tick microseconds per millisecond of the calibration workload
+            # timed in the same run, so a faster or slower runner moves both
+            # alike (CI runners differ by a third from run to run).
+            cal = float(m.group(4)) if m.group(4) else 1.0
+            out[m.group(1)] = (float(m.group(2)) / cal, float(m.group(3)) / cal)
     return out
 
 
@@ -37,7 +41,8 @@ def main() -> int:
         print("FAIL: no budget lines from qts-sim tick-bench")
         return 1
     ok = True
-    print(f"{'run':<26} {'p50 us':>8} {'base':>8} {'p99 us':>8} {'base':>8} {'p99 change':>11}")
+    print("tick time per ms of the calibration workload:")
+    print(f"{'run':<26} {'p50':>8} {'base':>8} {'p99':>8} {'base':>8} {'p99 change':>11}")
     for run, (p50, p99) in sorted(now.items()):
         b = base.get(run)
         if b is None:
