@@ -56,6 +56,14 @@ jobs:
           ./target/release/qts-sim ffb-timing --seconds 5 | tee ffb_timing.txt
           awk '/^mean:/ { split($0, a, "force commands "); r = a[2] + 0; print "force commands", r, "Hz"; exit (r >= 360 ? 0 : 1) }' ffb_timing.txt
 
+      # Physics tick time (D-164): 3 laps of Harrow and Ridgeline, grip and
+      # drift, one thread; fails if a p99 regresses more than 10 % over
+      # tools/tick_budget.txt (measured on this runner).
+      - name: Tick-time budget
+        if: runner.os == 'Linux'
+        shell: bash
+        run: ./target/release/qts-sim tick-bench --laps 3 | python3 tools/tick_budget.py tools/tick_budget.txt
+
       - name: Hash sequences
         shell: bash
         run: |

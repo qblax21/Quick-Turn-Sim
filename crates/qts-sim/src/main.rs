@@ -88,6 +88,7 @@ Commands:
                                          attached controllers and time the reads
   ffb-test --device ID [--seconds N] [--amplitude A]
   ffb-timing [--ffb PRESET] [--device-rate HZ] [--seconds N]   force-feedback timing on the null device (D-155)
+  tick-bench [--laps N]   physics tick time p50/p99, grip and drift on Harrow and Ridgeline (D-164)
                                          send a slow sine to a device
 ";
 
@@ -508,6 +509,61 @@ fn cmd_pace_check(args: &Args) -> Result<(), String> {
             } else {
                 ""
             }
+        );
+    }
+    Ok(())
+}
+
+/// Physics tick time for CI's budget (D-164): the computer drives `--laps`
+/// laps (default 3) of Harrow and Ridgeline, in grip and in drift mode, on
+/// this one thread, and each tick (the physics step only, not the driver)
+/// is timed. Prints p50 and p99 per run and one `budget` line each, which
+/// tools/tick_budget.py compares with tools/tick_budget.txt.
+fn cmd_tick_bench(args: &Args) -> Result<(), String> {
+    use qts_sim::ai::{AiConfig, AiDriver};
+    let root = data_root()?;
+    let laps = args.number("laps", 3.0)? as u32;
+    let runs = [
+        ("harrow_drift_park", "grip", "hatch_tern_gt"),
+        ("harrow_drift_park", "drift", "coupe_kestrel_rc"),
+        ("ridgeline_circuit", "grip", "hatch_tern_gt"),
+        ("ridgeline_circuit", "drift", "coupe_kestrel_rc"),
+    ];
+    println!(
+        "{:<18} {:<6} {:<17} {:>7} {:>8} {:>8} {:>8}",
+        "track", "mode", "car", "ticks", "p50 us", "p99 us", "max us"
+    );
+    for (track, mode, car) in runs {
+        let mut s = Session::from_data(&root, car, track, AiDriver::session_config())?;
+        let config = if mode == "drift" {
+            AiConfig::drift(0.85)
+        } else {
+            AiConfig::grip(0.8)
+        };
+        let mut ai = AiDriver::new(s.track(), config)?;
+        let rate = f64::from(s.tick_rate_hz());
+        let limit = (f64::from(laps + 1) * 200.0 * rate) as u64;
+        let mut times: Vec<f64> = Vec::with_capacity(limit as usize / 2);
+        let start = s.tick();
+        while s.timing().runs + s.timing().invalid_runs < laps + 1 && s.tick() - start < limit {
+            let f = ai.frame(&s);
+            let t0 = std::time::Instant::now();
+            s.step(&f);
+            times.push(t0.elapsed().as_secs_f64() * 1e6);
+        }
+        times.sort_by(f64::total_cmp);
+        let pct = |p: f64| times[((times.len() - 1) as f64 * p).round() as usize];
+        println!(
+            "{track:<18} {mode:<6} {car:<17} {:>7} {:>8.1} {:>8.1} {:>8.1}",
+            times.len(),
+            pct(0.5),
+            pct(0.99),
+            times[times.len() - 1]
+        );
+        println!(
+            "budget {track}_{mode} p50 {:.2} p99 {:.2}",
+            pct(0.5),
+            pct(0.99)
         );
     }
     Ok(())
@@ -1915,6 +1971,7 @@ fn main() -> ExitCode {
         "input-read" => cmd_input_read(&args).map(|()| true),
         "ffb-test" => cmd_ffb_test(&args).map(|()| true),
         "ffb-timing" => cmd_ffb_timing(&args).map(|()| true),
+        "tick-bench" => cmd_tick_bench(&args).map(|()| true),
         "" | "help" | "--help" | "-h" => {
             println!("{PRODUCT_NAME} headless simulator\n\n{USAGE}");
             Ok(true)
