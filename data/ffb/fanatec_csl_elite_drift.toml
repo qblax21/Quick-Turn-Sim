@@ -41,3 +41,4 @@ drift_counter_max_nm = { value = 1.5, source = "D-166: a quarter of the base's t
 limit_lightening = { value = 0.35, source = "D-166: a third lighter past the peak, clear without dropping the wheel; judgement", confidence = "placeholder" }
 limit_slip_start_rad = { value = 0.12, source = "D-166: about 7 degrees, near the peak of the placeholder tyres' lateral force (tyre rig, D-165)", confidence = "placeholder" }
 limit_slip_range_rad = { value = 0.10, source = "D-166: full lightening about 6 degrees further on", confidence = "placeholder" }
+surface_rumble_nm = { value = 0.3, source = "D-170: a loose surface's rumble at full strength, about 5 % of the base; judgement, not tried on a wheel", confidence = "placeholder" }

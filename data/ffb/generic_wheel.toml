@@ -30,3 +30,4 @@ device_update_rate_hz = { value = 250.0, source = "cautious rate for an unknown 
 clutch_shudder_nm = { value = 0.3, source = "a light cue against the 1.0 N.m detail ceiling; not tuned", confidence = "placeholder" }
 gear_grind_nm = { value = 0.4, source = "a light cue against the 1.0 N.m detail ceiling; not tuned", confidence = "placeholder" }
 min_force = { value = 0.0, source = "off by default; raise it only if small forces disappear into the base's own friction", confidence = "placeholder" }
+surface_rumble_nm = { value = 0.2, source = "D-170: a loose surface's rumble at full strength, about 5 % of the base; judgement, not tried on a wheel", confidence = "placeholder" }

@@ -13,3 +13,4 @@ rolling_resistance_add = { value = 0.05, source = "UNVERIFIED: rolling resistanc
 plough_coefficient = { value = 0.1, source = "less than the soft verge (0.18): turf holds the soil together; a guess", confidence = "placeholder" }
 roughness_amplitude_m = { value = 0.01, source = "UNVERIFIED: tussocks and ruts of about a centimetre under mown grass", confidence = "placeholder" }
 roughness_wavelength_m = { value = 1.2, source = "UNVERIFIED: a guess", confidence = "placeholder" }
+ffb_rumble = { value = 0.35, source = "D-170: a light rumble; judgement", confidence = "placeholder" }

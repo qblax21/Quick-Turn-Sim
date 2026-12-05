@@ -632,6 +632,16 @@ pub fn ffb_input(session: &Session, device_angle_rad: Option<f64>) -> FfbInput {
         lock_angle_rad: Some(session.car().params().steering.max_wheel_angle_rad),
         rear_axle_slip_rad: rear_axle_slip(session),
         front_slip_rad: 0.5 * (out.wheels[0].slip_angle.abs() + out.wheels[1].slip_angle.abs()),
+        // Loose-surface rumble under the fronts, up from rest by 5 m/s.
+        surface_rumble: 0.5
+            * (0..2)
+                .map(|i| {
+                    surfaces
+                        .get(usize::from(out.wheels[i].surface_index))
+                        .map_or(0.0, |s| s.ffb_rumble)
+                })
+                .sum::<f64>()
+            * (out.speed / 5.0).clamp(0.0, 1.0),
     }
 }
 
