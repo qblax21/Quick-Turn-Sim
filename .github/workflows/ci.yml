@@ -62,7 +62,9 @@ jobs:
       - name: Tick-time budget
         if: runner.os == 'Linux'
         shell: bash
-        run: ./target/release/qts-sim tick-bench --laps 3 | python3 tools/tick_budget.py tools/tick_budget.txt
+        run: |
+          set -o pipefail
+          ./target/release/qts-sim tick-bench --laps 3 | python3 tools/tick_budget.py tools/tick_budget.txt
 
       - name: Hash sequences
         shell: bash
