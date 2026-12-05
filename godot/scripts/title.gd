@@ -8,6 +8,7 @@ signal championship_requested
 signal replays_requested
 signal controls_requested
 signal settings_requested
+signal records_requested
 
 var sim
 
@@ -47,7 +48,7 @@ func _ready() -> void:
 	var drive := _button("Drive", 56, 24)
 	drive.pressed.connect(func() -> void: drive_requested.emit())
 	box.add_child(drive)
-	for entry in [["Championship", championship_requested], ["Replays", replays_requested], ["Controls and wheel", controls_requested], ["Settings", settings_requested]]:
+	for entry in [["Championship", championship_requested], ["Replays", replays_requested], ["Time-trial records", records_requested], ["Controls and wheel", controls_requested], ["Settings", settings_requested]]:
 		var b := _button(entry[0], 44, 18)
 		var sig: Signal = entry[1]
 		b.pressed.connect(func() -> void: sig.emit())

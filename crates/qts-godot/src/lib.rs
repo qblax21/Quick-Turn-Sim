@@ -1497,6 +1497,43 @@ impl SimBridge {
         vd! { "axles" => axles, "points" => points, "placeholder" => true }
     }
 
+    /// The local time-trial board for a car and track (D-167), fastest
+    /// first: `{time, bytes, verified (1 yes, 0 rejected, -1 not yet),
+    /// path}`.
+    #[func]
+    fn trial_board(&self, car: GString, track: GString) -> Array<VarDictionary> {
+        let mut out = Array::new();
+        let Some(dir) = self.records_dir() else {
+            return out;
+        };
+        for e in qts_sim::time_trial::board(&dir.join(format!("{car}__{track}"))) {
+            out.push(&vd! {
+                "time" => e.lap_s,
+                "bytes" => e.bytes as i64,
+                "verified" => match e.verified { Some(true) => 1i64, Some(false) => 0, None => -1 },
+                "path" => gstr(&e.path.display().to_string()),
+            });
+        }
+        out
+    }
+
+    /// Checks every record of a car and track not yet checked, by
+    /// re-simulating it headless on a thread of its own (D-167); the board
+    /// shows each result as it lands.
+    #[func]
+    fn trial_verify(&self, car: GString, track: GString) -> bool {
+        let (Some(dir), Some(root)) = (self.records_dir(), self.root.clone()) else {
+            return false;
+        };
+        let entries = qts_sim::time_trial::board(&dir.join(format!("{car}__{track}")));
+        std::thread::spawn(move || {
+            for e in entries.iter().filter(|e| e.verified.is_none()) {
+                let _ = qts_sim::time_trial::verify_file(&root, &e.path);
+            }
+        });
+        true
+    }
+
     /// One byte per cone: 1 if it has been knocked down.
     #[func]
     fn cones_down(&self) -> PackedByteArray {
@@ -2678,6 +2715,16 @@ mod tests {
         assert!((q.y - h.sin() as f32).abs() < 1e-6);
         assert!(q.x.abs() < 1e-6 && q.z.abs() < 1e-6);
         assert!((q.w - h.cos() as f32).abs() < 1e-6);
+    }
+}
+
+impl SimBridge {
+    /// Where time-trial records live: beside the ghosts (D-167).
+    fn records_dir(&self) -> Option<std::path::PathBuf> {
+        self.ghost_dir
+            .as_ref()
+            .and_then(|d| d.parent())
+            .map(|d| d.join("records"))
     }
 }
 

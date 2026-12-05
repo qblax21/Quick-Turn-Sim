@@ -4788,3 +4788,37 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   past the fronts' peak the steering torque was x0.65 of the same preset
   without the cue.
 - **Tick time:** a square root, an arctangent and a few products per tick.
+
+## D-167 Verified time trial: compact lap records, checked by re-simulation; local board
+
+- **Record** (`time_trial.rs`, `.qtr`): one counted lap driven alone (not
+  by the computer, no other car on track): the session header (car, track,
+  setup, data hash, build), the state at the lap's start, every tick's
+  inputs through it, a state hash every 250 ticks and the lap time claimed.
+  Inputs are stored per field as the change of the change from one tick to
+  the next, as zigzag varints, then deflated (`miniz_oxide`, pure Rust,
+  added for this); so is the snapshot.
+- **Size:** a 110.5 s Ridgeline lap is 32.5 KB when the inputs arrive at
+  60 Hz and are ramped between, as a player's do through the host; 52.9 KB
+  for the computer's inputs, which change every tick (the worst case). A
+  full replay of the same lap is about 1.4 MB.
+- **Verifier** (`verify`, `qts-sim trial-verify`): rebuilds the session
+  from the header (same data hash and build, or rejected), restores the
+  start state, re-simulates every input headless, compares every hash and
+  requires the inputs to drive exactly one counted lap of exactly the time
+  claimed. Checked (`tests/time_trial.rs`): the lap verifies (442
+  checkpoints); one steering input changed half way is rejected at the
+  next checkpoint ("state differs ... at tick 55500"); a time 0.5 s faster
+  typed in is rejected ("the inputs drive a 110.537 s lap").
+- **Local board:** the host keeps each counted solo lap among this
+  computer's 10 best per car and track in `user://records/CAR__TRACK/`.
+  The title menu's "Time-trial records" lists them with their size and
+  whether they have been checked; "Check records" re-simulates the
+  unchecked ones on a thread of their own. `qts-sim trials DIR` lists a
+  folder.
+- **Online:** docs/ONLINE_BOARD.md: a server checks records with the same
+  verifier and no live netcode; it notes what this does not stop (an
+  edited start state, bots, a modified build).
+- **Tick time:** mean 80.2 to 80.9 µs without the keeper, 80.3 to 81.7 µs
+  with it (`qts-sim bench`, interleaved runs); it hashes the state every
+  250 ticks while a lap runs.

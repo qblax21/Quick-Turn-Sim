@@ -152,6 +152,10 @@ sees in the demo is described in `DEMO.md`.
 - **Wheel wizard** (D-159): now includes an H-pattern shifter step with a
   test-shift readout, and can be re-run from Settings; gamepad steering is
   limited near the grip limit at speed. Not tried on real hardware.
+- **Verified time trial** (D-167): each solo lap among your 10 best is
+  kept as a ~32 KB record of its inputs; re-simulating it headless
+  rejects an edited input or time. Local board on the title menu;
+  docs/ONLINE_BOARD.md for a server.
 - **Drift force feedback** (D-166): a `fanatec_csl_elite_drift` preset
   pulls toward counter-steer as the rear slides and lightens past the
   fronts' peak; the wheel follows a switch within 65 ms. Not tried on the

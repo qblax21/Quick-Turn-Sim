@@ -33,6 +33,7 @@ pub mod session;
 pub mod setup;
 pub mod tandem;
 pub mod telemetry;
+pub mod time_trial;
 pub mod tire_plots;
 pub mod track;
 pub mod tyre_log;

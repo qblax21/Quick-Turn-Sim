@@ -906,6 +906,9 @@ struct SimThread {
     ghost: GhostRecorder,
     /// The best run through each judged drift zone (D-162).
     zone_ghosts: crate::zone_ghost::ZoneGhosts,
+    /// Every counted lap kept as a verifiable record if it is among this
+    /// computer's best (D-167).
+    trials: crate::time_trial::TrialKeeper,
     ai: Option<crate::ai::AiDriver>,
     opponent: Option<Box<Opponent>>,
     opponent_prev: Option<RenderPose>,
@@ -1004,6 +1007,14 @@ impl SimThread {
             .and_then(|p| p.parent())
             .map(|d| d.join("zones"));
         let zone_ghosts = crate::zone_ghost::ZoneGhosts::new(&session, zone_dir.as_deref());
+        // Time-trial records beside the ghosts, in `records` (D-167).
+        let record_dir = options
+            .ghost_path
+            .as_ref()
+            .and_then(|p| p.parent())
+            .and_then(|d| d.parent())
+            .map(|d| d.join("records"));
+        let trials = crate::time_trial::TrialKeeper::new(&session, record_dir.as_deref());
         Self {
             drift,
             tandem: None,
@@ -1020,6 +1031,7 @@ impl SimThread {
             },
             coach,
             zone_ghosts,
+            trials,
             session,
             pipeline,
             options,
@@ -1476,6 +1488,8 @@ impl SimThread {
             None => None,
         };
         self.session.step(&frame);
+        let solo = self.ai.is_none() && self.opponent.is_none();
+        self.trials.observe(&self.session, frame, solo);
         self.last_frame = frame;
         let stepped = Instant::now();
         if self.direct.is_some() {
