@@ -22,10 +22,12 @@ text never says "realistic" or "accurate".
 
 ## About this game
 
-**Buy it once. Every improvement after that is free.** Quick Turn Sim has
-no subscription and no paid add-ons, and there never will be. If you want
-to help fund development, there is an optional donation link; it unlocks
-nothing.
+### Buy once
+
+One price gets you the whole game and everything added to it later:
+every future car, every track, every update. No subscription. No paid
+DLC, ever. If you want to support development, there is an optional
+donation link; it unlocks nothing.
 
 **Physics first.**
 - The simulation runs at a fixed 1000 steps a second on its own thread
