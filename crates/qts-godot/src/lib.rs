@@ -883,6 +883,11 @@ impl SimBridge {
                 "angle" => z.angle,
                 "style" => z.style,
                 "penalty" => z.penalty.is_some(),
+                "penalty_text" => gstr(&z.penalty.as_ref().map(|p| format!("{p:?}")).unwrap_or_default()),
+                "entry_kmh" => z.entry_speed_m_s * 3.6,
+                "mean_angle" => z.mean_angle_deg,
+                "max_angle" => z.max_angle_deg,
+                "transition" => z.transition,
                 "text" => gstr(&z.describe()),
             }
         };

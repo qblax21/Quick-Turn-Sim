@@ -71,6 +71,16 @@ static func _parts(z: Dictionary) -> String:
 	return "line %2.0f  angle %2.0f  style %2.0f" % [z.line * 40.0, z.angle * 40.0, z.style * 20.0]
 
 
+# The zone just driven, in numbers (D-162): entry speed, mean and largest
+# angle, line, how cleanly the slide was there from the start, and any
+# penalty.
+static func _breakdown(z: Dictionary) -> String:
+	var tail: String = ("  PENALTY " + str(z.get("penalty_text", ""))) if z.get("penalty", false) else ""
+	return "  in %3.0f km/h  angle %2.0f mean %2.0f max  line %3.0f%%  transition %3.0f%%%s" % [
+		z.get("entry_kmh", 0.0), z.get("mean_angle", 0.0), z.get("max_angle", 0.0),
+		z.get("line", 0.0) * 100.0, z.get("transition", 0.0) * 100.0, tail]
+
+
 func update_from(d: Dictionary) -> void:
 	visible = d.get("active", false)
 	if not visible:
@@ -81,6 +91,7 @@ func update_from(d: Dictionary) -> void:
 	if d.get("has_last_zone", false):
 		var z: Dictionary = d.last_zone
 		lines.append("%s  %3.0f   %s" % [z.name, z.total, "penalty" if z.penalty else _parts(z)])
+		lines.append(_breakdown(z))
 	if d.get("zones_so_far", 0) > 0:
 		lines.append("lap so far %4.1f  (%d corners)" % [d.lap_so_far, d.zones_so_far])
 	# Tandem (D-137): chasing the computer's lead car.

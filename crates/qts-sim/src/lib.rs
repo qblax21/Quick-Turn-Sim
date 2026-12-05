@@ -37,6 +37,7 @@ pub mod tire_plots;
 pub mod track;
 pub mod tyre_log;
 pub mod wheel_link;
+pub mod zone_ghost;
 
 pub use data::{DataError, DataRoot};
 pub use session::{Session, SessionAssets, SessionConfig, Timing};

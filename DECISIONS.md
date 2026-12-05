@@ -4694,3 +4694,24 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   -12.6 LUFS integrated, peak about -1 dBFS.
 - Not done by ear: nobody has listened to it; the values are reasoned, not
   tuned.
+
+## D-162 Drift run breakdown after each zone, and a ghost of the best run per zone
+
+- **Breakdown:** each judged zone now also records the entry speed, the
+  largest slip angle and a transition measure (the share of the zone's
+  first fifth spent already sliding: 1 for a slide carried through the
+  switch from the corner before, low for one that straightened and had to
+  be started again). Under the drift readout the zone just driven shows
+  "in N km/h, angle mean/max, line %, transition %" and any penalty.
+- **Zone ghosts** (`zone_ghost.rs`): while a zone is judged the car's pose
+  is kept 25 times a second (capped at 400 poses, 16 s). A zone closed with
+  no penalty and a better score than the zone's best becomes its ghost,
+  saved beside the lap ghost in `ghosts/zones/CAR__TRACK__ZONE.zghost`.
+  Inside a zone with a best run, the ghost shown is that run, started at
+  the zone's entry; elsewhere the lap ghost as before.
+- **Checked** (`tests/zone_ghost.rs`): the computer drifts a lap of Harrow
+  and of Brackenfold Hill twice; every zone gets a breakdown (entry 37 to
+  51 km/h, max angle 13 to 43 degrees), ghosts are written for all 20
+  zones at 8.7 to 48 KB each (under 50 KB), and the two runs make the same
+  ghost files byte for byte.
+- Presentation only; nothing feeds back into the simulation.
