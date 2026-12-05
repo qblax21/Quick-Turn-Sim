@@ -152,6 +152,10 @@ sees in the demo is described in `DEMO.md`.
 - **Wheel wizard** (D-159): now includes an H-pattern shifter step with a
   test-shift readout, and can be re-run from Settings; gamepad steering is
   limited near the grip limit at speed. Not tried on real hardware.
+- **Computer difficulty** (D-168): in the championship the computer aims at
+  100 to 110 % of your best lap, with human mistakes (lock-ups, missed
+  apexes, running wide, early lifts) that grow as it eases; within 1 % of
+  the target at 100, 104 and 108 %.
 - **CI budgets** (D-160, D-164), on the Linux runner: Very Low launch to
   driving 1.7 to 2.0 s warm, 2.2 s cold cache, 7.6 s with reads held to
   20 MB/s (gate 4 s warm); 102 MB peak RAM headless (gate 300 MB; 382 to

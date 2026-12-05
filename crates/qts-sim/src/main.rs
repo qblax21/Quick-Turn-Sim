@@ -677,7 +677,10 @@ fn cmd_ai(args: &Args) -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .with_setup(&setup)?;
     let mut session = Session::new(assets, AiDriver::session_config())?;
-    let mut ai = AiDriver::new(session.track(), config)?;
+    // Human mistakes (D-168): --mistakes 0 to 1, --seed N.
+    let mistakes = args.number("mistakes", 0.0)?;
+    let seed = args.number("seed", 1.0)? as u64;
+    let mut ai = AiDriver::new(session.track(), config)?.with_mistakes(mistakes, seed);
     // --ahead M starts the car M metres along its line, as the game's tandem
     // lead does (D-122); a replay records that start.
     let ahead = args.number("ahead", 0.0)?;
@@ -726,7 +729,10 @@ fn cmd_ai(args: &Args) -> Result<(), String> {
     if let Some(note) = &run.coach {
         println!("coach: {note}");
     }
-    println!("{:.1} s driven, {} resets", run.seconds, ai.resets);
+    println!(
+        "{:.1} s driven, {} resets, {} mistakes",
+        run.seconds, ai.resets, ai.mistakes_made
+    );
     if let (Some(rec), Some(path)) = (recorder, args.text("replay")) {
         let replay = rec.finish();
         std::fs::write(path, replay.to_bytes()).map_err(|e| format!("{path}: {e}"))?;

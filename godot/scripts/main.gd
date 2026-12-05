@@ -68,6 +68,8 @@ var session_car := ""
 var champ_index := -1
 var champ_kind := ""
 var champ_pace := 0.85
+# Human mistakes of the race's computer car, 0 to 1 (D-168).
+var champ_mistakes := 0.0
 var champ_note := ""
 var champ_screen
 # The tandem battle (D-142): on, this session's run recorded, when the next
@@ -1016,7 +1018,8 @@ func _show_championship(result_text: String) -> void:
 	add_child(champ_screen)
 
 
-func _start_championship_event(index: int, car_id: String, pace: float, note: String) -> void:
+func _start_championship_event(index: int, car_id: String, pace: float, note: String, mistakes: float = 0.0) -> void:
+	champ_mistakes = mistakes
 	var event: Dictionary = sim.championship().events[index]
 	var device := ""
 	# A check (the computer driving) never opens a real wheel: it would turn
@@ -1596,6 +1599,7 @@ func _add_computer_car(info: Dictionary) -> void:
 	if champ_index >= 0 and champ_kind == "race":
 		# D-139: grip laps beside you, racing over the event's laps.
 		var laps: int = sim.championship().events[champ_index].laps
+		sim.set_opponent_mistakes(champ_mistakes)
 		if not sim.set_race_opponent(session_car, champ_pace, laps):
 			push_warning("championship race: " + sim.last_error())
 			return

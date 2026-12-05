@@ -223,6 +223,70 @@ impl PaceTable {
     }
 }
 
+/// The computer's difficulty (D-168): a target lap as a share of the
+/// player's best on this car and track, the pace that drives it and how
+/// often it makes human mistakes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Difficulty {
+    /// The lap time aimed at, s.
+    pub target_s: f64,
+    /// Pace to drive at.
+    pub pace: f64,
+    /// Mistake level, 0 to 1.
+    pub mistakes: f64,
+    /// True when the target is outside the pace table's steady range.
+    pub clamped: bool,
+}
+
+/// Mistakes at the slider's slowest setting and none at 100 % (D-168):
+/// the closer the computer is asked to come to the player's best, the
+/// fewer it makes.
+pub const DIFFICULTY_MAX_PERCENT: f64 = 110.0;
+/// Share of a lap that mistakes at level 1 cost (D-168), measured with
+/// `qts-sim ai --mistakes 1` on the Tern GT at Ridgeline over seeds 1, 2, 3
+/// and 7: 0.0 to 1.3 % (mean 0.67 %) at pace 0.75, 0.15 to 0.8 % (mean
+/// 0.54 %) at pace 0.85.
+pub const MISTAKE_LOSS_SHARE: f64 = 0.006;
+
+/// The difficulty for a target of `percent` of `best_s` (100 to 110).
+pub fn difficulty(
+    table: &PaceTable,
+    car: &str,
+    track: &str,
+    best_s: f64,
+    percent: f64,
+) -> Option<Difficulty> {
+    let percent = percent.clamp(95.0, DIFFICULTY_MAX_PERCENT);
+    let mistakes = ((percent - 100.0) / (DIFFICULTY_MAX_PERCENT - 100.0)).clamp(0.0, 1.0);
+    let target_s = best_s * percent / 100.0;
+    // Mistakes cost time: aim the clean pace that much faster.
+    let fit = table.pace_for(car, track, target_s * (1.0 - MISTAKE_LOSS_SHARE * mistakes))?;
+    Some(Difficulty {
+        target_s,
+        pace: fit.pace,
+        mistakes,
+        clamped: fit.clamped,
+    })
+}
+
+/// [`measure_lap`] with human mistakes (D-168) at `mistakes`, seeded.
+pub fn measure_lap_with(
+    root: &DataRoot,
+    car: &str,
+    track: &str,
+    pace: f64,
+    mistakes: f64,
+    seed: u64,
+) -> Result<Option<f64>, String> {
+    let mut s = Session::from_data(root, car, track, AiDriver::session_config())?;
+    let mut ai = AiDriver::new(s.track(), AiConfig::grip(pace))?.with_mistakes(mistakes, seed);
+    let run = run_laps(&mut s, &mut ai, 2, 400.0);
+    Ok(match run.laps.get(1) {
+        Some(&(t, true, _)) if ai.resets == 0 => Some(t),
+        _ => None,
+    })
+}
+
 /// Measures the computer's timed lap at `pace` (an out lap from the
 /// standing start, then one timed lap). `None` when it did not finish the
 /// lap inside the limits or needed a reset.

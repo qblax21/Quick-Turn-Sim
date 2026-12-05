@@ -5,7 +5,7 @@ extends CanvasLayer
 # lap on each track. Points, timing and the pace table live in the core;
 # this screen only shows them. Progress is saved on this computer.
 
-signal start_requested(index: int, car_id: String, pace: float, note: String)
+signal start_requested(index: int, car_id: String, pace: float, note: String, mistakes: float)
 signal back_requested
 
 var sim
@@ -16,6 +16,9 @@ var car_list: OptionButton
 var pace_slider: HSlider
 var pace_label: Label
 var match_box: CheckBox
+# Difficulty (D-168): the computer's target as a share of my best lap.
+var percent_slider: HSlider
+var percent_label: Label
 var pace_note: Label
 var start_button: Button
 
@@ -111,6 +114,18 @@ func _ready() -> void:
 	pace_label = Label.new()
 	pace_row.add_child(pace_label)
 	_row(box, "Computer pace", pace_row)
+	var percent_row := HBoxContainer.new()
+	percent_slider = HSlider.new()
+	percent_slider.min_value = 100.0
+	percent_slider.max_value = 110.0
+	percent_slider.step = 0.5
+	percent_slider.value = settings.get_value("championship/percent")
+	percent_slider.custom_minimum_size = Vector2(260, 0)
+	percent_slider.value_changed.connect(func(_v: float) -> void: _describe_pace())
+	percent_row.add_child(percent_slider)
+	percent_label = Label.new()
+	percent_row.add_child(percent_label)
+	_row(box, "Difficulty: % of my best lap", percent_row)
 	pace_note = Label.new()
 	pace_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pace_note.add_theme_font_size_override("font_size", 14)
@@ -190,18 +205,23 @@ func _pace() -> Array:
 	var best: float = sim.championship_best_lap(_car(), e.track)
 	if best <= 0.0:
 		return [manual, "No best lap of yours on this car and track yet, so the slider's pace is used. A clean race lap here sets one."]
-	var fit: Dictionary = sim.ai_pace_for(_car(), e.track, best)
+	# Difficulty (D-168): a target of this share of my best, with human
+	# mistakes that grow as it eases (none at 100 %).
+	var fit: Dictionary = sim.ai_difficulty(_car(), e.track, best, percent_slider.value)
 	if not fit.get("ok", false):
 		return [manual, "No pace table for this car and track; the slider's pace is used."]
-	var note := "Matched to your best lap, %s: pace %.2f, which the pace table puts at %s." % [_clock(best), fit.pace, _clock(fit.predicted)]
+	var note := "Aiming at %.1f %% of your best lap, %s: %s, pace %.2f, with %s." % [
+		percent_slider.value, _clock(best), _clock(fit.target), fit.pace,
+		"no mistakes" if fit.mistakes <= 0.0 else "some human mistakes (%.0f %% of the most)" % (fit.mistakes * 100.0)]
 	if fit.clamped:
-		note += " Your lap is outside what the table covers, so this is its nearest point."
-	return [fit.pace, note]
+		note += " That is outside what the pace table covers, so this is its nearest point."
+	return [fit.pace, note, fit.mistakes]
 
 
 func _describe_pace() -> void:
 	var p := _pace()
 	pace_label.text = "%.2f" % pace_slider.value
+	percent_label.text = "%.1f %%" % percent_slider.value
 	pace_note.text = p[1]
 
 
@@ -214,13 +234,14 @@ func _on_start() -> void:
 	# An event with its own car (D-146) is driven in it, whatever the list
 	# says.
 	var car: String = state.events[state.next].get("car", "")
-	start_requested.emit(state.next, car if car != "" else _car(), p[0], p[1])
+	start_requested.emit(state.next, car if car != "" else _car(), p[0], p[1], p[2] if p.size() > 2 else 0.0)
 
 
 func _remember() -> void:
 	settings.set_value("menu/car", _car())
 	settings.set_value("championship/pace", pace_slider.value)
 	settings.set_value("championship/match_best", match_box.button_pressed)
+	settings.set_value("championship/percent", percent_slider.value)
 	settings.save()
 
 

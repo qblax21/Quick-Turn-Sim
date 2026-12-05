@@ -47,6 +47,8 @@ const DEFAULTS := {
 	"ffb/wheel_model": "",
 	"ffb/match_rotation": true,
 	"input/wizard_done": false,
+	# The championship computer's target, % of my best lap (D-168).
+	"championship/percent": 104.0,
 	# Gamepad steering limited near the grip limit at speed (D-159).
 	"input/pad_speed_steer": true,
 }

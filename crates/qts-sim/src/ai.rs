@@ -221,7 +221,40 @@ pub struct AiDriver {
     pub rival: Option<Rival>,
     /// Half the road's width, m.
     road_half: f64,
+    /// Human mistakes (D-168): how often, 0 none to 1 at most, the seeded
+    /// generator that decides, the corners (apex points of its line), the
+    /// last corner decided on, and the mistake under way, if any.
+    mistakes: f64,
+    rng: crate::drivers::Rng,
+    corners: Vec<usize>,
+    rolled: Option<usize>,
+    active: Option<(Mistake, usize)>,
+    /// Running total of the chance per corner; a mistake each time it
+    /// passes 1, so their number is steady and only where they fall is
+    /// random.
+    due: f64,
+    /// Mistakes made so far (D-168).
+    pub mistakes_made: u32,
 }
+
+/// A human mistake the grip driver can make at a corner (D-168).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mistake {
+    /// Too much brake on the way in: the wheels lock briefly.
+    LockUp,
+    /// Turns in late and misses the apex by a car's width.
+    MissedApex,
+    /// Carries too much speed in and runs wide on the way out.
+    Wide,
+    /// Lifts off the throttle too early, well before the braking point.
+    EarlyLift,
+}
+
+/// Chance of a mistake at each corner at mistake level 1 (D-168).
+/// UNVERIFIED, this project's own: about four a lap of Ridgeline.
+const MISTAKE_CHANCE: f64 = 0.4;
+/// How far before a corner's apex the dice are rolled, m.
+const MISTAKE_LOOKAHEAD_M: f64 = 150.0;
 
 impl AiDriver {
     /// The session settings it drives with: no assists of any kind.
@@ -283,9 +316,100 @@ impl AiDriver {
             speed_scale: 1.0,
             rival: None,
             road_half: half_width,
+            mistakes: 0.0,
+            rng: crate::drivers::Rng::new(1),
+            corners: Vec::new(),
+            rolled: None,
+            active: None,
+            due: 0.0,
+            mistakes_made: 0,
         };
         ai.plan_speeds();
         Ok(ai)
+    }
+
+    /// The same driver making human mistakes (D-168) at `level` (0 none, 1
+    /// at most), decided by a generator seeded with `seed`, so the same
+    /// seed makes the same mistakes and a replay still matches. Grip mode
+    /// only.
+    #[must_use]
+    pub fn with_mistakes(mut self, level: f64, seed: u64) -> Self {
+        self.mistakes = clamp(level, 0.0, 1.0);
+        self.rng = crate::drivers::Rng::new(seed);
+        self.due = self.rng.unit();
+        self.corners = self.find_corners();
+        self
+    }
+
+    /// The apexes of its line: where the planned speed is lowest, at least
+    /// 4 m/s under the fastest point in the 150 m before.
+    fn find_corners(&self) -> Vec<usize> {
+        let n = self.speed.len();
+        let mut out: Vec<usize> = Vec::new();
+        for i in 0..n {
+            let v = self.speed[i];
+            let lowest =
+                (1..=20).all(|k| v <= self.speed[(i + k) % n] && v < self.speed[(i + n - k) % n]);
+            let before = (1..=150)
+                .map(|k| self.speed[(i + n - k) % n])
+                .fold(0.0, f64::max);
+            if lowest && before > v + 4.0 && out.last().is_none_or(|&l| i - l > 30) {
+                out.push(i);
+            }
+        }
+        out
+    }
+
+    /// Metres to the apex `apex`, positive before it, negative after.
+    fn to_apex(&self, apex: usize) -> f64 {
+        let n = self.line.len();
+        let fwd = (apex + n - self.nearest) % n;
+        let d = if fwd < n / 2 {
+            fwd as f64
+        } else {
+            fwd as f64 - n as f64
+        };
+        d * LINE_STEP_M
+    }
+
+    /// Decides at each corner whether a mistake is made (D-168).
+    fn roll_mistake(&mut self) {
+        if self.mistakes <= 0.0 || self.config.mode != AiMode::Grip {
+            return;
+        }
+        if let Some((_, apex)) = self.active {
+            if self.to_apex(apex) < -60.0 {
+                self.active = None;
+            }
+        }
+        let next = self
+            .corners
+            .iter()
+            .copied()
+            .find(|&a| (0.0..MISTAKE_LOOKAHEAD_M).contains(&self.to_apex(a)));
+        if let Some(apex) = next {
+            if self.rolled != Some(apex) {
+                self.rolled = Some(apex);
+                self.due += MISTAKE_CHANCE * self.mistakes;
+                if self.due >= 1.0 {
+                    self.due -= 1.0;
+                    let kind = match self.rng.next_u64() % 4 {
+                        0 => Mistake::LockUp,
+                        1 => Mistake::MissedApex,
+                        2 => Mistake::Wide,
+                        _ => Mistake::EarlyLift,
+                    };
+                    self.active = Some((kind, apex));
+                    self.mistakes_made += 1;
+                }
+            }
+        }
+    }
+
+    /// The mistake under way if `d` (metres to its apex) is in its window.
+    fn mistake_now(&self, kind: Mistake, from: f64, to: f64) -> bool {
+        self.active
+            .is_some_and(|(k, apex)| k == kind && (from..to).contains(&self.to_apex(apex)))
     }
 
     /// The same driver with no corners to slide (D-145): it drives its
@@ -757,6 +881,7 @@ impl Driver for AiDriver {
         let slip_deg = fm::atan2(v[1], v[0].abs().max(0.5)).to_degrees();
         let yaw_rate = out.yaw_rate;
         self.update_nearest(x, y);
+        self.roll_mistake();
         let n = self.line.len();
         let s = self.line_s[self.nearest];
         let max_road = p.steering.max_wheel_angle_rad / p.steering.ratio;
@@ -782,6 +907,15 @@ impl Driver for AiDriver {
         // room, and a speed cap to drop back when it has the corner.
         let ahead = (self.nearest + (speed * 0.3) as usize) % n;
         let (aside, cap, close) = self.make_room(session, look as usize, side, speed, ahead);
+        // A missed apex (D-168): a car's width wide of the line through it.
+        let aside = match self.active {
+            Some((Mistake::MissedApex, apex))
+                if self.mistake_now(Mistake::MissedApex, -20.0, 40.0) =>
+            {
+                aside - 1.2 * curvature(&self.line, apex).signum()
+            }
+            _ => aside,
+        };
         let (err, dist) = if aside == 0.0 {
             (err, dist)
         } else {
@@ -828,7 +962,13 @@ impl Driver for AiDriver {
         } else {
             1.0
         };
-        let want = (self.speed[ahead] * self.speed_scale * tyre_scale
+        // Too much speed into a corner (D-168): it runs wide on the way out.
+        let wide = if self.mistake_now(Mistake::Wide, -10.0, 60.0) {
+            1.07
+        } else {
+            1.0
+        };
+        let want = (self.speed[ahead] * self.speed_scale * tyre_scale * wide
             - 2.0 * (side.abs() - 1.0).max(0.0))
         .min(cap);
         let error = want - speed;
@@ -1049,6 +1189,14 @@ impl Driver for AiDriver {
                 self.brake_limit = (self.brake_limit + 1.5 * dt).min(1.0);
             }
             brake = brake.min(self.brake_limit);
+        }
+        // Human mistakes (D-168): a brief lock-up on the brakes, past the
+        // threshold braking, and lifting early, well before braking.
+        if self.mistake_now(Mistake::LockUp, 25.0, 45.0) && brake > 0.2 {
+            brake = 1.0;
+        }
+        if self.mistake_now(Mistake::EarlyLift, 100.0, 140.0) {
+            throttle = 0.0;
         }
         // Moving off: first gear on the clutch, then let it out.
         let drive = &out.drive;
