@@ -366,6 +366,9 @@ pub struct HostStatus {
     pub worst_wake_ticks: u32,
     /// Real time discarded because the host fell too far behind, s.
     pub dropped_time_s: f64,
+    /// A mapped input device reports 0 on every axis: asleep, or its
+    /// pedals unplugged; its pedals are read as released (D-173).
+    pub input_silent: bool,
     /// Rows written to the telemetry file, if one is open.
     pub telemetry_rows: Option<u64>,
     /// Laps written to per-lap telemetry files, if lap telemetry is on.
@@ -913,6 +916,8 @@ struct SimThread {
     ffb_target: Option<(String, Option<isize>, String)>,
     /// The input map asked for, calibration included.
     direct_map: Option<crate::direct_input::DirectInputMap>,
+    /// The last tick's direct read found a silent device (D-173).
+    input_silent: bool,
     retry_at: Option<Instant>,
     /// Set when a device failed during a tick.
     wheel_failed: Option<String>,
@@ -1107,6 +1112,7 @@ impl SimThread {
             wheel_name: String::new(),
             ffb_target: None,
             direct_map: None,
+            input_silent: false,
             retry_at: None,
             wheel_failed: None,
         }
@@ -1472,6 +1478,7 @@ impl SimThread {
                 return;
             }
             direct_steer = report.steer;
+            self.input_silent = report.silent;
         }
         let rotation = self.pipeline.config().device_rotation_rad;
         let lock = self.session.car().params().steering.max_wheel_angle_rad;
@@ -1801,6 +1808,7 @@ impl SimThread {
                 (s.step_mean_us, s.step_worst_us) = step_report;
                 s.worst_wake_ticks = reported_worst;
                 s.dropped_time_s = driver.dropped_time();
+                s.input_silent = self.input_silent;
                 s.telemetry_rows = self.telemetry.as_ref().map(|t| t.rows());
                 s.lap_files = self.laps.as_ref().map(|l| l.laps_written());
                 if let Some(last) = self.laps.as_mut().and_then(|l| l.poll()) {

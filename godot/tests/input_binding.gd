@@ -75,8 +75,15 @@ func _run() -> void:
 	out = r.read(0.016)
 	_check(is_equal_approx(out.throttle, 1.0), "the bound pedal moves the throttle: %.2f" % out.throttle)
 
-	# Plugged in the other way round: the binding follows the GUID.
-	pedals.axes[2] = 0.0
+	# D-173: a pedal set reporting 0 on every axis (asleep, unplugged
+	# pedals) reads as released, not as the half travel 0 calibrates to.
+	pedals.axes = {2: 0.0}
+	out = r.read(0.016)
+	_check(is_zero_approx(out.throttle) and r.silent, "a silent pedal set reads as released: %.2f" % out.throttle)
+
+	# Plugged in the other way round: the binding follows the GUID. Its
+	# other pedals rest at one end of their travel, so it is not silent.
+	pedals.axes = {2: 0.0, 3: -1.0}
 	fake.table = {0: pedals, 1: box}
 	out = r.read(0.016)
 	_check(is_equal_approx(out.throttle, 0.5), "after re-plugging, still the pedal: %.2f" % out.throttle)

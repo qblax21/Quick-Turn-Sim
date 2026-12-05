@@ -18,6 +18,7 @@ const Audio := preload("res://scripts/audio.gd")
 const Settings := preload("res://scripts/settings.gd")
 const SettingsScreen := preload("res://scripts/settings_screen.gd")
 const LiveInputs := preload("res://scripts/live_inputs.gd")
+var silent_check := 0.0
 const ReplayPicker := preload("res://scripts/replay_picker.gd")
 const ReplayView := preload("res://scripts/replay_view.gd")
 const SteamKit := preload("res://scripts/steam_kit.gd")
@@ -1576,6 +1577,13 @@ func _process(delta: float) -> void:
 	_track_pressures()
 	var input: Dictionary = fixed_input if not fixed_input.is_empty() else reader.read(delta)
 	sim.set_input(input.steer, input.throttle, input.brake, input.clutch, input.handbrake, input.buttons, input.get("gear", -128))
+	# D-173: a mapped device reporting 0 on every axis (asleep, or pedals
+	# unplugged) has its pedals read as released; say so now and then.
+	silent_check -= delta
+	if silent_check <= 0.0:
+		silent_check = 1.0
+		if reader.get("silent") or sim.status().get("input_silent", false):
+			hud.flash("A wheel or pedal set reports no movement on any axis: its pedals are read as released. Check it is switched on and the pedals are plugged in.", 1.5)
 	var car_xform: Transform3D = sim.car_transform()
 	var values: Dictionary = sim.hud()
 	_note_laps(values)

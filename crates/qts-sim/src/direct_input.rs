@@ -343,6 +343,10 @@ pub struct DirectReport {
     /// Steering read from the device this tick, −1 to 1 positive left, if
     /// it is mapped.
     pub steer: Option<f32>,
+    /// A device with a mapped axis reported exactly 0 on every axis this
+    /// tick: asleep, or its pedals unplugged (D-173). Its pedals read as
+    /// released rather than wherever 0 falls in their calibration.
+    pub silent: bool,
 }
 
 impl DirectInputs {
@@ -445,8 +449,17 @@ impl DirectInputs {
         let from_frontend = frame.steer_f64() as f32;
         let mut steer = None;
         let full = f32::from(AXIS_MAX);
+        let mut silent = false;
         for (binding, &d) in self.map.axes.iter().zip(&self.axis_device) {
-            let value = binding.calibrate(self.states[d].axes[binding.axis]);
+            // A real device at rest reports its pedals at one end of their
+            // travel, not 0; every axis at exactly 0 means no data (D-173).
+            let dead = self.states[d].axes.iter().all(|&a| a == 0.0);
+            silent |= dead;
+            let value = if dead && !matches!(binding.action, AxisAction::Steer) {
+                0.0
+            } else {
+                binding.calibrate(self.states[d].axes[binding.axis])
+            };
             match binding.action {
                 AxisAction::Steer => {
                     // Devices report positive to the right; the simulation's
@@ -486,7 +499,7 @@ impl DirectInputs {
                 self.steer_lag.push(s, from_frontend);
             }
         }
-        DirectReport { ok, steer }
+        DirectReport { ok, steer, silent }
     }
 }
 
@@ -599,6 +612,31 @@ mod tests {
         );
         assert!(frame.pressed(buttons::SHIFT_UP));
         assert_eq!(frame.gear_request, qts_core::input::GEAR_NO_REQUEST);
+    }
+
+    /// D-173: a device reporting exactly 0 on every axis (a wheel base asleep
+    /// or with its pedals unplugged) has its pedals read as released, not at
+    /// the middle of their calibrated travel, and the report says so.
+    #[test]
+    fn a_silent_device_reads_as_pedals_released() {
+        let (mut inputs, _) = DirectInputs::open(wheel_map(), |id| {
+            Ok(Box::new(ScriptedInput::new(id)) as Box<dyn InputSource>)
+        });
+        let mut frame = InputFrame::from_analog(0.0, 0.0, 0.0, 0.0, 0.0);
+        let report = inputs.apply(&mut frame);
+        assert!(report.silent);
+        // Raw 0 on the inverted brake would be half pressed.
+        assert_eq!(frame.brake, 0);
+        assert_eq!(frame.steer, 0);
+        // At rest a real pedal sits at one end: not silent, brake released.
+        let (mut inputs, _) = DirectInputs::open(wheel_map(), |id| {
+            let mut d = ScriptedInput::new(id);
+            d.state.axes[2] = 1.0;
+            Ok(Box::new(d) as Box<dyn InputSource>)
+        });
+        let report = inputs.apply(&mut frame);
+        assert!(!report.silent);
+        assert_eq!(frame.brake, 0);
     }
 
     #[test]

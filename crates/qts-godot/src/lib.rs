@@ -2191,6 +2191,7 @@ impl SimBridge {
             "step_worst_us" => s.step_worst_us,
             "worst_wake_ticks" => i64::from(s.worst_wake_ticks),
             "dropped_time" => s.dropped_time_s,
+            "input_silent" => s.input_silent,
             "telemetry_active" => s.telemetry_rows.is_some(),
             "telemetry_rows" => s.telemetry_rows.unwrap_or(0) as i64,
             "lap_files" => i64::from(s.lap_files.unwrap_or(0)),

@@ -4965,3 +4965,24 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
 - **How to apply**: spend storage where it buys quality (textures, models,
   recorded sound), keep the per-feature frame-time and video-memory limits,
   and say what each change adds to the download.
+
+## D-173 A device reporting 0 on every axis has its pedals read as released
+
+- **Seen**: on the development machine the Fanatec CSL Elite base reported
+  exactly 0.000 on every axis (`qts-sim input-read`), as a base does when
+  asleep or with its pedals unplugged. The saved calibration turns a raw 0
+  into about half travel, so the car got half throttle and half clutch with
+  nobody on the pedals: another way to the drift school's "revving in 5th"
+  besides the leak fixed in D-171.
+- **Guard**: a real pedal at rest sits at one end of its travel, not at 0,
+  so every axis of a device at exactly 0 means no data. Then its throttle,
+  brake, clutch and handbrake read as released (0); steering is left as
+  read. Both paths: the core's physics-thread reader (`DirectInputs::apply`,
+  reported as `input_silent` in the host status) and the front end's
+  per-frame reader. While it holds, the HUD says once a second to check the
+  base is on and the pedals plugged in.
+- **Tests**: `direct_input` unit test (all-zero device: brake released and
+  reported; a pedal at rest at its end: not silent) and
+  `godot/tests/input_binding.gd` (a silent pedal set reads as released).
+- Not tried with the wheel woken and pedals moved; the fix only acts on the
+  all-zero state.

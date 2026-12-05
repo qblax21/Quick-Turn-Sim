@@ -42,6 +42,10 @@ Open bugs and notes:
   bound to one device by GUID and unbound devices are not read; Settings
   has a live-inputs page per device. Checked with simulated devices only,
   not on the attached wheel and pedals.
+- **Wheel base reporting all zeros: guarded in D-173.** The CSL Elite here
+  read 0.000 on every axis, which the calibration made half throttle and
+  half clutch; such a device's pedals now read as released, with a HUD
+  warning. Not yet tried with the base awake.
 - **Drift school thresholds loosened in D-171** (figure-8 window 2.5 s,
   donut 15 to 50 degrees). Still guesses; not tried by a person.
 - **Disk-read counter reads 0** in `tools/startup_check.sh`, so the

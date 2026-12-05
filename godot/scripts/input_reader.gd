@@ -234,6 +234,13 @@ func _calibrated_centered(action: String) -> float:
 # Calibrated pedal in 0..1.
 func _calibrated_pedal(action: String) -> float:
 	var m: Dictionary = axes[action]
+	# D-173: every axis at exactly 0 is a device with no data (a base asleep
+	# or its pedals unplugged); a real pedal at rest sits at one end. Read
+	# its pedals as released, not wherever 0 falls in their calibration.
+	var id := _bound_device(m)
+	if id >= 0 and _no_data(id):
+		silent = true
+		return 0.0
 	var value := clampf((raw_axis(action) - m.min) / maxf(m.max - m.min, 0.001), 0.0, 1.0)
 	return shape_pedal(1.0 - value if m.invert else value, m)
 
@@ -314,6 +321,17 @@ func _bound_device(m: Dictionary) -> int:
 	return -1
 
 
+# Set by read() when a bound pedal's device reported no data (D-173).
+var silent := false
+
+
+func _no_data(id: int) -> bool:
+	for a in range(JOY_AXIS_SDL_MAX):
+		if devices.axis(id, a) != 0.0:
+			return false
+	return true
+
+
 # Which of the devices with the same GUID this one is (two of one model).
 func _slot_of(id: int) -> int:
 	var nth := 0
@@ -364,6 +382,7 @@ func _first_gamepad() -> int:
 
 # Returns steer (-1 right .. 1 left), pedals (0..1) and the button bit field.
 func read(delta: float) -> Dictionary:
+	silent = false
 	var pad := _first_gamepad()
 
 	# Keyboard, eased so a key press is not a step input.
