@@ -152,6 +152,10 @@ sees in the demo is described in `DEMO.md`.
 - **Wheel wizard** (D-159): now includes an H-pattern shifter step with a
   test-shift readout, and can be re-run from Settings; gamepad steering is
   limited near the grip limit at speed. Not tried on real hardware.
+- **Drift force feedback** (D-166): a `fanatec_csl_elite_drift` preset
+  pulls toward counter-steer as the rear slides and lightens past the
+  fronts' peak; the wheel follows a switch within 65 ms. Not tried on the
+  wheel.
 - **Tyre rig and page** (D-165): `qts-sim tyre-rig` sweeps each compound
   over slip, load, temperature and pressure to CSV and SVG; F11 shows the
   car's live curves with each wheel's operating point. Values placeholder.

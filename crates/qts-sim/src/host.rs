@@ -625,7 +625,23 @@ pub fn ffb_input(session: &Session, device_angle_rad: Option<f64>) -> FfbInput {
         clutch_shudder,
         gear_grind,
         lock_angle_rad: Some(session.car().params().steering.max_wheel_angle_rad),
+        rear_axle_slip_rad: rear_axle_slip(session),
+        front_slip_rad: 0.5 * (out.wheels[0].slip_angle.abs() + out.wheels[1].slip_angle.abs()),
     }
+}
+
+/// Slip of the rear axle, rad (D-166): the direction its centre moves
+/// against the body's heading, positive when it moves left. Zero when
+/// barely moving.
+pub fn rear_axle_slip(session: &Session) -> f64 {
+    let out = session.car().output();
+    let body = &session.car().params().body;
+    let b = body.wheelbase_m - body.cg_to_front_axle_m;
+    let (vx, vy) = (out.vel_body[0], out.vel_body[1] - b * out.yaw_rate);
+    if vx.hypot(vy) < 2.0 {
+        return 0.0;
+    }
+    qts_core::math::fm::atan2(vy, vx.abs().max(0.5))
 }
 
 /// Clutch-shudder and gear-grind intensities, 0 to 1, from the drivetrain.
