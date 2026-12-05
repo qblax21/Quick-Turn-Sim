@@ -4715,3 +4715,25 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   zones at 8.7 to 48 KB each (under 50 KB), and the two runs make the same
   ghost files byte for byte.
 - Presentation only; nothing feeds back into the simulation.
+
+## D-163 Release export audit before the Steam depot
+
+- **What ships** (the demo export, `tools/export_audit.py`): 51.5 MB in
+  23 files. The 20 biggest start with the Godot runtime (45.9 MB), the
+  simulation library (2.8 MB), the two car packs (0.86 and 0.66 MB) and the
+  game pack (0.27 MB); the rest are data files of 3 to 21 KB and the
+  licences.
+- **Nothing from out/ ships:** the packs hold scripts, scenes, two car
+  meshes and their two small textures; no audio, video, trailer,
+  screenshots or store-kit output (the store kit's renderer script is
+  code). The Godot export only takes `godot/`, and `out/` is outside it.
+  The audit now fails CI if a pack ever holds such files.
+- **Audio as Ogg:** the engine has no audio files to encode; its sound is
+  synthesised at start (D-161), so it adds nothing. The trailer's
+  soundtrack is kept as Ogg Vorbis (q4): 1.60 MB as WAV, 0.21 MB as Ogg; the
+  MP4 carries it as AAC, as video files need.
+- **Size budget:** CI fails if the zipped export is more than 5 % over the
+  last release's, `tools/release_size.txt` (20.4 MB, CI run of 3e93317).
+  The existing budget (D-115) still caps what the project ships at 10 MB.
+- **Before and after:** the export itself is unchanged by this (no file was
+  shipping that should not); the zip stays at 20.4 MB on CI.

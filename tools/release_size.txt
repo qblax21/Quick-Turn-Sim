@@ -1,0 +1,4 @@
+# The last release's zipped demo export (D-163), for tools/export_audit.py:
+# CI fails if the zip grows more than 5 % past it. Update it when a release
+# ships. From CI run 47079509424 (commit 3e93317, 2026-12-03): 20.4 MB.
+zip_bytes 21390336
