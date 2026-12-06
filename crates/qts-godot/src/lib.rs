@@ -2311,6 +2311,7 @@ impl SimBridge {
             "private" => m.private as i64,
             "video_local" => m.video_local as i64,
             "video_non_local" => m.video_non_local as i64,
+            "disk_read" => m.disk_read as i64,
         }
     }
 

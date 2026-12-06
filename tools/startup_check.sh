@@ -76,12 +76,12 @@ run_once() {
         kill -0 "$pid" 2>/dev/null || break
         sleep 0.1
     done
-    local game read_kb=0
-    game=$(pgrep -n -f "startup-bench=$preset" || true)
-    if [ -n "$game" ] && [ -e "/proc/$game/io" ]; then
-        # Another process's I/O counters need privileges on the runner.
-        read_kb=$(sudo awk '/^read_bytes/ {print int($2 / 1024)}' "/proc/$game/io" 2>/dev/null || echo 0)
-    fi
+    # Bytes read from storage: the game's own count in its startup line
+    # (D-179). Read from outside it was always 0: pgrep found the sudo or
+    # systemd-run wrapper, or the game had gone.
+    local read_kb
+    read_kb=$(sed -n 's/.*disk read \([0-9.]*\) MB.*/\1/p' <<<"$line" | awk '{print int($1 * 1024)}')
+    read_kb=${read_kb:-0}
     wait "$pid" 2>/dev/null
     if [ -z "$line" ]; then
         echo "$kind run: no startup line" >&2

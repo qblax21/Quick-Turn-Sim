@@ -22,6 +22,9 @@ pub struct ProcessMemory {
     pub video_local: u64,
     /// Shared video memory (system RAM the GPU maps) counted against it.
     pub video_non_local: u64,
+    /// Bytes the process has read from storage, not from the page cache
+    /// (D-179); Linux only (`/proc/self/io`), 0 elsewhere.
+    pub disk_read: u64,
 }
 
 #[cfg(windows)]
@@ -132,6 +135,15 @@ pub fn process_memory() -> ProcessMemory {
         out.working_set = proc_kib(&status, "VmRSS:");
         out.peak_working_set = proc_kib(&status, "VmHWM:");
         out.private = proc_kib(&status, "RssAnon:");
+    }
+    // The game's own count (D-179): the startup check read it from outside
+    // and got 0, as it found a wrapper process or none.
+    if let Ok(io) = std::fs::read_to_string("/proc/self/io") {
+        out.disk_read = io
+            .lines()
+            .find_map(|l| l.strip_prefix("read_bytes:"))
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .unwrap_or(0);
     }
     out
 }

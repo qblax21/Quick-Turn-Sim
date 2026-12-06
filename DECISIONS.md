@@ -5124,3 +5124,13 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
 - **Still a fit**: two parameters set to two published bands for one car;
   confidence stays placeholder.
 
+## D-179 Disk-read count from inside the game
+
+- **Seen**: the startup check's "read from disk" was 0 on every run, cold
+  ones included. It read `/proc/PID/io` from outside, and the PID pgrep
+  found was the sudo or systemd-run wrapper, or the game had already
+  quit.
+- **Fix**: the game reads its own `/proc/self/io` (`read_bytes`, what came
+  from storage, not the page cache) and prints it in its startup line,
+  "disk read N MB"; the check parses that. 0 on Windows, where there is no
+  such count.

@@ -795,9 +795,9 @@ func _startup_bench(preset: String) -> void:
 	# Godot's own count of video memory (D-160): with a software renderer it
 	# sits in the process's RAM, so the check can take it out, as D-128's.
 	var video_mb := float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)) / 1048576.0
-	print("startup bench %s: menu at %d ms, car on track at %d ms after engine start, unix %.3f, video %.0f MB, RAM peak %.0f MB, %s" % [
+	print("startup bench %s: menu at %d ms, car on track at %d ms after engine start, unix %.3f, video %.0f MB, RAM peak %.0f MB, disk read %.1f MB, %s" % [
 		preset, menu_ms, ready_ms, Time.get_unix_time_from_system(), video_mb,
-		float(pm.get("peak_working_set", 0)) / 1048576.0, warm_up_report])
+		float(pm.get("peak_working_set", 0)) / 1048576.0, float(pm.get("disk_read", 0)) / 1048576.0, warm_up_report])
 	await get_tree().create_timer(3.0).timeout
 	get_tree().quit(0)
 

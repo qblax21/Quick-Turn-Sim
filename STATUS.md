@@ -48,8 +48,6 @@ Open bugs and notes:
   warning. Not yet tried with the base awake.
 - **Drift school thresholds loosened in D-171** (figure-8 window 2.5 s,
   donut 15 to 50 degrees). Still guesses; not tried by a person.
-- **Disk-read counter reads 0** in `tools/startup_check.sh`, so the
-  cold-start figure has no bytes-read number yet.
 - Coasting drag on gravel is an unvalidated placeholder.
 - The time-trial Records screen was not checked by eye.
 - The gravel change's tick time had no clean A/B (82 to 84 us against 80
