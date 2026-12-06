@@ -58,6 +58,12 @@ without / with: mean frame 2.23 / 2.23 ms, 1 % low 4.11 / 4.04 ms, GPU
 0.54 / 0.70 ms, video memory 122 / 124 MB (driver 288 / 300 MB), zip about
 +12 KB. Size budget is now the whole game under 10 GB (D-172).
 
+Ground textures (D-180): each surface has its own generated texture and
+normal map, sampled at two scales against tiling, with broad patches;
+gravel reads as stones. Low on Harrow, plain / new: mean frame 2.24 /
+2.27 ms, GPU 0.70 / 0.83 ms, video memory 124 / 128 MB; no download
+added. `-- --plain-ground` for the A/B. Looks set by eye.
+
 Setup screen (D-175): an effect line under every setting, Copy/Paste setup
 as a code under 200 characters with a version and car check, and Drift
 Beginner and Drift Pro for the Kestrel RC (the computer laps Harrow clean

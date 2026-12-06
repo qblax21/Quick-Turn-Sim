@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Builds placeholder geometry for a track from what the simulation core
 # reports: ground, surface regions, cones, gates and painted markers. Colours
-# and one generated grain texture only; no art.
+# and ground textures generated at start-up (D-180); no art.
 extends Node3D
 
 const Scenery := preload("res://scripts/scenery.gd")
@@ -28,6 +28,39 @@ const TERRAIN_DROP := 0.08
 # never sink into the road or terrain beneath.
 const KERB_LIFT := 0.006
 var grain: NoiseTexture2D
+const GROUND_SHADER := preload("res://shaders/ground.gdshader")
+var ground_textures := {}
+var macro_texture: NoiseTexture2D
+# How each surface looks up close (D-180): the noise for its detail texture,
+# the texture's light and dark (multiplied by the surface colour; 0 to 1), metres per
+# repeat as detail_scale's inverse, and how bumpy and shiny it is. Looks
+# chosen by eye; nothing here is measured.
+const GROUND_LOOKS := {
+	# Fine aggregate in a darker binder; patches from the broad variation.
+	"tarmac": {"seed": 3, "noise": FastNoiseLite.TYPE_SIMPLEX_SMOOTH, "frequency": 0.03, "octaves": 6,
+		"dark": Color(0.58, 0.58, 0.59), "light": Color(1.0, 0.99, 0.97), "bump": 3.0,
+		"detail_scale": 0.5, "macro_strength": 0.35, "normal_strength": 0.35,
+		"roughness_base": 0.82, "roughness_spread": 0.1},
+	# Stones a few centimetres across.
+	"gravel": {"seed": 5, "noise": FastNoiseLite.TYPE_CELLULAR, "frequency": 0.035, "octaves": 2,
+		"dark": Color(0.66, 0.63, 0.58), "light": Color(1.0, 0.98, 0.94), "bump": 8.0,
+		"detail_scale": 0.5, "macro_strength": 0.3, "normal_strength": 0.9,
+		"roughness_base": 0.92, "roughness_spread": 0.06},
+	# Tufts and bare patches, in broad light and dark swathes.
+	"grass": {"seed": 9, "noise": FastNoiseLite.TYPE_SIMPLEX, "frequency": 0.025, "octaves": 6,
+		"dark": Color(0.5, 0.53, 0.42), "light": Color(1.0, 1.0, 0.9), "bump": 5.0,
+		"detail_scale": 0.2, "macro_strength": 0.6, "normal_strength": 0.55,
+		"roughness_base": 0.95, "roughness_spread": 0.04},
+	"dirt": {"seed": 13, "noise": FastNoiseLite.TYPE_SIMPLEX, "frequency": 0.03, "octaves": 5,
+		"dark": Color(0.55, 0.5, 0.45), "light": Color(1.0, 0.97, 0.92), "bump": 5.0,
+		"detail_scale": 0.35, "macro_strength": 0.4, "normal_strength": 0.6,
+		"roughness_base": 0.93, "roughness_spread": 0.05},
+	# Paint: nearly flat, a little smoother than the road under it.
+	"painted_line": {"seed": 3, "noise": FastNoiseLite.TYPE_SIMPLEX_SMOOTH, "frequency": 0.16, "octaves": 3,
+		"dark": Color(0.85, 0.85, 0.85), "light": Color(1.0, 1.0, 1.0), "bump": 2.0,
+		"detail_scale": 0.5, "macro_strength": 0.1, "normal_strength": 0.25,
+		"roughness_base": 0.7, "roughness_spread": 0.08},
+}
 
 
 func _material(color: Color) -> StandardMaterial3D:
@@ -38,9 +71,84 @@ func _material(color: Color) -> StandardMaterial3D:
 	return m
 
 
-# Ground material: the surface colour times a generated grain, mapped in world
-# space so the ground visibly moves under the car.
-func _ground_material(color: Color) -> StandardMaterial3D:
+# Ground material (D-180): the ground shader with the surface's own detail
+# texture, normal map and roughness, all generated here. `surface` picks the
+# look (a surface id; grass for land); `vertex_colors` multiplies in the
+# mesh's colours, given in sRGB. --plain-ground gives the earlier material,
+# one shared grain and no normal map, for measuring what this costs.
+func _ground_material(color: Color, surface: String = "tarmac", vertex_colors: bool = false) -> Material:
+	if "--plain-ground" in OS.get_cmdline_user_args():
+		var plain := _plain_ground_material(color)
+		plain.vertex_color_use_as_albedo = vertex_colors
+		plain.vertex_color_is_srgb = vertex_colors
+		return plain
+	var look: Dictionary = GROUND_LOOKS.get(surface, GROUND_LOOKS["tarmac"])
+	var textures: Array = _ground_textures(surface if GROUND_LOOKS.has(surface) else "tarmac")
+	var m := ShaderMaterial.new()
+	m.shader = GROUND_SHADER
+	m.set_shader_parameter("base_color", color)
+	m.set_shader_parameter("use_vertex_color", vertex_colors)
+	m.set_shader_parameter("detail_albedo", textures[0])
+	m.set_shader_parameter("detail_normal", textures[1])
+	m.set_shader_parameter("macro", _macro_texture())
+	for key in ["detail_scale", "macro_strength", "normal_strength", "roughness_base", "roughness_spread"]:
+		m.set_shader_parameter(key, look[key])
+	return m
+
+
+# Detail texture and normal map for a surface look, made once and shared:
+# seamless noise, 512 pixels, mipmapped.
+func _ground_textures(surface: String) -> Array:
+	if ground_textures.has(surface):
+		return ground_textures[surface]
+	var look: Dictionary = GROUND_LOOKS[surface]
+	var noise := FastNoiseLite.new()
+	noise.seed = look.seed
+	noise.noise_type = look.noise
+	noise.frequency = look.frequency
+	noise.fractal_octaves = look.octaves
+	if look.noise == FastNoiseLite.TYPE_CELLULAR:
+		noise.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+		noise.cellular_jitter = 0.9
+	var ramp := Gradient.new()
+	ramp.set_color(0, look.dark)
+	ramp.set_color(1, look.light)
+	var albedo := NoiseTexture2D.new()
+	albedo.width = 512
+	albedo.height = 512
+	albedo.seamless = true
+	albedo.generate_mipmaps = true
+	albedo.noise = noise
+	albedo.color_ramp = ramp
+	var normal := NoiseTexture2D.new()
+	normal.width = 512
+	normal.height = 512
+	normal.seamless = true
+	normal.generate_mipmaps = true
+	normal.noise = noise
+	normal.as_normal_map = true
+	normal.bump_strength = look.bump
+	ground_textures[surface] = [albedo, normal]
+	return ground_textures[surface]
+
+
+# Broad variation over tens of metres, shared by every surface.
+func _macro_texture() -> NoiseTexture2D:
+	if macro_texture == null:
+		var noise := FastNoiseLite.new()
+		noise.seed = 23
+		noise.frequency = 0.012
+		noise.fractal_octaves = 3
+		macro_texture = NoiseTexture2D.new()
+		macro_texture.width = 256
+		macro_texture.height = 256
+		macro_texture.seamless = true
+		macro_texture.generate_mipmaps = true
+		macro_texture.noise = noise
+	return macro_texture
+
+
+func _plain_ground_material(color: Color) -> StandardMaterial3D:
 	if grain == null:
 		var noise := FastNoiseLite.new()
 		noise.seed = 7
@@ -75,7 +183,7 @@ func build(sim) -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(extent * 2.0, extent * 2.0)
 	ground.mesh = plane
-	ground.material_override = _ground_material(_surface_color(info.get("default_surface", "tarmac")))
+	ground.material_override = _ground_material(_surface_color(info.get("default_surface", "tarmac")), info.get("default_surface", "tarmac"))
 	add_child(ground)
 	sim_ref = sim
 	has_terrain = info.get("has_terrain", false)
@@ -85,7 +193,7 @@ func build(sim) -> void:
 	var surround_plane := PlaneMesh.new()
 	surround_plane.size = Vector2(6000.0, 6000.0)
 	surround.mesh = surround_plane
-	surround.material_override = _ground_material(Color(0.30, 0.42, 0.22))
+	surround.material_override = _ground_material(Color(0.30, 0.42, 0.22), "grass")
 	surround.position.y = -0.03
 	add_child(surround)
 
@@ -113,7 +221,7 @@ func build(sim) -> void:
 				# The long axis of the region lies along local -Z (forward).
 				mesh.size = Vector3(region.half_width * 2.0, height, region.half_length * 2.0)
 				box.mesh = mesh
-				box.material_override = _ground_material(color)
+				box.material_override = _ground_material(color, region.surface)
 				box.position = region.center + Vector3(0.0, layer + height * 0.5, 0.0)
 				box.rotation.y = region.heading
 				add_child(box)
@@ -124,14 +232,14 @@ func build(sim) -> void:
 				cyl.bottom_radius = region.radius
 				cyl.height = 0.004
 				disc.mesh = cyl
-				disc.material_override = _ground_material(color)
+				disc.material_override = _ground_material(color, region.surface)
 				disc.position = region.center + Vector3(0.0, layer, 0.0)
 				add_child(disc)
 			"path":
 				if paths.has(region.path):
 					var strip := _path_strip(paths[region.path], region.from, region.to, region.half_width, layer)
 					if strip:
-						strip.material_override = _ground_material(color)
+						strip.material_override = _ground_material(color, region.surface)
 						add_child(strip)
 					if has_terrain and region.surface == "tarmac" and region.to - region.from > 150.0:
 						_build_runoff(paths[region.path], region, 7.0, 0.002)
@@ -278,9 +386,7 @@ func _build_terrain(paths: Dictionary, color: Color) -> float:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
-	var terrain_material := _ground_material(Color(1, 1, 1))
-	terrain_material.vertex_color_use_as_albedo = true
-	terrain_material.vertex_color_is_srgb = true
+	var terrain_material := _ground_material(Color(1, 1, 1), "grass", true)
 	instance.material_override = terrain_material
 	add_child(instance)
 	return far - TERRAIN_DROP - 0.05
@@ -837,9 +943,7 @@ func _build_runoff(path: Dictionary, region: Dictionary, reach: float, height: f
 	tool.generate_normals()
 	var instance := MeshInstance3D.new()
 	instance.mesh = tool.commit()
-	var material := _ground_material(Color(1, 1, 1))
-	material.vertex_color_use_as_albedo = true
-	material.vertex_color_is_srgb = true
+	var material := _ground_material(Color(1, 1, 1), "grass", true)
 	instance.material_override = material
 	add_child(instance)
 

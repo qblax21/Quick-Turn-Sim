@@ -5134,3 +5134,35 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   from storage, not the page cache) and prints it in its startup line,
   "disk read N MB"; the check parses that. 0 on Windows, where there is no
   such count.
+
+## D-180 Ground textures per surface, generated at start-up
+
+- **Before**: every ground surface (tarmac, gravel, grass, the land) was
+  its colour times one shared grey noise, 9 m to a repeat, with no normal
+  map: gravel was a tan blur and the road had no texture at driving
+  distance.
+- **Now** (`godot/shaders/ground.gdshader`, `world.gd` `GROUND_LOOKS`):
+  each look (tarmac, gravel, grass, dirt, paint) has its own seamless
+  512-pixel noise texture and a normal map from the same noise, made at
+  start-up; nothing is added to the download but the shader and script
+  (a few KB). The shader samples the texture twice, the second 2.7 times
+  finer and turned by 37 degrees, so the repeat does not show; a shared
+  broad variation over about 33 m gives patches; roughness varies with
+  the detail. Mapped from world XZ, so meshes need no UVs or tangents.
+  Gravel uses cellular noise, which reads as stones. Looks set by eye.
+- **A/B**: `-- --plain-ground` gives the earlier material.
+- **Measured** (render bench, Low, Harrow, RTX 3060, uncapped, the same
+  build, runs alternated, nothing else running):
+
+  | | plain | new |
+  | --- | --- | --- |
+  | mean frame | 2.23, 2.24 ms | 2.25, 2.26, 2.27, 2.31 ms |
+  | 1 % low | 3.52, 3.53 ms | 3.55 to 3.73 ms; one run 5.50 ms |
+  | GPU | 0.70 ms | 0.83 ms |
+  | video memory (Godot / driver) | 124 / 300 to 306 MB | 128 / 300 MB |
+  | peak RAM | 690 to 695 MB | 694 to 697 MB |
+
+  About +1.5 % mean frame time and +0.13 ms of GPU, inside the +5 % and
+  +32 MB used for D-174. The 5.50 ms run had a pipeline compiled during
+  the measured lap; the others did not. Checked on the OpenGL renderer
+  (Very Low) too.
