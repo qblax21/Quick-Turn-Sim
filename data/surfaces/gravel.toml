@@ -6,11 +6,11 @@ name = "Gravel (untuned)"
 description = "Loose gravel over a hard base. First-pass model, not tuned against anything."
 tuned = false
 
-friction_scale = { value = 0.62, source = "first-pass guess for a loose surface; D-170: the Tern GT brakes at 0.63 to 0.66 g on it, inside the 0.59 to 0.66 g measured on loose gravel with ABS off (SAE 1999-01-1287) but above the 0.37 to 0.52 g with ABS on, since the model has no gravel wedge", confidence = "placeholder" }
+friction_scale = { value = 0.44, source = "D-178: lowered from 0.62 so the Tern GT with ABS on stops at 0.47 to 0.52 g, inside the 0.37 to 0.52 g measured on loose gravel with ABS (SAE 1999-01-1287); locked wheels, with the plough, stop at 0.62 to 0.63 g, inside the 0.59 to 0.66 g with ABS off", confidence = "placeholder" }
 stiffness_scale = { value = 0.45, source = "first-pass guess for a loose surface", confidence = "placeholder" }
 falloff = { value = 0.15, source = "first-pass guess for a loose surface", confidence = "placeholder" }
 rolling_resistance_add = { value = 0.035, source = "first-pass guess for a loose surface", confidence = "placeholder" }
-plough_coefficient = { value = 0.14, source = "first-pass guess for a loose surface", confidence = "placeholder" }
+plough_coefficient = { value = 0.09, source = "D-178: lowered from 0.14 with friction_scale, so locked wheels stop in the 0.59 to 0.66 g band (SAE 1999-01-1287); the gravel wedge a sliding tyre builds", confidence = "placeholder" }
 roughness_amplitude_m = { value = 0.004, source = "first-pass guess for a loose surface", confidence = "placeholder" }
 roughness_wavelength_m = { value = 0.7, source = "first-pass guess for a loose surface", confidence = "placeholder" }
 sink_m = { value = 0.02, source = "D-170: tyres settle about 2 cm into loose gravel over a hard base; UNVERIFIED, no published figure found for a road layer", confidence = "placeholder" }

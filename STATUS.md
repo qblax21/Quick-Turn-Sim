@@ -50,10 +50,7 @@ Open bugs and notes:
   donut 15 to 50 degrees). Still guesses; not tried by a person.
 - **Disk-read counter reads 0** in `tools/startup_check.sh`, so the
   cold-start figure has no bytes-read number yet.
-- **Gravel braking ignores ABS.** The Tern GT brakes at 0.63 to 0.66 g on
-  gravel, inside the published ABS-off band; real cars with ABS stop
-  longer there (0.37 to 0.52 g) because the model has no gravel wedge.
-  Coasting drag on gravel is an unvalidated placeholder.
+- Coasting drag on gravel is an unvalidated placeholder.
 - The time-trial Records screen was not checked by eye.
 - The gravel change's tick time had no clean A/B (82 to 84 us against 80
   to 82 us earlier the same day, inside the gate).
@@ -205,9 +202,10 @@ per model and logs the model.
 - **Wheel wizard** (D-159): now includes an H-pattern shifter step with a
   test-shift readout, and can be re-run from Settings; gamepad steering is
   limited near the grip limit at speed. Not tried on real hardware.
-- **Gravel checked** (D-170): braking on Quarry Road's gravel 0.63 to 0.66 g,
-  inside published loose-gravel figures with ABS off (ABS on would stop
-  longer in reality); coasting drag unvalidated. Gravel lets the tyres sink
+- **Gravel checked** (D-170, D-178): the Tern GT brakes on gravel at 0.47
+  to 0.52 g with ABS on and 0.62 to 0.63 g with the wheels locked, both
+  inside published loose-gravel figures, ABS the longer stop as on real
+  gravel; turn-in 82 % of tarmac's; coasting drag unvalidated. Gravel lets the tyres sink
   2 cm and loose surfaces rumble through the wheel.
 - **Drift school** (D-169): with the Kestrel RC selected, three skidpad
   drills (steady donut, figure-8, clutch kick) with live hints and a pass

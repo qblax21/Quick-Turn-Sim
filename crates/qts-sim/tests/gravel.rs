@@ -16,7 +16,7 @@ use common::*;
 use qts_core::input::InputFrame;
 use qts_core::step::Simulation;
 use qts_sim::ai::AiDriver;
-use qts_sim::session::Session;
+use qts_sim::session::{Session, SessionAssets};
 
 const G: f64 = 9.80665;
 
@@ -24,6 +24,7 @@ const G: f64 = 9.80665;
 /// `frame` until it stops, leaves `surface` or runs `max_m`: mean
 /// deceleration over the run, g, and the distance, m.
 fn run(
+    abs: bool,
     track: &str,
     x: f64,
     y: f64,
@@ -32,8 +33,9 @@ fn run(
     surface: &str,
     max_m: f64,
 ) -> (f64, f64, f64) {
-    let mut s =
-        Session::from_data(&data(), "hatch_tern_gt", track, AiDriver::session_config()).unwrap();
+    let mut assets = SessionAssets::load(&data(), "hatch_tern_gt", track).unwrap();
+    assets.car.brakes.abs.enabled = abs;
+    let mut s = Session::new(assets, AiDriver::session_config()).unwrap();
     let ground = s.track().ground_height(x, y);
     s.car_mut().place(x, y, 0.0, ground);
     let v0 = kmh / 3.6;
@@ -78,10 +80,10 @@ fn gravel_against_tarmac_and_published_figures() {
     // Quarry Road's first straight: gravel, 70 m from (0, 0) heading +x.
     // The Proving Ground's strip: tarmac along +x from the origin.
     for kmh in [60.0, 100.0, 140.0] {
-        let (gb, gd, gv) = run("gravel_stage", 2.0, 0.0, kmh, brake, "gravel", 66.0);
-        let (tb, _, _) = run("test_track", 2.0, 0.0, kmh, brake, "tarmac", 66.0);
-        let (gc, _, _) = run("gravel_stage", 2.0, 0.0, kmh, coast, "gravel", 66.0);
-        let (tc, _, _) = run("test_track", 2.0, 0.0, kmh, coast, "tarmac", 66.0);
+        let (gb, gd, gv) = run(true, "gravel_stage", 2.0, 0.0, kmh, brake, "gravel", 66.0);
+        let (tb, _, _) = run(true, "test_track", 2.0, 0.0, kmh, brake, "tarmac", 66.0);
+        let (gc, _, _) = run(true, "gravel_stage", 2.0, 0.0, kmh, coast, "gravel", 66.0);
+        let (tc, _, _) = run(true, "test_track", 2.0, 0.0, kmh, coast, "tarmac", 66.0);
         let v0 = kmh / 3.6;
         let stop = v0 * v0 / (2.0 * gb * G);
         eprintln!(
@@ -90,11 +92,14 @@ fn gravel_against_tarmac_and_published_figures() {
         );
         assert!(gb < tb, "{kmh}: gravel brakes harder than tarmac");
         assert!(gc > tc, "{kmh}: gravel drags less than tarmac");
-        // Braked: in or near the published loose-gravel band.
-        assert!(
-            (0.4..0.8).contains(&gb),
-            "{kmh}: braking on gravel {gb:.2} g"
-        );
+        // D-178: with ABS, in the published ABS-on band (0.37 to 0.52 g);
+        // wheels locked (ABS off), in the ABS-off band (0.59 to 0.66 g),
+        // with a margin of 0.03 g each side. Locked stops shorter on gravel.
+        let (lb, _, _) = run(false, "gravel_stage", 2.0, 0.0, kmh, brake, "gravel", 66.0);
+        eprintln!("{kmh:3.0} km/h: ABS on {gb:.2} g, wheels locked {lb:.2} g");
+        assert!((0.34..0.55).contains(&gb), "{kmh}: ABS braking on gravel {gb:.2} g");
+        assert!((0.56..0.69).contains(&lb), "{kmh}: locked braking on gravel {lb:.2} g");
+        assert!(lb > gb, "{kmh}: locked wheels should stop shorter on gravel");
         // Coasting: well under a deep arrester bed's 0.3 g on a gravel road.
         assert!(gc < 0.3, "{kmh}: coasting on gravel {gc:.3} g");
     }

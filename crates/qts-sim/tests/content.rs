@@ -234,7 +234,14 @@ fn the_stage_changes_surface_and_both_cars_finish_it() {
             "stage is {} m",
             path.length()
         );
-        let mut driver = PathFollower::new(&path, PathFollowerConfig::default());
+        // On gravel a driver plans for gravel's grip: since D-178 it gives
+        // about 0.45 g, under the default plan of 5 m/s².
+        let config = PathFollowerConfig {
+            lateral_accel: 3.5,
+            brake_decel: 3.0,
+            ..PathFollowerConfig::default()
+        };
+        let mut driver = PathFollower::new(&path, config);
         let mut surfaces_seen = Vec::new();
         for _ in 0..150_000 {
             let frame = driver.frame(&s);

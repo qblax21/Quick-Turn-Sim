@@ -5104,3 +5104,23 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   recorded sets, and prints the lines to add for that model. The two sets
   recorded so far come from runs whose CPU model was not logged; the next
   CI logs name them, and they get labelled then.
+
+## D-178 Gravel: ABS stops shorter than locked wheels, as measured
+
+- **Seen**: on gravel the Tern GT braked at 0.63 to 0.66 g with ABS on,
+  as hard as with the wheels locked, and above the 0.37 to 0.52 g
+  measured with ABS on loose gravel (SAE 1999-01-1287). On loose gravel
+  ABS stops longer than locked wheels: a locked tyre ploughs up a wedge
+  of gravel that holds it back, and ABS keeps the tyre rolling at low
+  slip, below that wedge.
+- **Fix**: the plough was already in the model, growing with slip, so ABS
+  gets little of it. The grip under it was too high: `friction_scale`
+  0.62 to 0.44 and `plough_coefficient` 0.14 to 0.09. Measured from 60,
+  100 and 140 km/h: ABS on 0.47, 0.50 and 0.52 g; locked 0.62, 0.62 and
+  0.63 g, both inside the SAE bands, locked the shorter stop.
+  `tests/gravel.rs` checks both bands and the order. Turn-in on gravel is
+  now 82 % of tarmac's (was 91 %); the stage test's driver plans for the
+  lower grip.
+- **Still a fit**: two parameters set to two published bands for one car;
+  confidence stays placeholder.
+
