@@ -72,8 +72,10 @@ VR (D-176): `-- --vr` starts the cockpit view in OpenXR with the HUD on a
 panel in the car. Built and its no-headset fallback checked; frame time
 per eye and 90 Hz on the 3060 not yet measured (no headset connected).
 
-Done after this: an OpenXR
-cockpit view behind `--vr`.
+Tick-time gate per CPU model (D-177): GitHub's runners come in two CPU
+models that differ by about a fifth relative to the calibration, which
+failed D-171 and D-173 with no change to the tick. The gate now keeps a set
+per model and logs the model.
 
 ## What works
 

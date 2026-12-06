@@ -1,9 +1,20 @@
-# Physics tick time per run on the CI runner (ubuntu-latest), microseconds
+# Physics tick time per run on the CI runners (ubuntu-latest), microseconds
 # (D-164): `qts-sim tick-bench --laps 3`, one thread. CI fails when a run's
-# p99 is more than 10 % over its line here. Refresh from a CI log when a
-# change is meant to cost time, and say so in DECISIONS.md.
-# From CI run 47536854253 (commit 3854e89, 2026-12-05), calibration 40.785 ms:
+# p99 is more than 10 % over its line here. One set per CPU model (D-177):
+# `cpu MODEL` starts a set; a set without one is matched only loosely (see
+# tools/tick_budget.py). Refresh from a CI log when a change is meant to cost
+# time, and say so in DECISIONS.md.
+# From CI run 47536854253 (commit 3854e89, 2026-12-05), calibration 40.785 ms;
+# its CPU model was not recorded:
 budget harrow_drift_park_grip p50 37.41 p99 49.90 cal 40.785
 budget harrow_drift_park_drift p50 38.52 p99 50.70 cal 40.785
 budget ridgeline_circuit_grip p50 95.46 p99 116.41 cal 40.785
 budget brackenfold_hill_drift p50 65.67 p99 79.81 cal 40.785
+# From CI run 47583663763 (commit bf0c056, 2026-12-05), calibration 46.745
+# ms: the other runner model, about a fifth slower per calibration ms; the
+# same numbers came from commit fba8ca9 before any change to the tick:
+cpu second-runner-model
+budget harrow_drift_park_grip p50 52.87 p99 72.03 cal 46.745
+budget harrow_drift_park_drift p50 53.61 p99 72.34 cal 46.745
+budget ridgeline_circuit_grip p50 126.03 p99 154.13 cal 46.745
+budget brackenfold_hill_drift p50 89.53 p99 106.54 cal 46.745

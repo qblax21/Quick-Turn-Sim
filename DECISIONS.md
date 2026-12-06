@@ -5085,3 +5085,20 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   headset on. For scale only: the flat-screen render bench on Low draws
   Harrow in 0.70 ms of GPU at 1120 x 630; a headset's two eyes are about
   10 times as many pixels.
+
+## D-177 Tick-time gate per CPU model
+
+- **Seen**: the tick-time gate (D-164) failed on D-171 and D-173 with every
+  run 16 to 26 % over the baseline, though neither change touched the
+  tick: D-171's first attempt failed and its rerun passed, with the same
+  build. GitHub's ubuntu runners come in more than one CPU model, and the
+  simulation's time per millisecond of the calibration workload differs
+  between them by about a fifth, more than the 10 % limit. Calibration
+  evens out a runner being busier, not a different CPU.
+- **Fix**: CI puts the runner's CPU model (`/proc/cpuinfo`) in front of
+  the bench output, and `tools/tick_budget.txt` holds one set per model.
+  On a model with its own set the gate is as strict as before (10 % on
+  p99). On a model without one it passes only within 10 % of one of the
+  recorded sets, and prints the lines to add for that model. The two sets
+  recorded so far come from runs whose CPU model was not logged; the next
+  CI logs name them, and they get labelled then.
