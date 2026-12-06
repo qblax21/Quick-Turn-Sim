@@ -68,7 +68,11 @@ as a code under 200 characters with a version and car check, and Drift
 Beginner and Drift Pro for the Kestrel RC (the computer laps Harrow clean
 on both; amounts UNVERIFIED).
 
-Next: an OpenXR
+VR (D-176): `-- --vr` starts the cockpit view in OpenXR with the HUD on a
+panel in the car. Built and its no-headset fallback checked; frame time
+per eye and 90 Hz on the 3060 not yet measured (no headset connected).
+
+Done after this: an OpenXR
 cockpit view behind `--vr`.
 
 ## What works

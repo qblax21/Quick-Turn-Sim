@@ -18,7 +18,10 @@ const Audio := preload("res://scripts/audio.gd")
 const Settings := preload("res://scripts/settings.gd")
 const SettingsScreen := preload("res://scripts/settings_screen.gd")
 const LiveInputs := preload("res://scripts/live_inputs.gd")
+const Vr := preload("res://scripts/vr.gd")
 var silent_check := 0.0
+# The VR view (D-176), when started with --vr and OpenXR is running.
+var vr = null
 const ReplayPicker := preload("res://scripts/replay_picker.gd")
 const ReplayView := preload("res://scripts/replay_view.gd")
 const SteamKit := preload("res://scripts/steam_kit.gd")
@@ -134,6 +137,16 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	# --vr (D-176): OpenXR must be on from the engine's start.
+	if Vr.relaunch_if_needed():
+		get_tree().quit(0)
+		return
+	if Vr.wanted():
+		vr = Vr.new()
+		add_child(vr)
+		if not vr.start():
+			vr.queue_free()
+			vr = null
 	if not ClassDB.class_exists("SimBridge"):
 		_fatal("The simulation library is not loaded.\nBuild it first (see README), then restart.")
 		return
@@ -1506,6 +1519,8 @@ func _start_driving(car_id: String, track_id: String, auto_clutch: bool, auto_sh
 	hud.ffb_meter.gain_requested.connect(_apply_suggested_gain)
 	hud.ffb_meter.peak_gain_requested.connect(_apply_peak_gain)
 	hud.set_map_mode(map_mode)
+	if vr:
+		vr.carry_hud(hud)
 	if device_id != "":
 		sim.ffb_open(device_id, DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE))
 		sim.ffb_set_direct_steering(direct_steering)
@@ -1660,6 +1675,12 @@ func _update_ghost(ghost: Dictionary, car_xform: Transform3D) -> void:
 
 
 func _update_camera(car_xform: Transform3D, delta: float) -> void:
+	if vr:
+		# VR is the cockpit view only (D-176).
+		var at: Vector3 = car_view.seat_offset + Vector3.UP * settings.get_value("driving/seat_height")
+		vr.follow(car_xform * Transform3D(Basis.IDENTITY, at))
+		car_view.set_seat_view(true)
+		return
 	if cockpit_view:
 		var seat: Vector3 = car_view.seat_offset + Vector3.UP * settings.get_value("driving/seat_height")
 		camera.global_transform = car_xform * Transform3D(Basis.IDENTITY, seat)
@@ -1714,6 +1735,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			hud.toggle_ffb_meter()
 		KEY_F10:
 			_toggle_sound_panel()
+		KEY_F12:
+			if vr:
+				vr.recentre()
 		KEY_F11:
 			_toggle_tyre_page()
 		KEY_F6:

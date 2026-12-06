@@ -5055,3 +5055,33 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   row (checked by eye with `godot/tests/garage_shot.gd`).
 - No new assets: two small text files.
 
+
+## D-176 VR cockpit view behind --vr, with Godot's OpenXR
+
+- **How**: `QuickTurnSim -- --vr` (from the repository: `godot --path godot
+  -- --vr`). OpenXR must be on from the engine's start, so `--vr` without it
+  starts the game again with Godot's `--xr-mode on`, which also turns on the
+  XR shaders, and quits; the project's own settings are unchanged, so a
+  normal start costs nothing. Works with any OpenXR runtime on the PC
+  (SteamVR, Meta Horizon); if none starts (no headset), the game says so
+  and carries on without VR.
+- **View** (`godot/scripts/vr.gd`, drawing only): VR is the cockpit view
+  only. The XR origin is the driver's seat each frame, so the head is
+  tracked from the seat and moves with the car; F12 recentres. The HUD is
+  drawn into a 1280 x 720 panel, 0.62 m wide, 0.78 m ahead of the seat and
+  0.10 m down, tilted back 12 degrees. Nothing else changes: simulation,
+  input and force feedback are as without VR.
+- **Timing**: every 5 s to the console and `user://vr_timing.txt`: the
+  headset's refresh rate, mean frame time against its budget (11.1 ms at
+  90 Hz), the share of frames over it, and the GPU time for both eyes
+  (drawn in one multiview pass) and half of it per eye.
+- **Release template** (`tools/godot_template/custom.py`): `disable_xr`
+  off and the OpenXR module on; the only download growth. The size change
+  is taken from CI's package step (STATUS.md).
+- **Not measured yet**: on the development PC the Meta Horizon OpenXR
+  runtime is installed but no headset was connected
+  (`XR_ERROR_FORM_FACTOR_UNAVAILABLE`), so frame time per eye on Harrow at
+  Low, and whether a steady 90 Hz holds, are still to be measured with the
+  headset on. For scale only: the flat-screen render bench on Low draws
+  Harrow in 0.70 ms of GPU at 1120 x 630; a headset's two eyes are about
+  10 times as many pixels.
