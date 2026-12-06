@@ -97,9 +97,18 @@ fn gravel_against_tarmac_and_published_figures() {
         // with a margin of 0.03 g each side. Locked stops shorter on gravel.
         let (lb, _, _) = run(false, "gravel_stage", 2.0, 0.0, kmh, brake, "gravel", 66.0);
         eprintln!("{kmh:3.0} km/h: ABS on {gb:.2} g, wheels locked {lb:.2} g");
-        assert!((0.34..0.55).contains(&gb), "{kmh}: ABS braking on gravel {gb:.2} g");
-        assert!((0.56..0.69).contains(&lb), "{kmh}: locked braking on gravel {lb:.2} g");
-        assert!(lb > gb, "{kmh}: locked wheels should stop shorter on gravel");
+        assert!(
+            (0.34..0.55).contains(&gb),
+            "{kmh}: ABS braking on gravel {gb:.2} g"
+        );
+        assert!(
+            (0.56..0.69).contains(&lb),
+            "{kmh}: locked braking on gravel {lb:.2} g"
+        );
+        assert!(
+            lb > gb,
+            "{kmh}: locked wheels should stop shorter on gravel"
+        );
         // Coasting: well under a deep arrester bed's 0.3 g on a gravel road.
         assert!(gc < 0.3, "{kmh}: coasting on gravel {gc:.3} g");
     }
