@@ -24,7 +24,9 @@ d3d12 = "no"  # also on the command line: the platform turns it on otherwise
 
 # Engine features with no use here.
 disable_physics_2d = "yes"
-disable_physics_3d = "yes"
+# Kept for the OpenXR module, whose plane tracking makes 3D shapes (D-176);
+# no physics engine module is built, so nothing simulates with them.
+disable_physics_3d = "no"
 disable_navigation_2d = "yes"
 disable_navigation_3d = "yes"
 # XR on for the --vr cockpit view (D-176).

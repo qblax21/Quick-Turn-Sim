@@ -5076,8 +5076,10 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   90 Hz), the share of frames over it, and the GPU time for both eyes
   (drawn in one multiview pass) and half of it per eye.
 - **Release template** (`tools/godot_template/custom.py`): `disable_xr`
-  off and the OpenXR module on; the only download growth. The size change
-  is taken from CI's package step (STATUS.md).
+  off and the OpenXR module on, and `disable_physics_3d` off again: the
+  module's plane tracking makes 3D shapes, and the template did not link
+  without them (no physics engine module is built). The only download
+  growth; the size change is taken from CI's package step (STATUS.md).
 - **Not measured yet**: on the development PC the Meta Horizon OpenXR
   runtime is installed but no headset was connected
   (`XR_ERROR_FORM_FACTOR_UNAVAILABLE`), so frame time per eye on Harrow at
