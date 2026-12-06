@@ -71,6 +71,9 @@ on both; amounts UNVERIFIED).
 VR (D-176): `-- --vr` starts the cockpit view in OpenXR with the HUD on a
 panel in the car. Built and its no-headset fallback checked; frame time
 per eye and 90 Hz on the 3060 not yet measured (no headset connected).
+Size: the OpenXR module and 3D physics in the release template add 1.4 MB
+to the Windows demo download (20.5 to 21.9 MB) and 3.9 MB installed (51.8
+to 55.7 MB), from CI's package step.
 
 Tick-time gate per CPU model (D-177): GitHub's runners come in two CPU
 models that differ by about a fifth relative to the calibration, which

@@ -14,8 +14,9 @@ budget ridgeline_circuit_grip p50 95.46 p99 116.41 cal 40.785
 budget brackenfold_hill_drift p50 65.67 p99 79.81 cal 40.785
 # From CI run 47583663763 (commit bf0c056, 2026-12-05), calibration 46.745
 # ms: the other runner model, about a fifth slower per calibration ms; the
-# same numbers came from commit fba8ca9 before any change to the tick:
-cpu second-runner-model
+# same numbers came from commit fba8ca9 before any change to the tick, and CI
+# run 47589932407 (commit e3e957d, calibration 46.77 ms) logged its model:
+cpu AMD EPYC 7763 64-Core Processor
 budget harrow_drift_park_grip p50 52.87 p99 72.03 cal 46.745
 budget harrow_drift_park_drift p50 53.61 p99 72.34 cal 46.745
 budget ridgeline_circuit_grip p50 126.03 p99 154.13 cal 46.745
