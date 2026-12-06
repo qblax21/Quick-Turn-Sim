@@ -2331,36 +2331,83 @@ impl SimBridge {
         }
     }
 
-    /// Every adjustment the garage offers for a car: `key`, `group`,
-    /// `label`, `unit`, `min`, `max`, `step` and `default` (the value in the
-    /// car's data file).
+    /// The car's adjustments, or None with `last_error` set.
+    fn car_setup_items(&mut self, car_id: &str) -> Option<Vec<qts_sim::setup::SetupItem>> {
+        let root = self.root()?;
+        let loaded = root.load_car(car_id).and_then(|c| {
+            let car = c.value;
+            root.load_tire(&car.tire_front).and_then(|f| {
+                root.load_tire(&car.tire_rear)
+                    .map(|r| (car, f.value, r.value))
+            })
+        });
+        match loaded {
+            Ok((car, front, rear)) => Some(setup_items(&car, &front, &rear)),
+            Err(e) => {
+                self.last_error = e.to_string();
+                None
+            }
+        }
+    }
+
+    /// A setup as a short code to paste elsewhere (D-175); empty on error.
     #[func]
-    fn setup_items(&mut self, car_id: GString) -> Array<VarDictionary> {
+    fn setup_share_code(&mut self, car_id: GString, values: VarDictionary) -> GString {
+        let car = car_id.to_string();
+        let Some(items) = self.car_setup_items(&car) else {
+            return GString::new();
+        };
+        gstr(&setup_from_dict("", &values).to_share_code(&car, &items))
+    }
+
+    /// A pasted setup code read for `car_id` (D-175): `{"values": {...}}`,
+    /// or `{"error": "..."}` for another version, another car or a damaged
+    /// code.
+    #[func]
+    fn setup_from_code(&mut self, car_id: GString, code: GString) -> VarDictionary {
+        let car = car_id.to_string();
+        let Some(items) = self.car_setup_items(&car) else {
+            return vd! { "error" => gstr(&self.last_error) };
+        };
+        match Setup::from_share_code(&code.to_string(), &car, &items) {
+            Ok(s) => setup_to_dict(&s),
+            Err(e) => vd! { "error" => gstr(&e) },
+        }
+    }
+
+    /// The base setups shipped for a car (D-175), each as `setup_load`
+    /// gives a setup (`name`, `values`).
+    #[func]
+    fn setup_bases(&mut self, car_id: GString) -> Array<VarDictionary> {
         let mut out = Array::new();
         let Some(root) = self.root() else {
             return out;
         };
-        let car = match root.load_car(&car_id.to_string()) {
-            Ok(c) => c.value,
-            Err(e) => {
-                self.last_error = e.to_string();
-                return out;
+        match qts_sim::setup::base_setups(root.path(), &car_id.to_string()) {
+            Ok(list) => {
+                for (_, s) in list {
+                    out.push(&setup_to_dict(&s));
+                }
             }
+            Err(e) => self.last_error = e,
+        }
+        out
+    }
+
+    /// Every adjustment the garage offers for a car: `key`, `group`,
+    /// `label`, `unit`, `min`, `max`, `step`, `default` (the value in the
+    /// car's data file) and `effect` (what raising it does, D-175).
+    #[func]
+    fn setup_items(&mut self, car_id: GString) -> Array<VarDictionary> {
+        let mut out = Array::new();
+        let Some(items) = self.car_setup_items(&car_id.to_string()) else {
+            return out;
         };
-        let tires = root
-            .load_tire(&car.tire_front)
-            .and_then(|f| root.load_tire(&car.tire_rear).map(|r| (f.value, r.value)));
-        let (front, rear) = match tires {
-            Ok(t) => t,
-            Err(e) => {
-                self.last_error = e.to_string();
-                return out;
-            }
-        };
-        for item in setup_items(&car, &front, &rear) {
+        for item in items {
             out.push(&vd! {
                 "key" => gstr(&item.key),
                 "group" => gstr(item.group),
+                "effect" => gstr(qts_sim::setup::setup_effect(&item.key)),
                 "label" => gstr(&item.label),
                 "unit" => gstr(item.unit),
                 "min" => item.min,

@@ -5021,3 +5021,37 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
 - **Seen from the cockpit** the gain is a forested horizon; the hills are
   700 m and more away and soft in the fog. With the D-172 size budget, real
   textures and better tree models are the next step if wanted.
+
+## D-175 Setup effects in plain words, copy and paste as a short code, and two Kestrel RC base setups
+
+- **Effect lines** (`setup::setup_effect`, shown under each setting in the
+  garage): what raising the setting does, in one line, for example "more
+  rear toe-in = more stable, less rotation". General setup lore for a
+  rear-drive car, the direction of the change only; not measured on this
+  model.
+- **Copy setup / Paste setup**: a code such as
+  `QTS1-57s5a-1.u_5.1e_l.z`. `QTS1` is the format version; then a 24-bit
+  check of the car id and its list of adjustments (keys, ranges, steps);
+  then each changed setting as its index and its steps above the minimum,
+  in base 36. Every setting of a car at its maximum is 144 characters on
+  the Kestrel RC and 147 on the Tern GT, under the 200 asked for. Another
+  version, another car, a car whose adjustments have changed or a damaged
+  code is refused with a reason; values come back on their steps and
+  inside their ranges.
+- **Base setups** (`data/setups/base/coupe_kestrel_rc/`): Drift Beginner
+  and Drift Pro, buttons in the garage. Both move only the settings a
+  drifter changes first: tyre pressures, front camber, front and rear toe,
+  the differential and brake bias. Beginner is the safe drift baseline with
+  a little more rear toe-in and 66 % front bias; Pro has 20 kPa more rear
+  pressure, -4.0 front camber, front toe-out, less rear toe-in and 62 %
+  front bias. Directions are common drift-setup practice; the amounts are
+  this project's own, UNVERIFIED.
+- **Test** (`tests/setup_share.rs`): codes round-trip for both cars, the
+  version and car checks refuse, every setting has an effect line, and the
+  computer driver laps Harrow on each base setup with no resets and a
+  counted, scored timed lap (Beginner 105.4 s, score 23.9; Pro 106.3 s,
+  score 25.5; Pro's out lap broke the track limits once).
+- The base setups and Copy/Paste sit on their own row under the saved-setup
+  row (checked by eye with `godot/tests/garage_shot.gd`).
+- No new assets: two small text files.
+

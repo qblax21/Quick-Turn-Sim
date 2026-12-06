@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: CC-BY-4.0
+# Drift Beginner for the Kestrel RC (D-175). Starts from the safe drift
+# baseline (setups/safe_drift) and moves only the settings a drifter
+# changes first, toward a slide that comes on slowly and is easy to hold.
+# Directions are common drift-setup practice; the amounts are this
+# project's own, UNVERIFIED, checked only by the computer driving them.
+#   tyre pressures 230 / 230 kPa: equal, as the baseline; a lower rear was
+#     tried for D-127 and gave the computer an opposite drift in T2.
+#   front camber -3.5: front grip at big steering angles.
+#   front toe 0: calm on the straights.
+#   rear toe +0.14 in: a little more than the car's own, steadier rear.
+#   locked differential: the slide answers the throttle the same every time.
+#   brake bias 66 % front: the rear does not swing on entry by surprise.
+name = Drift Beginner
+front.pressure_kpa = 230
+rear.pressure_kpa = 230
+front.camber_deg = -3.5
+rear.camber_deg = -0.5
+front.toe_deg = 0
+rear.toe_deg = 0.14
+diff.mode = 2
+brake_bias_pct = 66

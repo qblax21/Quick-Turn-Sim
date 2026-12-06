@@ -102,6 +102,42 @@ func _ready() -> void:
 		safe.pressed.connect(_on_safe_baseline)
 		top.add_child(safe)
 
+	# D-175: the car's base setups, and a setup as a short code to share,
+	# on a row of their own.
+	var share := HBoxContainer.new()
+	share.add_theme_constant_override("separation", 8)
+	outer.add_child(share)
+	var base_label := Label.new()
+	base_label.text = "Base setups:"
+	share.add_child(base_label)
+	for base in sim.setup_bases(car_id):
+		var b := Button.new()
+		b.text = base.name
+		b.tooltip_text = "A base setup shipped with the car; adjust from here."
+		b.pressed.connect(func() -> void:
+			_apply_values(base["values"])
+			status.text = "Loaded %s." % base.name)
+		share.add_child(b)
+	var copy := Button.new()
+	copy.text = "Copy setup"
+	copy.tooltip_text = "Puts this setup on the clipboard as a short code."
+	copy.pressed.connect(func() -> void:
+		var code: String = sim.setup_share_code(car_id, values)
+		DisplayServer.clipboard_set(code)
+		status.text = "Copied: %s" % code)
+	share.add_child(copy)
+	var paste := Button.new()
+	paste.text = "Paste setup"
+	paste.tooltip_text = "Reads a setup code from the clipboard."
+	paste.pressed.connect(func() -> void:
+		var got: Dictionary = sim.setup_from_code(car_id, DisplayServer.clipboard_get().strip_edges())
+		if got.has("error"):
+			status.text = "Not pasted: %s." % got.error
+		else:
+			_apply_values(got["values"])
+			status.text = "Pasted a setup.")
+	share.add_child(paste)
+
 	# The adjustments, grouped, in two columns.
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -192,6 +228,13 @@ func _item_row(parent: Control, item: Dictionary) -> void:
 			values[key] = v
 		_show(key))
 	parent.add_child(row)
+	# What raising it does, in a line (D-175).
+	if item.get("effect", "") != "":
+		var effect := Label.new()
+		effect.text = "    " + item.effect
+		effect.add_theme_font_size_override("font_size", 12)
+		effect.add_theme_color_override("font_color", Color(0.72, 0.74, 0.78))
+		parent.add_child(effect)
 	sliders[key] = slider
 	readouts[key] = readout
 	_show(key)

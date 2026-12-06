@@ -306,7 +306,115 @@ pub fn setup_items(
     items
 }
 
+/// What raising a setting does, in one plain line for the garage (D-175).
+/// General setup lore for a rear-drive car, the direction of the change
+/// only; not measured on this model.
+pub fn setup_effect(key: &str) -> &'static str {
+    match key {
+        "front.pressure_kpa" => {
+            "more front pressure = sharper turn-in, less front grip at the limit"
+        }
+        "rear.pressure_kpa" => "more rear pressure = rear lets go sooner, easier to slide",
+        "front.camber_deg" => "more negative front camber = more front grip at big steering angles",
+        "rear.camber_deg" => "more negative rear camber = more rear grip in a slide, less traction",
+        "front.toe_deg" => {
+            "more front toe-out (lower) = quicker turn-in, twitchier on the straight"
+        }
+        "rear.toe_deg" => "more rear toe-in = more stable, less rotation",
+        "front.spring_n_per_mm" => "stiffer front springs = less front grip, more understeer",
+        "rear.spring_n_per_mm" => "stiffer rear springs = less rear grip, more rotation",
+        "front.bump_n_s_per_m" => "more front bump = quicker weight transfer to the front on entry",
+        "rear.bump_n_s_per_m" => "more rear bump = sharper rear reaction to throttle",
+        "front.rebound_n_s_per_m" => "more front rebound = front stays down longer on throttle",
+        "rear.rebound_n_s_per_m" => "more rear rebound = rear stays light longer after a lift",
+        "front.arb_n_per_mm" => "stiffer front bar = more understeer, steadier transitions",
+        "rear.arb_n_per_mm" => "stiffer rear bar = more rotation, rear snaps sooner",
+        "brake_bias_pct" => "more front bias = stable under braking; less = rear rotates on entry",
+        "front.brake_duct_pct" | "rear.brake_duct_pct" => {
+            "more duct opening = cooler brakes, slower to warm up"
+        }
+        "diff.mode" => {
+            "open, clutch-pack or locked: more locking = slides answer the throttle evenly"
+        }
+        "diff.preload_nm" => {
+            "more preload = diff locks sooner, steadier slides, more push on entry"
+        }
+        "diff.power_ramp_deg" => {
+            "lower power ramp = locks harder on throttle, easier to hold a slide"
+        }
+        "diff.coast_ramp_deg" => {
+            "lower coast ramp = locks off throttle, steadier entry, less rotation"
+        }
+        "clutch.bite_point_pct" => "where the clutch grabs in the pedal travel",
+        "clutch.bite_width_pct" => "wider bite zone = gentler take-up, easier launches",
+        "final_drive" => "higher final drive = quicker acceleration, lower top speed per gear",
+        k if k.starts_with("gear_") => {
+            "higher ratio = more pull in this gear, lower top speed in it"
+        }
+        _ => "",
+    }
+}
+
+/// First line of a setup share code, which carries its format version.
+pub const SHARE_PREFIX: &str = "QTS1";
+
 impl Setup {
+    /// A short code to paste elsewhere (D-175): the format version, a check
+    /// of the car and its list of adjustments, then each changed setting as
+    /// its index and its steps above the minimum, in base 36. Under 200
+    /// characters for any car here, as only changed settings are written.
+    pub fn to_share_code(&self, car_id: &str, items: &[SetupItem]) -> String {
+        let mut parts = Vec::new();
+        for (i, item) in items.iter().enumerate() {
+            if let Some(&v) = self.values.get(&item.key) {
+                let steps = ((v - item.min) / item.step).round().max(0.0) as u64;
+                parts.push(format!("{}.{}", base36(i as u64), base36(steps)));
+            }
+        }
+        format!(
+            "{SHARE_PREFIX}-{}-{}",
+            base36(share_check(car_id, items)),
+            parts.join("_")
+        )
+    }
+
+    /// Reads [`Setup::to_share_code`] back for `car_id`: refuses another
+    /// version, another car, or a car whose adjustments have changed.
+    pub fn from_share_code(code: &str, car_id: &str, items: &[SetupItem]) -> Result<Self, String> {
+        let code = code.trim();
+        let mut fields = code.splitn(3, '-');
+        let version = fields.next().unwrap_or("");
+        if version != SHARE_PREFIX {
+            return Err(if version.starts_with("QTS") {
+                format!("made by another version of the game ({version}); this one reads {SHARE_PREFIX}")
+            } else {
+                "not a setup code".into()
+            });
+        }
+        let check = fields.next().ok_or("not a setup code")?;
+        if u64::from_str_radix(check, 36).ok() != Some(share_check(car_id, items)) {
+            return Err("made for another car, or for this car with other settings".into());
+        }
+        let mut setup = Setup::default();
+        for part in fields
+            .next()
+            .unwrap_or("")
+            .split('_')
+            .filter(|p| !p.is_empty())
+        {
+            let (i, s) = part.split_once('.').ok_or("damaged setup code")?;
+            let i = usize::from_str_radix(i, 36).map_err(|_| "damaged setup code")?;
+            let s = u64::from_str_radix(s, 36).map_err(|_| "damaged setup code")?;
+            let item = items.get(i).ok_or("damaged setup code")?;
+            let v = round_to(item.min + s as f64 * item.step, item.step);
+            if v > item.max + item.step * 0.5 {
+                return Err(format!("{} out of range", item.label));
+            }
+            setup.values.insert(item.key.clone(), v.min(item.max));
+        }
+        Ok(setup)
+    }
+
     /// Canonical text: one `key = value` line per adjustment, sorted, with
     /// the name first. Two setups with the same text drive the same.
     pub fn to_text(&self) -> String {
@@ -670,6 +778,61 @@ pub const NOTE_PRESSURE_KPA: f64 = 20.0;
 /// Rear camber beyond the baseline's that the coach mentions, degrees.
 /// Also the coach's own choice.
 pub const NOTE_CAMBER_DEG: f64 = 1.0;
+
+fn base36(mut n: u64) -> String {
+    const DIGITS: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    let mut out = Vec::new();
+    loop {
+        out.push(DIGITS[(n % 36) as usize]);
+        n /= 36;
+        if n == 0 {
+            break;
+        }
+    }
+    out.reverse();
+    String::from_utf8(out).unwrap_or_default()
+}
+
+/// The car and its list of adjustments (keys, ranges, steps), folded to
+/// 24 bits: a code from another car or another version of this car's list
+/// does not match.
+fn share_check(car_id: &str, items: &[SetupItem]) -> u64 {
+    let mut text = car_id.to_string();
+    for item in items {
+        text.push_str(&format!(
+            "|{}:{}:{}:{}",
+            item.key, item.min, item.max, item.step
+        ));
+    }
+    fnv1a64(text.as_bytes()) & 0xff_ffff
+}
+
+/// Base setups shipped for a car (D-175): `(file stem, setup)` from
+/// `setups/base/<car>/`, sorted by file name.
+pub fn base_setups(root: &std::path::Path, car_id: &str) -> Result<Vec<(String, Setup)>, String> {
+    let dir = root.join("setups").join("base").join(car_id);
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for e in entries.flatten() {
+        let path = e.path();
+        if path.extension().and_then(|x| x.to_str()) != Some("txt") {
+            continue;
+        }
+        let text =
+            std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let setup = Setup::from_text(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        let stem = path
+            .file_stem()
+            .and_then(|x| x.to_str())
+            .unwrap_or("")
+            .to_string();
+        out.push((stem, setup));
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(out)
+}
 
 /// The car's safe drift baseline from the data root, if it has one.
 pub fn safe_drift_baseline(root: &std::path::Path, car_id: &str) -> Result<Option<Setup>, String> {

@@ -63,7 +63,12 @@ without / with: mean frame 2.23 / 2.23 ms, 1 % low 4.11 / 4.04 ms, GPU
 0.54 / 0.70 ms, video memory 122 / 124 MB (driver 288 / 300 MB), zip about
 +12 KB. Size budget is now the whole game under 10 GB (D-172).
 
-Next, in order: setup-screen effect lines, copy/paste setups and two Kestrel RC base setups; an OpenXR
+Setup screen (D-175): an effect line under every setting, Copy/Paste setup
+as a code under 200 characters with a version and car check, and Drift
+Beginner and Drift Pro for the Kestrel RC (the computer laps Harrow clean
+on both; amounts UNVERIFIED).
+
+Next: an OpenXR
 cockpit view behind `--vr`.
 
 ## What works

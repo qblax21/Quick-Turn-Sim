@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: CC-BY-4.0
+# Drift Pro for the Kestrel RC (D-175). The same few settings as Drift
+# Beginner, moved toward a car that rotates sooner and switches quicker.
+# Directions are common drift-setup practice; the amounts are this
+# project's own, UNVERIFIED, checked only by the computer driving them.
+#   rear pressure 250 kPa, front 230: the rear lets go sooner.
+#   front camber -4.0: the most the car allows, grip at full lock.
+#   front toe -0.10 (out): quicker turn-in and transitions.
+#   rear toe +0.06 in: less than the car's own, more rotation.
+#   locked differential.
+#   brake bias 62 % front: braking helps rotate the car on entry.
+name = Drift Pro
+front.pressure_kpa = 230
+rear.pressure_kpa = 250
+front.camber_deg = -4.0
+rear.camber_deg = -0.5
+front.toe_deg = -0.1
+rear.toe_deg = 0.06
+diff.mode = 2
+brake_bias_pct = 62
