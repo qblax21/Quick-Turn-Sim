@@ -2355,6 +2355,23 @@ impl SimBridge {
         }
     }
 
+    /// Counters for the render bench's spike log (D-184): `thread_cpu`
+    /// (the calling thread's CPU time, in `thread_unit`: "cycles" or "ns"),
+    /// `process_cpu` (all threads, same unit, 0 off Windows), `read_ops`,
+    /// `read_bytes` and `page_faults`, each a running total.
+    #[func]
+    fn frame_counters(&self) -> VarDictionary {
+        let c = memory::frame_counters();
+        vd! {
+            "thread_cpu" => c.thread_cpu as i64,
+            "process_cpu" => c.process_cpu as i64,
+            "thread_unit" => if cfg!(windows) { "cycles" } else { "ns" },
+            "read_ops" => c.read_ops as i64,
+            "read_bytes" => c.read_bytes as i64,
+            "page_faults" => c.page_faults as i64,
+        }
+    }
+
     /// The car's safe drift baseline (D-127) as `name` and `values`, or an
     /// empty dictionary when the car has none.
     #[func]

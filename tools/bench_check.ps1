@@ -6,8 +6,13 @@
 #     where the results come from the same GPU as the baseline.
 # Fails (exit 1) on either.
 #
+# One run's 1% low varies a lot from lap to lap (D-184). -Runs N benches N
+# times and keeps every 1% low: the median is what is compared, and the
+# spread (min, median, max and each run) goes into the reference file and,
+# on CI, into the job summary.
+#
 #   powershell -ExecutionPolicy Bypass -File tools\bench_check.ps1 -Results path\render_bench_X.txt
-#   powershell -ExecutionPolicy Bypass -File tools\bench_check.ps1 -Run [-Godot C:\path\godot.exe] [-Update]
+#   powershell -ExecutionPolicy Bypass -File tools\bench_check.ps1 -Run [-Runs 5] [-Godot C:\path\godot.exe] [-Update]
 #
 # -Run benches Low and High here first (about 4 minutes) and checks that
 # file; -Update then makes it the baseline and the reference copy that CI
@@ -17,6 +22,7 @@
 param(
     [string]$Results = "",
     [switch]$Run,
+    [int]$Runs = 1,
     [string]$Godot = "",
     [switch]$Update
 )
@@ -47,6 +53,8 @@ if ($Run) {
     }
     if (-not $Godot) { Write-Error "Pass -Godot." }
     $Results = Invoke-Bench
+    $runFiles = @($Results)
+    for ($k = 2; $k -le $Runs; $k++) { $runFiles += Invoke-Bench }
 }
 if (-not $Results) { $Results = $referencePath }
 
@@ -57,7 +65,14 @@ function Read-Bench([string]$path) {
     $cur = $null
     foreach ($line in Get-Content $path) {
         if ($line -match '^GPU {2,}(?!time)(.+)$') { $gpu = $Matches[1].Trim() }
-        elseif ($line -match '^\[(\w+)\]$') { $cur = @{ low1 = 0.0; hitches = @() }; $blocks[$Matches[1]] = $cur }
+        elseif ($line -match '^\[(\w+)\]$') { $cur = @{ low1 = 0.0; hitches = @(); spread = "" }; $blocks[$Matches[1]] = $cur }
+        elseif ($line -match '^spread\s+(\w+) 1% low over \d+ runs: min [\d.]+, median ([\d.]+),') {
+            # Several runs (D-184): their median is the figure.
+            if ($blocks.Contains($Matches[1])) {
+                $blocks[$Matches[1]].low1 = [double]$Matches[2]
+                $blocks[$Matches[1]].spread = $line -replace '^spread\s+\w+ 1% low ', ''
+            }
+        }
         elseif ($cur -and $line -match '1% low ([\d.]+) ms') { $cur.low1 = [double]$Matches[1] }
         elseif ($cur -and $line -match '^\s+hitch\s+(.+)$') { $cur.hitches += $Matches[1] }
     }
@@ -86,6 +101,7 @@ function Test-Bench($bench) {
         } else {
             Write-Host "$preset passes: no frame over 50 ms after the first 5 s"
         }
+        if ($b.spread) { Write-Host "$preset 1% low $($b.spread)" }
         if ($baseline.ContainsKey($preset) -and $bench.gpu -eq $baseGpu) {
             $ratio = $b.low1 / $baseline[$preset]
             $line = "{0} 1% low {1:N2} ms against the baseline's {2:N2} ms ({3:+0;-0} %)" -f $preset, $b.low1, $baseline[$preset], (($ratio - 1) * 100)
@@ -96,10 +112,33 @@ function Test-Bench($bench) {
     }
 }
 $bench = Read-Bench $Results
+# Several runs: each preset's 1% lows, their median the figure, and every
+# run's hitches counted.
+$spreadLines = @()
+if ($Run -and $Runs -gt 1) {
+    $all = @{}
+    foreach ($f in $runFiles) {
+        $one = Read-Bench $f
+        foreach ($preset in $one.blocks.Keys) {
+            if (-not $all.ContainsKey($preset)) { $all[$preset] = @() }
+            $all[$preset] += $one.blocks[$preset].low1
+            if ($f -ne $Results -and $bench.blocks.Contains($preset)) { $bench.blocks[$preset].hitches += $one.blocks[$preset].hitches }
+        }
+    }
+    foreach ($preset in @($bench.blocks.Keys)) {
+        $v = @($all[$preset] | Sort-Object)
+        $median = $v[[int][math]::Floor($v.Count / 2)]
+        $text = "over {0} runs: min {1:N2}, median {2:N2}, max {3:N2} ms (runs: {4})" -f $v.Count, $v[0], $median, $v[-1], (($all[$preset] | ForEach-Object { "{0:N2}" -f $_ }) -join ", ")
+        $bench.blocks[$preset].low1 = $median
+        $bench.blocks[$preset].spread = $text
+        $spreadLines += "spread      $preset 1% low $text"
+    }
+}
 Test-Bench $bench
 # Frame times on a desktop vary from run to run by around 15 %: one slow
-# 1% low gets a second run, and the better of the two counts.
-if ($Run -and $script:slow -and -not $script:hitched) {
+# 1% low gets a second run, and the better of the two counts. Not needed
+# with several runs, whose median is already the figure.
+if ($Run -and $Runs -le 1 -and $script:slow -and -not $script:hitched) {
     Write-Host "1% low over the line: running the bench once more"
     $second = Invoke-Bench
     $other = Read-Bench $second
@@ -114,6 +153,19 @@ if ($Run -and $script:slow -and -not $script:hitched) {
 }
 $failed = $script:hitched -or $script:slow
 
+# On CI, the figures and their spread in the job summary (D-184).
+if ($env:GITHUB_STEP_SUMMARY) {
+    $md = @("### Frame times on $($bench.gpu) (the committed reference)", "",
+        "| Preset | 1% low (ms) | Spread | Baseline (ms) |", "| --- | --- | --- | --- |")
+    foreach ($preset in $bench.blocks.Keys) {
+        $b = $bench.blocks[$preset]
+        $spread = if ($b.spread) { $b.spread } else { "one run" }
+        $base = if ($baseline.ContainsKey($preset)) { "{0:N2}" -f $baseline[$preset] } else { "-" }
+        $md += ("| {0} | {1:N2} | {2} | {3} |" -f $preset, $b.low1, $spread, $base)
+    }
+    Add-Content $env:GITHUB_STEP_SUMMARY $md
+}
+
 if ($Update) {
     if ($failed) { Write-Error "Not making a failing run the baseline." }
     $lines = @(
@@ -125,7 +177,7 @@ if ($Update) {
     Set-Content -Encoding ascii $baselinePath $lines
     # A copy by content: the bench file sits in AppData, which Copy-Item
     # refuses to copy into the repository on some machines.
-    Set-Content -Encoding utf8 $referencePath (Get-Content -Encoding utf8 $Results)
+    Set-Content -Encoding utf8 $referencePath (@(Get-Content -Encoding utf8 $Results) + $spreadLines)
     Write-Host "Baseline and reference updated from $Results"
 }
 if ($failed) { exit 1 }

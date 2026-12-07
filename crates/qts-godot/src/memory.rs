@@ -158,3 +158,84 @@ fn proc_kib(status: &str, key: &str) -> u64 {
         .and_then(|n| n.parse::<u64>().ok())
         .map_or(0, |k| k * 1024)
 }
+
+/// Counters the render bench reads every frame to say what a slow frame
+/// was doing (D-184). Cheap: a few system calls, no allocation.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FrameCounters {
+    /// CPU time the calling thread has used, in `thread_unit`s: cycles of
+    /// the time-stamp counter on Windows, nanoseconds on Linux.
+    pub thread_cpu: u64,
+    /// The same for every thread of the process (Windows only, else 0).
+    pub process_cpu: u64,
+    /// Read calls the process has made (files and devices, cached or not).
+    pub read_ops: u64,
+    /// Bytes those reads returned.
+    pub read_bytes: u64,
+    /// Page faults so far, soft and hard.
+    pub page_faults: u64,
+}
+
+#[cfg(windows)]
+pub fn frame_counters() -> FrameCounters {
+    use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows::Win32::System::Threading::{
+        GetCurrentProcess, GetCurrentThread, GetProcessIoCounters, IO_COUNTERS,
+    };
+    use windows::Win32::System::WindowsProgramming::{QueryProcessCycleTime, QueryThreadCycleTime};
+
+    let mut out = FrameCounters::default();
+    let mut io = IO_COUNTERS::default();
+    let mut mem = PROCESS_MEMORY_COUNTERS {
+        cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: every pointer is to a local of the right type and size; the
+    // pseudo handles of the current process and thread need no closing.
+    unsafe {
+        let _ = QueryThreadCycleTime(GetCurrentThread(), &mut out.thread_cpu);
+        let _ = QueryProcessCycleTime(GetCurrentProcess(), &mut out.process_cpu);
+        if GetProcessIoCounters(GetCurrentProcess(), &mut io).is_ok() {
+            out.read_ops = io.ReadOperationCount;
+            out.read_bytes = io.ReadTransferCount;
+        }
+        if K32GetProcessMemoryInfo(GetCurrentProcess(), &mut mem, mem.cb).as_bool() {
+            out.page_faults = u64::from(mem.PageFaultCount);
+        }
+    }
+    out
+}
+
+/// Linux: the thread's run time from its schedstat (nanoseconds), reads
+/// and faults from `/proc/self`.
+#[cfg(not(windows))]
+pub fn frame_counters() -> FrameCounters {
+    let mut out = FrameCounters::default();
+    if let Ok(s) = std::fs::read_to_string("/proc/thread-self/schedstat") {
+        out.thread_cpu = s
+            .split_whitespace()
+            .next()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+    }
+    if let Ok(io) = std::fs::read_to_string("/proc/self/io") {
+        let field = |key: &str| {
+            io.lines()
+                .find_map(|l| l.strip_prefix(key))
+                .and_then(|v| v.trim().parse::<u64>().ok())
+                .unwrap_or(0)
+        };
+        out.read_ops = field("syscr:");
+        out.read_bytes = field("rchar:");
+    }
+    if let Ok(stat) = std::fs::read_to_string("/proc/self/stat") {
+        // Fields after the command name, which is in brackets: minflt is
+        // the 10th field overall, majflt the 12th.
+        if let Some(rest) = stat.rsplit_once(')').map(|(_, r)| r) {
+            let f: Vec<&str> = rest.split_whitespace().collect();
+            let get = |i: usize| f.get(i).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+            out.page_faults = get(7) + get(9);
+        }
+    }
+    out
+}

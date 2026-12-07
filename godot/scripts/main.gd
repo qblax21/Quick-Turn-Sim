@@ -535,7 +535,22 @@ func _bench_one(preset: String, low_end: bool, limit: float) -> Dictionary:
 	# 200 ms: done before the clock starts.
 	_sample_memory(mem_peak)
 	var next_mem := 0.5
+	# What the sampling itself costs (D-184): worst ms, total ms, count.
+	var mem_cost := [0.0, 0.0, 0]
 	var soak := "--bench-soak" in OS.get_cmdline_user_args()
+	# Spike log (D-184): per measured frame, what the main thread, the GPU,
+	# the scripts and the process did, from the core's counters.
+	var per_ms := _thread_cpu_per_ms()
+	# --bench-no-spikes leaves the log out, to measure what it costs.
+	var spike_log := not "--bench-no-spikes" in OS.get_cmdline_user_args()
+	proc_timing = spike_log
+	var rec := {"ms": PackedFloat32Array(), "gpu": PackedFloat32Array(), "cpu": PackedFloat32Array(),
+		"others": PackedFloat32Array(), "scripts": PackedFloat32Array(),
+		"render_cpu": PackedFloat32Array(), "reads": PackedInt32Array(), "read_kb": PackedFloat32Array(),
+		"faults": PackedInt32Array(), "objects": PackedInt32Array(), "pipes": PackedInt32Array(), "t": PackedFloat32Array(),
+		"core": PackedFloat32Array(), "views": PackedFloat32Array(), "hud": PackedFloat32Array(), "audio": PackedFloat32Array()}
+	var c_last: Dictionary = sim.frame_counters()
+	var objects_last := int(Performance.get_monitor(Performance.OBJECT_COUNT))
 	var began := Time.get_ticks_usec()
 	var last := began
 	var hitches: Array = []
@@ -550,7 +565,12 @@ func _bench_one(preset: String, low_end: bool, limit: float) -> Dictionary:
 		var t := (now - began) / 1.0e6
 		if t >= next_mem:
 			next_mem = t + 0.5
+			var m0 := Time.get_ticks_usec()
 			_sample_memory(mem_peak)
+			var m_ms := (Time.get_ticks_usec() - m0) / 1000.0
+			mem_cost[0] = maxf(mem_cost[0], m_ms)
+			mem_cost[1] += m_ms
+			mem_cost[2] += 1
 		var h: Dictionary = sim.hud()
 		# --bench-soak keeps driving to --bench-seconds past the lap's end
 		# (a long run, for faults that take minutes to show).
@@ -565,9 +585,29 @@ func _bench_one(preset: String, low_end: bool, limit: float) -> Dictionary:
 		# Godot's compile counters are read only on slow frames and at 5 s,
 		# not every frame (D-133).
 		var ms := (now - last) / 1000.0
+		var c: Dictionary = sim.frame_counters() if spike_log else c_last
+		var objects := int(Performance.get_monitor(Performance.OBJECT_COUNT)) if spike_log else 0
 		var pipes := last_pipes
 		if ms > 8.0 or (t > 5.0 and pipes_at_5 < 0):
 			pipes = _pipeline_compiles()
+		if t > 5.0 and not skip_next and spike_log:
+			var cpu_ms: float = (c.thread_cpu - c_last.thread_cpu) / per_ms
+			rec.t.append(t)
+			rec.ms.append(ms)
+			rec.gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+			rec.cpu.append(cpu_ms)
+			rec.others.append(maxf((c.process_cpu - c_last.process_cpu) / per_ms - cpu_ms, 0.0))
+			rec.scripts.append(proc_us.get("total", 0) / 1000.0)
+			for part in ["core", "views", "hud", "audio"]:
+				rec[part].append(proc_us.get(part, 0) / 1000.0)
+			rec.render_cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(rid) + RenderingServer.get_frame_setup_time_cpu())
+			rec.reads.append(c.read_ops - c_last.read_ops)
+			rec.read_kb.append((c.read_bytes - c_last.read_bytes) / 1024.0)
+			rec.faults.append(c.page_faults - c_last.page_faults)
+			rec.objects.append(objects - objects_last)
+			rec.pipes.append(pipes - last_pipes)
+		c_last = c
+		objects_last = objects
 		if t > 5.0 and pipes_at_5 < 0:
 			pipes_at_5 = pipes
 		if t > 5.0 and not skip_next:
@@ -626,6 +666,13 @@ func _bench_one(preset: String, low_end: bool, limit: float) -> Dictionary:
 		"pipelines_driving": _pipeline_compiles() - pipes_at_5,
 		"slow_frames_compiling": slow_frames_compiling,
 	}
+	proc_timing = false
+	r.merge(_spike_report(rec, count))
+	r["mem_sample_ms"] = "worst %.2f ms, mean %.2f ms over %d samples" % [mem_cost[0], mem_cost[1] / maxf(mem_cost[2], 1), mem_cost[2]]
+	print("render bench %s memory sampling: %s" % [preset, r.mem_sample_ms])
+	for line in r.spikes:
+		print("render bench %s spike: %s" % [preset, line])
+	print("render bench %s spikes: %s" % [preset, r.spike_causes])
 	for line in hitches:
 		print("render bench %s hitch: %s" % [preset, line])
 	print("render bench %s pipelines: %d compiled in the first 5 s, %d while measured, %d frames over 8 ms compiling" % [
@@ -655,6 +702,90 @@ func _bench_one(preset: String, low_end: bool, limit: float) -> Dictionary:
 		"lap finished" if lap_done else "lap not finished", seconds])
 	sim.stop_session()
 	return r
+
+
+# The main thread's CPU counter per millisecond (D-184): cycles of the
+# time-stamp counter on Windows, which run at a fixed rate whatever the
+# core's clock, or nanoseconds on Linux. Measured over three 20 ms busy
+# loops, keeping the highest (a loop that lost the CPU reads low).
+func _thread_cpu_per_ms() -> float:
+	if sim.frame_counters().get("thread_unit", "") == "ns":
+		return 1.0e6
+	var best := 0.0
+	for i in 3:
+		var a: Dictionary = sim.frame_counters()
+		var t0 := Time.get_ticks_usec()
+		while Time.get_ticks_usec() - t0 < 20000:
+			pass
+		var b: Dictionary = sim.frame_counters()
+		best = maxf(best, (b.thread_cpu - a.thread_cpu) / ((Time.get_ticks_usec() - t0) / 1000.0))
+	return maxf(best, 1.0)
+
+
+static func _median(values) -> float:
+	if values.is_empty():
+		return 0.0
+	var v = values.duplicate()
+	v.sort()
+	return v[v.size() / 2]
+
+
+# The frames that make the 1 % low (the slowest `count`), each with what
+# went on in it, and the causes counted (D-184). A frame's excess over the
+# median frame is put down to the first of these that explains at least
+# half of it:
+#   compile     a render pipeline was compiled
+#   file read   the process read from a file or device
+#   page faults ten times the median number of page faults or more
+#   objects     a hundred or more objects made or freed (Godot has no
+#               garbage collector: GDScript counts references, the core is
+#               Rust; this is the nearest thing)
+#   scripts     main.gd's own frame work, timed in _process, above its median
+#   main thread the main thread's CPU time above its median (engine work:
+#               scene, culling, draw calls)
+#   GPU         GPU time above its median
+#   waiting     none of these: the main thread was off the CPU, waiting
+#               on the driver or descheduled by the OS
+func _spike_report(rec: Dictionary, count: int) -> Dictionary:
+	var n: int = rec.ms.size()
+	if n == 0:
+		return {"spikes": [], "spike_causes": {}, "spike_medians": ""}
+	var med := {}
+	for key in ["ms", "gpu", "cpu", "others", "scripts", "render_cpu", "core", "views", "hud", "audio"]:
+		med[key] = _median(rec[key])
+	var faults_med := _median(rec.faults)
+	var order: Array = range(n)
+	order.sort_custom(func(a: int, b: int) -> bool: return rec.ms[a] > rec.ms[b])
+	var causes := {}
+	var lines: Array = []
+	for k in mini(count, n):
+		var i: int = order[k]
+		var excess: float = rec.ms[i] - med.ms
+		var half := excess * 0.5
+		var cause := "waiting"
+		if rec.pipes[i] > 0:
+			cause = "compile"
+		elif rec.reads[i] > 0:
+			cause = "file read"
+		elif rec.faults[i] >= maxf(10.0 * faults_med, 50.0):
+			cause = "page faults"
+		elif absi(rec.objects[i]) >= 100:
+			cause = "objects"
+		elif rec.scripts[i] - med.scripts >= half:
+			cause = "scripts"
+		elif rec.cpu[i] - med.cpu >= half:
+			cause = "main thread"
+		elif rec.gpu[i] - med.gpu >= half:
+			cause = "GPU"
+		causes[cause] = causes.get(cause, 0) + 1
+		if lines.size() < 25:
+			lines.append("%.2f s: %.2f ms (+%.2f): %s; main thread CPU %.2f ms, other threads %.2f, main script %.2f (core %.2f, views %.2f, HUD %.2f, audio %.2f), render CPU %.2f, GPU %.2f; %d reads (%.0f kB), %d page faults, %+d objects, %d pipelines" % [
+				rec.t[i], rec.ms[i], excess, cause, rec.cpu[i], rec.others[i], rec.scripts[i], rec.core[i], rec.views[i],
+				rec.hud[i], rec.audio[i], rec.render_cpu[i], rec.gpu[i], rec.reads[i], rec.read_kb[i],
+				rec.faults[i], rec.objects[i], rec.pipes[i]])
+	var medians := "frame %.2f ms, main thread CPU %.2f, other threads %.2f, main script %.2f (core %.2f, views %.2f, HUD %.2f, audio %.2f), render CPU %.2f, GPU %.2f, %d page faults" % [
+		med.ms, med.cpu, med.others, med.scripts, med.core, med.views, med.hud, med.audio, med.render_cpu, med.gpu, int(faults_med)]
+	return {"spikes": lines, "spike_causes": causes, "spike_medians": medians}
 
 
 # Render pipelines compiled so far, of every kind.
@@ -996,6 +1127,11 @@ func _write_bench_results(results: Array, low_end: bool) -> String:
 		lines.append("hitches     %d over %.0f ms" % [r.hitches.size(), HITCH_MS])
 		for hl in r.hitches:
 			lines.append("  hitch     %s" % hl)
+		lines.append("1%% low     causes of its %d frames: %s" % [maxi(r.frames / 100, 1), r.spike_causes])
+		lines.append("medians     %s" % r.spike_medians)
+		lines.append("mem sample  %s (the bench's own, twice a second)" % r.mem_sample_ms)
+		for sl in r.spikes:
+			lines.append("  spike     %s" % sl)
 		lines.append("RAM       working set peak %.0f MB, %.0f MB at the end; Godot's own allocations peak %.0f MB" % [r.ram_peak_mb, r.ram_mb, r.godot_static_mb])
 		lines.append("video mem   %.0f MB by Godot's count (textures %.0f, buffers %.0f), %.0f MB by the driver's%s" % [
 			r.vram_godot_mb, r.vram_textures_mb, r.vram_buffers_mb, r.vram_driver_mb,
@@ -1005,8 +1141,7 @@ func _write_bench_results(results: Array, low_end: bool) -> String:
 		lines.append("")
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
-		f.store_string("
-".join(lines))
+		f.store_string("\n".join(lines))
 		f.close()
 	return ProjectSettings.globalize_path(path)
 
@@ -1591,7 +1726,20 @@ func _check_shifter(auto_clutch: bool) -> void:
 		hud.flash("No clutch pedal assigned and Automatic clutch is off: gears will not go in.", 8.0)
 
 
+# Where main's own frame work went, µs, for the bench's spike log (D-184):
+# filled only while `proc_timing` is on.
+var proc_timing := false
+var proc_us := {}
+
+
 func _process(delta: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_session(delta)
+	if proc_timing:
+		proc_us["total"] = Time.get_ticks_usec() - t0
+
+
+func _process_session(delta: float) -> void:
 	_update_test_drive()
 	if scenery and not sim.is_running():
 		_fly_scenery(delta)
@@ -1607,6 +1755,7 @@ func _process(delta: float) -> void:
 		silent_check = 1.0
 		if reader.get("silent") or sim.status().get("input_silent", false):
 			hud.flash("A wheel or pedal set reports no movement on any axis: its pedals are read as released. Check it is switched on and the pedals are plugged in.", 1.5)
+	var t_sim := Time.get_ticks_usec()
 	var car_xform: Transform3D = sim.car_transform()
 	var values: Dictionary = sim.hud()
 	_note_laps(values)
@@ -1615,6 +1764,7 @@ func _process(delta: float) -> void:
 	if not sim.is_running():
 		return
 	_update_wheel_link()
+	var t_views := Time.get_ticks_usec()
 	car_view.update(car_xform, sim.wheel_states(), values.get("steering_wheel_angle", 0.0))
 	world.update_cones(sim.cones_down())
 	skid_marks.update(car_xform, sim.wheel_states(), values)
@@ -1631,10 +1781,18 @@ func _process(delta: float) -> void:
 		opponent_view.visible = opp.get("visible", false)
 		if opponent_view.visible:
 			opponent_view.update(opp.transform, opp.wheels)
+	var t_hud := Time.get_ticks_usec()
 	hud.update_map(car_xform, ghost_view.visible, ghost_view.global_transform)
 	hud.update(values, sim.status(), input, telemetry_on, replay_on)
+	var t_audio := Time.get_ticks_usec()
 	audio.update(values, input, delta, paused)
 	_update_camera(car_xform, delta)
+	if proc_timing:
+		var t_end := Time.get_ticks_usec()
+		proc_us["core"] = t_views - t_sim
+		proc_us["views"] = t_hud - t_views
+		proc_us["hud"] = t_audio - t_hud
+		proc_us["audio"] = t_end - t_audio
 
 
 # The computer car (D-122): the same model as yours, driven through the

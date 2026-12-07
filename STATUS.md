@@ -103,6 +103,15 @@ wheel; Pause and Menu up/down/left/right/select/back can be bound to wheel
 buttons. Checked with a simulated wheel and the no-headset fallback here;
 not yet seen in a headset.
 
+Bench spikes (D-184): the render bench logs what each slow frame did.
+Ten Low laps each way: 1% low 3.85 to 4.91 ms (median 4.28) with the
+ground textures, 4.07 to 5.64 (median 4.53) without, so D-180 was not
+the stutter. Slow frames are the whole main thread running 2 to 3 times
+slower for about 30 ms; nothing of ours found. `bench_check.ps1 -Runs N`
+puts the spread in the CI summary. To do: re-baseline
+(`-Run -Runs 5 -Update`) with the screen on; this build's median is 20 %
+above the 2026-11-27 baseline.
+
 Tick-time gate per CPU model (D-177): GitHub's runners come in two CPU
 models that differ by about a fifth relative to the calibration, which
 failed D-171 and D-173 with no change to the tick. The gate now keeps a set

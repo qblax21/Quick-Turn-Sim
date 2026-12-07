@@ -5286,7 +5286,7 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   - **Pause menu pages**: Force feedback (`ffb_page.gd`: the preset's
     sliders as in the input setup screen, applied at once and kept for the
     preset, with a live bar and line for the share of the base's peak sent,
-    what was asked for, N·m at the rack and clipping), Live inputs per
+    what was asked for, NÂ·m at the rack and clipping), Live inputs per
     device (D-171's page) and Car setup (the garage; its Done hands the
     setup to the core, used from the next restart). The menu hides under a
     page so focus stays on the page; Back or the cancel button returns.
@@ -5323,3 +5323,68 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   read (a device Godot does not see) does not work; assignment records
   Godot's binding whenever Godot sees the press, as it does for wheels
   here.
+
+## D-184 The stutter-heavy bench run: what slow frames are, and the 1% low spread
+
+- **Question**: D-180's bench had one run with a 1% low of 5.5 ms against
+  about 3.6 ms in the others. Was it the new ground textures, streaming,
+  garbage collection or the OS, and is it ours?
+- **Spike log** (`main.gd`, `--render-bench`): every measured frame now
+  records the main thread's CPU time and the other threads' (Windows'
+  cycle counters through the core's new `frame_counters`; nanoseconds on
+  Linux), main.gd's own frame work split into core calls, views, HUD and
+  audio, render CPU and GPU time, file reads, page faults, the change in
+  Godot's object count and pipelines compiled. The results file lists the
+  frames of the 1% low, each with a cause (the first that explains half
+  its excess over the median frame: compile, file read, page faults,
+  objects, scripts, main thread, GPU, else "waiting"), and the run's
+  medians. `--bench-no-spikes` leaves it out: 2.78 and 2.80 ms mean
+  without, 2.78 and 2.81 with (30 s runs), so it costs nothing
+  measurable. Godot's `TIME_PROCESS` monitor is the worst of the last
+  second, not the frame's own, so main.gd times itself instead. The
+  bench's own memory sampling (twice a second) costs 0.14 ms mean and
+  0.27 ms worst, and is now reported.
+- **Measured**: Low at Harrow, 10 laps with the D-180 ground and 10 with
+  `--plain-ground`, alternating; RTX 3060 and Ryzen 5 5600X:
+
+  | | 1% low, ms (min / median / max) | mean frame, ms | worst frame, ms |
+  | --- | --- | --- | --- |
+  | Ground textures | 3.85 / 4.28 / 4.91 | 2.45 to 2.66 | 6.8 to 8.6 |
+  | Plain ground | 4.07 / 4.53 / 5.64 | 2.46 to 2.58 | 6.6 to 34.2 |
+
+  The textures change neither. The slowest run and the only frames over
+  15 ms were on the plain ground. With nothing changed, a lap's 1% low
+  spans about 1.3 times from best run to worst, and the first run after a
+  quiet spell was the slowest in both arms. D-180's 5.5 ms run lies
+  inside that spread.
+- **What slow frames are**: of 500 logged, about 97 % are "main thread":
+  the main thread is on the CPU the whole frame, and everything on it
+  (core calls, HUD, render CPU) takes two to three times its median at
+  once, in bursts of about 30 ms. No file reads, no compiles after the
+  first 5 s (one or two at the lap's end), no page-fault or object
+  bursts. There is no garbage collector: GDScript counts references and
+  the core is Rust. A uniform slow-down of all work points at the CPU
+  core itself (clock, power state, another process or interrupts sharing
+  it), which the game does not control. Some bursts repeat at the same
+  moments: the first second of measuring, and the lap's end (100 to
+  105 s, where the lap summary adds about 0.4 ms of view and HUD work).
+  That part is ours but small; left as it is.
+- **Nothing of ours to fix** for the bursts. After the 20 runs the same
+  bench read a steady 6.9 ms a frame (about 145 a second) with the PC
+  idle: Windows pacing a window that is not on an awake screen. Frame
+  times taken with nobody at the PC are not comparable.
+- **Spread in the check** (`tools/bench_check.ps1 -Runs N`): benches N
+  times, compares the median 1% low with the baseline, and writes min,
+  median, max and every run into the reference file and, on CI, into the
+  job summary. A single-run reference shows as "one run".
+- **Still to do**: the reference and baseline date from 2026-11-27 (Low
+  3.57 ms). This build's median of 10 Low runs is 4.28 ms, 20 % above
+  it, so `bench_check.ps1 -Run -Runs 5 -Update` has to be run with the
+  screen on and the PC otherwise idle. Not done here: the screen was off.
+- **Video memory, Godot's count against the driver's** (136 to 140 MB
+  against 364 MB on Low): the driver's figure is what Windows charges the
+  process: Godot's textures and buffers plus the swap chain, the
+  driver's own heaps and command buffers and the pipeline cache. The
+  driver also reserves video memory in blocks; it moved in 64 MB steps in
+  every bench here (300 to 364 MB when D-181 added 12 MB by Godot's
+  count). Godot's count is the one that tracks what the content costs.
