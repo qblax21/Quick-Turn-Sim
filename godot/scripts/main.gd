@@ -7,6 +7,7 @@ extends Node3D
 const Menu := preload("res://scripts/menu.gd")
 const InputSetup := preload("res://scripts/input_setup.gd")
 const InputReader := preload("res://scripts/input_reader.gd")
+const DeviceWatch := preload("res://scripts/device_watch.gd")
 const World := preload("res://scripts/world.gd")
 const PhotoMode := preload("res://scripts/photo_mode.gd")
 const Wizard := preload("res://scripts/wizard.gd")
@@ -108,10 +109,8 @@ var paused := false
 # the index it had.
 var wheel_banner: CanvasLayer
 var wheel_label: Label
-var joy_lost := ""
-var joy_lost_index := -1
-var joy_back := false
-var joy_names := {}
+# Bound devices coming and going, through Godot's joypads (D-182).
+var device_watch = DeviceWatch.new()
 var telemetry_on := false
 var replay_on := false
 # Set by the self-test in place of the player's controls.
@@ -151,9 +150,6 @@ func _ready() -> void:
 		_fatal("The simulation library is not loaded.\nBuild it first (see README), then restart.")
 		return
 	sim = ClassDB.instantiate("SimBridge")
-	for pad in Input.get_connected_joypads():
-		joy_names[pad] = Input.get_joy_name(pad)
-	Input.joy_connection_changed.connect(_on_joy_connection)
 	get_window().title = sim.product_name()
 	var data_dir := _find_data_dir()
 	if data_dir == "" or not sim.set_data_dir(data_dir):
@@ -1450,6 +1446,9 @@ func _clear_session() -> void:
 
 
 func _start_driving(car_id: String, track_id: String, auto_clutch: bool, auto_shift: bool, ffb_preset: String, device_id: String, direct_steering: bool) -> void:
+	device_watch.reset()
+	if reader and reader.has_method("reset_session"):
+		reader.reset_session()
 	# Whatever was driving before goes first (D-138). The bench went from Low
 	# straight into High with the Low scene still in the tree and drawn: a
 	# second track, car, smoke and HUD, 1.3 ms more GPU work a frame.
@@ -1901,15 +1900,20 @@ func _open_photo_mode() -> void:
 # what is happening.
 func _update_wheel_link() -> void:
 	var state: String = sim.status().get("wheel", "none")
-	if joy_lost != "":
+	var watched := "ok"
+	# Only while the player drives through the reader: not a bench, a
+	# tool's fixed input or the computer driving.
+	if fixed_input.is_empty() and reader and reader.has_method("device_report"):
+		watched = device_watch.update(reader, sim.status().get("input_silent", false))
+	if watched == "lost":
 		state = "lost"
-	elif joy_back and state != "lost":
+	elif watched == "back" and state != "lost":
 		state = "reconnected"
 	if state == "lost" and not pause_menu and not photo_mode:
 		_open_pause_menu()
-	if state == "reconnected" and not pause_menu:
-		# Resumed from the pause menu.
-		joy_back = false
+	if state == "lost":
+		# Paused here as well as by the menu: nothing runs until it is back.
+		sim.set_paused(true)
 	if state != "lost" and state != "reconnected":
 		if wheel_banner:
 			wheel_banner.visible = false
@@ -1928,51 +1932,29 @@ func _update_wheel_link() -> void:
 		add_child(wheel_banner)
 	wheel_banner.visible = true
 	var name: String = sim.status().get("wheel_name", "")
-	if joy_lost != "" or joy_back:
-		name = joy_lost if joy_lost != "" else name
+	if watched != "ok":
+		name = ", ".join(device_watch.names)
 	if name == "":
 		name = "the wheel"
-	if state == "lost":
-		wheel_label.text = "Wheel disconnected: %s\nForce feedback is off and the session is paused. Plug it back in; it reconnects by itself." % name
+	if state == "lost" and watched == "lost" and device_watch.reason == "no data":
+		wheel_label.text = "No data from: %s\nEvery axis reads 0 (switched off, asleep, or its pedals unplugged). The session is paused and its pedals read as released." % name
+		wheel_label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.45))
+	elif state == "lost":
+		wheel_label.text = "Disconnected: %s\nThe session is paused and its pedals read as released. Plug it back in; it is found again by itself." % name
 		wheel_label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.45))
 	else:
-		wheel_label.text = "Wheel reconnected: %s\nIts force-feedback preset and calibration are restored. Resume when ready." % name
+		wheel_label.text = "Reconnected: %s\nIts bindings, calibration and force-feedback preset are restored. Press any wheel or pad button, or Resume, to drive on." % name
 		wheel_label.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6))
 
 
-# A joypad came or went. One the controls are mapped to, going while
-# driving, pauses; the same device coming back (by name) takes up the old
-# mappings, under whatever index it now has.
-func _on_joy_connection(device: int, connected: bool) -> void:
-	if connected:
-		var name := Input.get_joy_name(device)
-		joy_names[device] = name
-		if joy_lost != "" and name == joy_lost:
-			_remap_joypad(joy_lost_index, device)
-			joy_lost = ""
-			joy_back = true
+# A device came back (D-182, D-140): any button on a wheel or pad resumes,
+# so a driver need not reach for the keyboard.
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventJoypadButton and event.pressed) or pause_menu == null or sim == null:
 		return
-	var was: String = joy_names.get(device, "")
-	joy_names.erase(device)
-	if sim == null or not sim.is_running() or not _joypad_mapped(device):
-		return
-	joy_lost = was if was != "" else "the wheel"
-	joy_lost_index = device
-
-
-func _joypad_mapped(device: int) -> bool:
-	for m in reader.axes.values() + reader.buttons.values():
-		if m.device == device:
-			return true
-	return false
-
-
-func _remap_joypad(from: int, to: int) -> void:
-	if from == to:
-		return
-	for m in reader.axes.values() + reader.buttons.values():
-		if m.device == from:
-			m.device = to
+	if device_watch.state == "back" or sim.status().get("wheel", "") == "reconnected":
+		get_viewport().set_input_as_handled()
+		pause_menu.resume_requested.emit()
 
 
 func _open_pause_menu() -> void:
@@ -1984,8 +1966,8 @@ func _open_pause_menu() -> void:
 		pause_menu.queue_free()
 		pause_menu = null
 		# While a wheel is lost the core keeps the session paused, and the
-		# menu opens again next frame.
-		if joy_lost == "":
+		# menu opens again next frame; so does a lost bound device (D-182).
+		if device_watch.resume():
 			sim.set_paused(paused))
 	pause_menu.restart_requested.connect(_restart_session)
 	pause_menu.end_requested.connect(_end_session)

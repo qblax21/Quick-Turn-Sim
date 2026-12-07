@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# D-171: controls are bound to one device by its GUID, and an attached
+# D-171, D-182: controls are bound to one device by its GUID, and an attached
 # device with nothing assigned to it is never read. Two simulated devices:
 # a pedal set the throttle is assigned to, and a button box whose axis 5 sits
 # at full and whose button 5 is held. Before D-171 the button box was read
@@ -9,6 +9,7 @@
 extends SceneTree
 
 const InputReader := preload("res://scripts/input_reader.gd")
+const DeviceWatch := preload("res://scripts/device_watch.gd")
 
 
 class FakeDevices extends InputReader.DeviceSource:
@@ -20,6 +21,9 @@ class FakeDevices extends InputReader.DeviceSource:
 
 	func guid(id: int) -> String:
 		return table[id].guid if table.has(id) else ""
+
+	func name(id: int) -> String:
+		return table[id].get("name", "") if table.has(id) else ""
 
 	func known_gamepad(id: int) -> bool:
 		return table.has(id) and table[id].gamepad
@@ -107,5 +111,72 @@ func _run() -> void:
 	_check(r.pad_guid == pad.guid, "the gamepad is remembered by GUID")
 
 	r.free()
+	_hot_plug()
 	print("input binding: %s" % ("PASS" if failures.is_empty() else "FAIL (%d)" % failures.size()))
 	quit(0 if failures.is_empty() else 1)
+
+
+# D-182: a pedal set that drops mid-drive and comes back. While it is gone
+# nothing presses the throttle or the clutch, not even a gamepad held at
+# full; the watch says lost and will not resume; it comes back under
+# another number and its bindings follow it; then the same for a pedal set
+# that goes silent (every axis 0) and wakes up again.
+func _hot_plug() -> void:
+	var pedals := {"guid": "0300dddd00000000pedal1111111111", "gamepad": false, "name": "Test Pedals",
+		"axes": {2: 1.0, 3: 1.0}, "buttons": []}
+	var pad := {"guid": "0300eeee00000000gamepad11111111", "gamepad": true, "name": "Test Pad",
+		"axes": {JOY_AXIS_TRIGGER_RIGHT: 1.0}, "buttons": []}
+	var fake := FakeDevices.new()
+	fake.table = {1: pedals}
+	var r := _reader(fake)
+	var calibration := {"min": -1.0, "center": 0.0, "max": 1.0, "invert": false,
+		"deadzone_low": 0.0, "deadzone_high": 0.0, "curve": 1.0, "limit": 1.0}
+	r.bind(r.axes["throttle"], 1)
+	r.axes["throttle"].merge(calibration.merged({"axis": 2}), true)
+	r.bind(r.axes["clutch"], 1)
+	r.axes["clutch"].merge(calibration.merged({"axis": 3}), true)
+	var watch = DeviceWatch.new()
+	r.reset_session()
+	watch.reset()
+
+	var out: Dictionary = r.read(0.016)
+	_check(is_equal_approx(out.throttle, 1.0) and is_equal_approx(out.clutch, 1.0) and watch.update(r, false) == "ok",
+		"hot-plug: driving, throttle %.2f clutch %.2f" % [out.throttle, out.clutch])
+
+	# Unplugged at full throttle and clutch, a gamepad held at full beside it.
+	fake.table = {2: pad}
+	out = r.read(0.016)
+	_check(is_zero_approx(out.throttle) and is_zero_approx(out.clutch) and r.missing,
+		"hot-plug: pedals gone, throttle %.2f clutch %.2f (pad held at full)" % [out.throttle, out.clutch])
+	_check(watch.update(r, false) == "lost" and watch.reason == "disconnected" and "Test Pedals" in watch.names,
+		"hot-plug: lost (%s, %s)" % [watch.reason, watch.names])
+	_check(not watch.resume() and watch.state == "lost", "hot-plug: no resume while gone")
+
+	# Back under another number: the bindings follow its GUID.
+	fake.table = {2: pad, 5: pedals}
+	out = r.read(0.016)
+	_check(watch.update(r, false) == "back", "hot-plug: back, waiting for the player")
+	_check(is_equal_approx(out.throttle, 1.0) and not r.missing, "hot-plug: bound again, throttle %.2f" % out.throttle)
+	_check(watch.resume() and watch.state == "ok", "hot-plug: resumed")
+
+	# Silent mid-drive: still connected, every axis 0.
+	pedals.axes = {}
+	out = r.read(0.016)
+	_check(is_zero_approx(out.throttle) and is_zero_approx(out.clutch), "hot-plug: silent pedals read released")
+	_check(watch.update(r, false) == "lost" and watch.reason == "no data", "hot-plug: silent is lost (%s)" % watch.reason)
+	pedals.axes = {2: -1.0, 3: -1.0}
+	r.read(0.016)
+	_check(watch.update(r, false) == "back" and watch.resume(), "hot-plug: data again, resumed")
+
+	# The core's own reads (D-131) going silent mid-drive pause the same way.
+	_check(watch.update(r, true) == "lost" and watch.reason == "no data", "hot-plug: the core's device silent")
+	_check(watch.update(r, false) == "back" and watch.resume(), "hot-plug: the core's device back")
+
+	# A new session with the pedals absent from the start: no pause, and the
+	# controls are left to the keyboard and the gamepad as before.
+	fake.table = {2: pad}
+	r.reset_session()
+	watch.reset()
+	out = r.read(0.016)
+	_check(watch.update(r, false) == "ok" and not r.missing, "hot-plug: absent from the start is not lost")
+	r.free()

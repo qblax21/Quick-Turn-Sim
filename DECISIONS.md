@@ -5225,3 +5225,51 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
 - **Screenshots**: `docs/screens/harrow_cockpit_*m_{before,after}.jpg`,
   from `godot/tests/cockpit_shots.gd` (the car put at a distance along
   the lap, seat view, HUD hidden).
+
+## D-182 Wheel and pedal hot-plug through Godot's joypads: pause, rebind by GUID, resume on a button
+
+- **Before** (read first): D-140 already paused the session when a device
+  the core reads itself was lost, reconnected it and waited for the
+  player. Through Godot's joypads (the path most wheels and pedals take
+  when the core does not read them) it was weaker:
+  - a lost device was matched back by name, not by the GUID the
+    bindings use since D-171, and only through Godot's connection signal;
+  - between the device going and the pause, its pedals fell back to the
+    keyboard and to any gamepad, so a pad trigger held down could press
+    the throttle;
+  - a bound device going silent mid-drive (every axis 0, D-173) had its
+    pedals read as released, with a message, but the session drove on;
+  - resuming needed the keyboard or mouse.
+- **Now**:
+  - **Missing reads 0** (`input_reader.gd`): a control bound to a device
+    seen connected in this session but not connected now makes every
+    control read 0 and every button up, not the keyboard's or a pad's,
+    so neither throttle nor clutch comes from anything while it is gone.
+    A device absent from the session's start is not "missing": its
+    controls fall back as before, so a player who left the wheel unplugged
+    can still drive on the keyboard.
+  - **`device_watch.gd`**: each frame while the player drives, every bound
+    device (by GUID and slot) is present, missing, or silent. Only a
+    device with a pedal bound to it counts as silent, and only after it
+    reported data in this session: a lone wheel at rest can read exactly
+    0, and a base asleep from the start is D-173's case. The core's own
+    reads going silent (its `input_silent`) count the same way. Missing
+    or silent: "lost", the session paused and kept paused, the pause menu
+    open, a banner naming the device and saying why. Every bound device
+    back and reporting: "back", until the player resumes.
+  - **Rebinding**: the bindings follow the GUID and slot (D-171), so the
+    device is bound again under whatever number Godot now gives it; the
+    name-based remapping is gone.
+  - **Resume**: any wheel or pad button, or Resume in the menu. Resume is
+    refused while a device is still lost.
+  - Benches, tools with fixed input and the computer driving are not
+    watched.
+- **Tested** (`godot/tests/input_binding.gd`, in CI): a simulated pedal set
+  at full throttle and clutch, with a gamepad's trigger held at full
+  beside it, unplugged: throttle and clutch 0, lost, no resume. Back under
+  another number: bound again, back, resumed. Silent mid-drive: released
+  and lost; data again: back. The core's device silent and back. A new
+  session with the pedals absent from the start: not lost. The D-140
+  `--wheel-loss-check` still passes.
+- **Not tested**: a real cable pulled mid-drive (the attached wheel is
+  never driven by the checks).

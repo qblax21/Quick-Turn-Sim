@@ -46,6 +46,11 @@ Open bugs and notes:
   read 0.000 on every axis, which the calibration made half throttle and
   half clutch; such a device's pedals now read as released, with a HUD
   warning. Not yet tried with the base awake.
+- **Hot-plug (D-182):** a bound wheel or pedal set that disconnects or
+  goes silent mid-drive pauses the session with a banner; nothing it held
+  (nor a gamepad) presses throttle or clutch meanwhile; it is bound again
+  by GUID when it returns, and any wheel or pad button resumes. Tested
+  with simulated devices, not a real cable pulled.
 - **Drift school thresholds loosened in D-171** (figure-8 window 2.5 s,
   donut 15 to 50 degrees). Still guesses; not tried by a person.
 - Coasting drag on gravel is an unvalidated placeholder.

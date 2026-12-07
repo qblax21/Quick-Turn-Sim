@@ -280,6 +280,9 @@ class DeviceSource:
 	func guid(id: int) -> String:
 		return Input.get_joy_guid(id)
 
+	func name(id: int) -> String:
+		return Input.get_joy_name(id)
+
 	func known_gamepad(id: int) -> bool:
 		return Input.is_joy_known(id)
 
@@ -348,6 +351,66 @@ func bind(m: Dictionary, id: int) -> void:
 	m.device = id
 	m["guid"] = devices.guid(id) if id >= 0 else ""
 	m["slot"] = _slot_of(id) if id >= 0 else 0
+	m["name"] = devices.name(id) if id >= 0 else ""
+
+
+# True if a mapping is bound to a device, connected or not (D-182).
+func _bound(m: Dictionary) -> bool:
+	return m.device >= 0 or m.get("guid", "") != ""
+
+
+# Set by read() when a control is bound to a device that is not connected:
+# its pedals read 0 and its buttons up, never another device's (D-182).
+var missing := false
+# Bound devices (by GUID and slot) seen connected since reset_session():
+# only those count as missing when gone. One absent from the start leaves
+# its controls to the keyboard and gamepad, as before.
+var seen_present := {}
+
+
+func reset_session() -> void:
+	seen_present = {}
+
+
+func _key(m: Dictionary) -> String:
+	return "%s/%d" % [m.get("guid", ""), int(m.get("slot", 0))]
+
+
+# The devices the controls are bound to (D-182), one entry each:
+# {"key": GUID and slot, "name", "present", "pedal": a pedal is bound to
+# it, "silent": present, a pedal is bound to it and every axis reads 0}.
+# Only pedal devices can be silent: a lone wheel at rest may read 0.
+func device_report() -> Dictionary:
+	var seen := {}
+	for action in axes:
+		_report_one(seen, axes[action], action in PEDALS)
+	for action in buttons:
+		_report_one(seen, buttons[action], false)
+	return {"devices": seen.values()}
+
+
+const PEDALS := ["throttle", "brake", "clutch", "handbrake"]
+
+
+func _report_one(seen: Dictionary, m: Dictionary, pedal: bool) -> void:
+	if not _bound(m):
+		return
+	var key := _key(m)
+	var id := _bound_device(m)
+	if id >= 0:
+		seen_present[key] = true
+		if m.get("name", "") == "":
+			m["name"] = devices.name(id)
+	elif not seen_present.has(key):
+		return
+	if not seen.has(key):
+		var name: String = m.get("name", "")
+		if name == "" and id >= 0:
+			name = devices.name(id)
+		seen[key] = {"key": key, "name": name if name != "" else "a bound device", "present": id >= 0, "pedal": false, "silent": false}
+	if pedal:
+		seen[key].pedal = true
+		seen[key].silent = id >= 0 and _no_data(id)
 
 
 # The GUIDs of devices that carry an assigned control.
@@ -383,6 +446,7 @@ func _first_gamepad() -> int:
 # Returns steer (-1 right .. 1 left), pedals (0..1) and the button bit field.
 func read(delta: float) -> Dictionary:
 	silent = false
+	missing = false
 	var pad := _first_gamepad()
 
 	# Keyboard, eased so a key press is not a step input.
@@ -413,6 +477,19 @@ func read(delta: float) -> Dictionary:
 		if absf(x) > PAD_DEADZONE:
 			steer = -signf(x) * pow((absf(x) - PAD_DEADZONE) / (1.0 - PAD_DEADZONE), PAD_CURVE)
 			steer *= pad_steer_limit()
+	# D-182: a control bound to a missing device reads 0, never the keyboard
+	# or the gamepad: the session pauses for it, and nothing it held, nor
+	# anything else, may press the pedals meanwhile.
+	for action in AXIS_ACTIONS:
+		var m: Dictionary = axes[action]
+		if not _bound(m):
+			continue
+		if is_mapped(action):
+			seen_present[_key(m)] = true
+		elif seen_present.has(_key(m)):
+			missing = true
+	if missing:
+		return {"steer": 0.0, "throttle": 0.0, "brake": 0.0, "clutch": 0.0, "handbrake": 0.0, "buttons": 0, "gear": NO_GEAR}
 	if is_mapped("throttle"):
 		throttle = _calibrated_pedal("throttle")
 	elif pad >= 0:
