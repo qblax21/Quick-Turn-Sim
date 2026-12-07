@@ -20,6 +20,8 @@ const Settings := preload("res://scripts/settings.gd")
 const SettingsScreen := preload("res://scripts/settings_screen.gd")
 const LiveInputs := preload("res://scripts/live_inputs.gd")
 const Vr := preload("res://scripts/vr.gd")
+const Garage := preload("res://scripts/garage.gd")
+const FfbPage := preload("res://scripts/ffb_page.gd")
 var silent_check := 0.0
 # The VR view (D-176), when started with --vr and OpenXR is running.
 var vr = null
@@ -146,6 +148,9 @@ func _ready() -> void:
 		if not vr.start():
 			vr.queue_free()
 			vr = null
+			# No headset (D-183): the game runs on the screen, menus and all.
+			# Godot's own blocking alert is off (project.godot), so say it here.
+			_vr_fallback_notice()
 	if not ClassDB.class_exists("SimBridge"):
 		_fatal("The simulation library is not loaded.\nBuild it first (see README), then restart.")
 		return
@@ -166,6 +171,7 @@ func _ready() -> void:
 	reader = InputReader.new()
 	reader.sim_bridge = sim
 	add_child(reader)
+	reader.pause_pressed.connect(_on_pause_button)
 	audio = Audio.new()
 	add_child(audio)
 
@@ -1029,7 +1035,7 @@ func _show_menu() -> void:
 	title.controls_requested.connect(_show_input_setup)
 	title.settings_requested.connect(_show_settings)
 	title.records_requested.connect(_show_records)
-	add_child(title)
+	_show_overlay(title)
 
 
 # The offline championship (D-139). `result_text` tells how the event just
@@ -1042,7 +1048,7 @@ func _show_championship(result_text: String) -> void:
 	champ_screen.setup(sim, settings, result_text)
 	champ_screen.start_requested.connect(_start_championship_event)
 	champ_screen.back_requested.connect(_show_menu)
-	add_child(champ_screen)
+	_show_overlay(champ_screen)
 
 
 func _start_championship_event(index: int, car_id: String, pace: float, note: String, mistakes: float = 0.0) -> void:
@@ -1164,7 +1170,7 @@ func _show_select() -> void:
 		_start_driving(car_id, track_id, auto_clutch, auto_shift, ffb_preset, device_id, direct_steering))
 	menu.back_requested.connect(_show_menu)
 	menu.drift_school_requested.connect(_start_drift_school)
-	add_child(menu)
+	_show_overlay(menu)
 
 
 # Builds the scenery for the title screen once: the circuit if it is
@@ -1266,7 +1272,7 @@ func _show_wizard() -> void:
 	wizard.setup(sim, reader, settings)
 	wizard.closed.connect(func() -> void: wizard.queue_free())
 	wizard.test_drive_requested.connect(_wizard_test_drive.bind(wizard))
-	add_child(wizard)
+	_show_overlay(wizard)
 
 
 # The wizard's test drive (D-131): TEST_DRIVE_S on Ridgeline in the car last
@@ -1321,11 +1327,14 @@ func _end_test_drive(stopped: bool) -> void:
 	_show_scenery()
 	_show_menu()
 	if wizard == null:
-		for child in get_children():
+		var children := get_children()
+		if vr and vr.menu_view:
+			children.append_array(vr.menu_view.get_children())
+		for child in children:
 			if child is Wizard:
 				wizard = child
 	if wizard:
-		move_child(wizard, -1)
+		wizard.get_parent().move_child(wizard, -1)
 		wizard.visible = true
 		wizard.set_process(true)
 		wizard.test_drive_result(r)
@@ -1344,7 +1353,7 @@ func _show_input_setup() -> void:
 		setup.queue_free()
 		setup = null
 		_show_menu())
-	add_child(setup)
+	_show_overlay(setup)
 
 
 func _show_replays() -> void:
@@ -1395,8 +1404,8 @@ func _show_settings() -> void:
 		page.setup(reader)
 		page.layer = settings_screen.layer + 1
 		page.closed.connect(func() -> void: page.queue_free())
-		add_child(page))
-	add_child(settings_screen)
+		_show_overlay(page))
+	_show_overlay(settings_screen)
 
 
 # Every session is recorded from its start; on leaving, the recording is
@@ -1823,7 +1832,7 @@ func _show_records() -> void:
 		records_screen.queue_free()
 		records_screen = null
 		_show_menu())
-	add_child(records_screen)
+	_show_overlay(records_screen)
 
 
 # The tyre page (D-165), read only.
@@ -1929,7 +1938,7 @@ func _update_wheel_link() -> void:
 		wheel_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		panel.add_child(wheel_label)
 		wheel_banner.add_child(panel)
-		add_child(wheel_banner)
+		_show_overlay(wheel_banner)
 	wheel_banner.visible = true
 	var name: String = sim.status().get("wheel_name", "")
 	if watched != "ok":
@@ -1972,7 +1981,69 @@ func _open_pause_menu() -> void:
 	pause_menu.restart_requested.connect(_restart_session)
 	pause_menu.end_requested.connect(_end_session)
 	pause_menu.quit_requested.connect(_show_menu)
-	add_child(pause_menu)
+	pause_menu.ffb_requested.connect(func() -> void:
+		var page = FfbPage.new()
+		page.setup(sim, settings)
+		_open_pause_page(page, page.closed, 0))
+	pause_menu.inputs_requested.connect(func() -> void:
+		var page = LiveInputs.new()
+		page.setup(reader)
+		_open_pause_page(page, page.closed, 0))
+	pause_menu.setup_requested.connect(func() -> void:
+		var page = Garage.new()
+		page.setup(sim, settings, last_drive[0], last_drive[1])
+		# Its Done hands the setup to the core for the next session.
+		_open_pause_page(page, page.closed, 1))
+	_show_overlay(pause_menu)
+
+
+func _vr_fallback_notice() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 30
+	var label := Label.new()
+	label.text = "VR: no headset found (OpenXR did not start). Running on the screen."
+	label.add_theme_font_size_override("font_size", 20)
+	label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+	label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 40)
+	label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	layer.add_child(label)
+	add_child(layer)
+	get_tree().create_timer(10.0).timeout.connect(layer.queue_free)
+
+
+# A page of the pause menu (D-183), shown over it until its own close
+# signal (with `args` arguments) or the cancel button.
+func _open_pause_page(page: CanvasLayer, closed: Signal, args: int) -> void:
+	var close := func() -> void:
+		settings.save()
+		reader.save_config()
+		if is_instance_valid(page):
+			page.queue_free()
+		if pause_menu:
+			pause_menu.page_closed()
+	closed.connect(close.unbind(args) if args > 0 else close)
+	_show_overlay(page)
+	if pause_menu:
+		pause_menu.open_page(page, close)
+
+
+# Adds a menu or screen; in VR it is carried to the panel in the cockpit
+# (D-183), as the headset shows nothing drawn over the main view.
+func _show_overlay(node: Node) -> void:
+	add_child(node)
+	if vr and node is CanvasLayer:
+		vr.carry_overlay(node)
+
+
+# The bound Pause button (D-183): opens the pause menu while driving, and
+# resumes from it when no page is open.
+func _on_pause_button() -> void:
+	if sim == null or not sim.is_running() or photo_mode:
+		return
+	if pause_menu == null:
+		_open_pause_menu()
+	elif pause_menu.page == null:
+		pause_menu.resume_requested.emit()
 
 
 # A fresh session with the same car, track and settings.
@@ -2026,7 +2097,7 @@ func _end_session() -> void:
 		_close_overlays()
 		_start_driving.callv(last_drive.duplicate()))
 	results.title_requested.connect(_show_menu)
-	add_child(results)
+	_show_overlay(results)
 
 
 # Records each lap or run the core counted, as it is counted.

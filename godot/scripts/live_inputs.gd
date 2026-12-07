@@ -48,6 +48,7 @@ func _ready() -> void:
 		reader.save_config()
 		closed.emit())
 	box.add_child(done)
+	done.grab_focus.call_deferred()
 	_rebuild()
 
 

@@ -96,6 +96,13 @@ Size: the OpenXR module and 3D physics in the release template add 1.4 MB
 to the Windows demo download (20.5 to 21.9 MB) and 3.9 MB installed (51.8
 to 55.7 MB), from CI's package step.
 
+Menus in VR and on wheel buttons (D-183): the pause menu has Force
+feedback (live strength and the preset's sliders), Live inputs per device
+and Car setup pages. In VR every menu goes on a panel in front of the
+wheel; Pause and Menu up/down/left/right/select/back can be bound to wheel
+buttons. Checked with a simulated wheel and the no-headset fallback here;
+not yet seen in a headset.
+
 Tick-time gate per CPU model (D-177): GitHub's runners come in two CPU
 models that differ by about a fifth relative to the calibration, which
 failed D-171 and D-173 with no change to the tick. The gate now keeps a set

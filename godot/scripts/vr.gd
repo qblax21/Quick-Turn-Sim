@@ -11,6 +11,13 @@
 # Frame timing goes to the console and user://vr_timing.txt every 5 s:
 # frame time, the GPU time for both eyes (drawn in one multiview pass) and
 # the headset's refresh rate.
+#
+# Menus (D-183): the pause menu, its pages and the device banner are carried
+# into a second, larger panel in front of the wheel, shown while any of
+# them is. Keys, pad and wheel buttons (and the bound menu buttons, which
+# arrive as Godot's ui actions) are passed to that panel, so focus moves
+# and buttons press there as on the desktop. Without a headset none of
+# this runs and the menus stay on the screen.
 extends Node3D
 
 const HUD_SIZE := Vector2i(1280, 720)
@@ -20,7 +27,16 @@ const PANEL_WIDTH := 0.62
 const PANEL_AT := Vector3(0.0, -0.10, -0.78)
 const PANEL_TILT_DEG := 12.0
 
+# The menu panel: larger and nearer than the HUD, just below eye level,
+# drawn over the cockpit so the dash never hides it.
+const MENU_SIZE := Vector2i(1280, 800)
+const MENU_WIDTH := 0.80
+const MENU_AT := Vector3(0.0, 0.02, -0.66)
+const MENU_TILT_DEG := 6.0
+
 var xr: XRInterface
+var menu_view: SubViewport
+var menu_panel: MeshInstance3D
 var origin: XROrigin3D
 var head: XRCamera3D
 var hud_view: SubViewport
@@ -107,6 +123,56 @@ func carry_hud(hud: CanvasLayer) -> void:
 	origin.add_child(panel)
 
 
+# Moves a menu (a CanvasLayer) into the menu panel; it is shown there
+# while it is in the tree and visible, and freed with it as usual.
+func carry_overlay(overlay: CanvasLayer) -> void:
+	if menu_view == null:
+		menu_view = SubViewport.new()
+		menu_view.size = MENU_SIZE
+		menu_view.transparent_bg = true
+		menu_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(menu_view)
+		menu_panel = MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = Vector2(MENU_WIDTH, MENU_WIDTH * MENU_SIZE.y / MENU_SIZE.x)
+		menu_panel.mesh = quad
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.no_depth_test = true
+		m.render_priority = 10
+		m.albedo_texture = menu_view.get_texture()
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		menu_panel.material_override = m
+		menu_panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		menu_panel.transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(MENU_TILT_DEG)), MENU_AT)
+		menu_panel.visible = false
+		(origin if origin else self).add_child(menu_panel)
+	if overlay.get_parent():
+		overlay.get_parent().remove_child(overlay)
+	menu_view.add_child(overlay)
+
+
+# Whether a carried menu is showing.
+func menu_open() -> bool:
+	if menu_view == null:
+		return false
+	for child in menu_view.get_children():
+		if child is CanvasLayer and child.visible and not child.is_queued_for_deletion():
+			return true
+	return false
+
+
+# Everything but the mouse goes to the menu panel while it shows; what it
+# uses is not seen by the game behind it.
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouse or not menu_open():
+		return
+	menu_view.push_input(event)
+	if menu_view.is_input_handled():
+		get_viewport().set_input_as_handled()
+
+
 # The seat, in the world, each frame: the head is tracked from there.
 func follow(seat: Transform3D) -> void:
 	origin.global_transform = seat
@@ -117,6 +183,8 @@ func recentre() -> void:
 
 
 func _process(delta: float) -> void:
+	if menu_panel:
+		menu_panel.visible = menu_open()
 	if xr == null:
 		return
 	var hz: float = xr.get("display_refresh_rate") if xr.get("display_refresh_rate") else 90.0

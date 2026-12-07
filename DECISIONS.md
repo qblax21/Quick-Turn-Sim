@@ -5273,3 +5273,53 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   `--wheel-loss-check` still passes.
 - **Not tested**: a real cable pulled mid-drive (the attached wheel is
   never driven by the checks).
+
+## D-183 Menus inside VR and on a wheel's buttons: pause menu, force feedback, setup, live inputs
+
+- **Before**: in VR (D-176) only the HUD was carried into the cockpit; the
+  pause menu, settings and garage were drawn over the desktop view, which
+  the headset does not show. Menus moved with the mouse, keyboard or a
+  gamepad's D-pad; a wheel's buttons could not be bound to them. Force
+  feedback could be changed while driving only with `[` and `]` while the
+  F4 meter showed.
+- **Now**:
+  - **Pause menu pages**: Force feedback (`ffb_page.gd`: the preset's
+    sliders as in the input setup screen, applied at once and kept for the
+    preset, with a live bar and line for the share of the base's peak sent,
+    what was asked for, N·m at the rack and clipping), Live inputs per
+    device (D-171's page) and Car setup (the garage; its Done hands the
+    setup to the core, used from the next restart). The menu hides under a
+    page so focus stays on the page; Back or the cancel button returns.
+  - **Bindable menu buttons** (`input_reader.gd`): Pause menu, Menu up,
+    down, left, right, select and back, assigned in the input setup like
+    the other buttons. They are read in GDScript, not sent to the core,
+    and become Godot's own `ui_*` actions on the press (holding does not
+    repeat), so they move through every menu and page. Pause opens the
+    menu while driving and resumes from it. A gamepad's D-pad, A and B
+    already did this through Godot's default actions.
+  - **VR panel** (`vr.gd carry_overlay`): every menu and screen main.gd
+    shows, and the device banner (D-182), goes into a second panel in
+    front of the wheel, 0.80 m wide at 0.66 m, drawn over the cockpit,
+    shown while any of them is. Keys and pad or wheel buttons are passed to
+    it, so focus moves and buttons press as on the desktop; what it uses is
+    not seen by the game behind it. The VR frame-time log is unchanged.
+  - **No headset**: Godot's blocking OpenXR alert is off
+    (`xr/openxr/startup_alert`); the game says "no headset found" for 10 s
+    and runs on the screen with normal menus. Checked here: the Meta
+    runtime answered `XR_ERROR_FORM_FACTOR_UNAVAILABLE`, and the game ran
+    on and quit cleanly. Before this change the same run stopped at
+    Godot's alert until OK was clicked.
+- **Tested** (`godot/tests/vr_menu.gd`, in CI): a simulated wheel with menu
+  buttons bound drives the pause menu after it is carried into the VR
+  panel: Pause once per press, down moves the focus, select opens a page
+  and hides the menu, back closes the page and then resumes. The real
+  force-feedback page (right raises the gain at once and shows the live
+  line), live inputs and garage open in the panel. Menu buttons are not
+  sent to the core. `--wheel-loss-check` still passes.
+- **Not tested**: with a headset on (none connected here), so the panel's
+  size and place in the car are untried by eye; menus opened from the
+  title in VR have mouse-only parts (native file dialogs in the garage).
+- **Limitation**: a menu button assigned only through the core's direct
+  read (a device Godot does not see) does not work; assignment records
+  Godot's binding whenever Godot sees the press, as it does for wheels
+  here.

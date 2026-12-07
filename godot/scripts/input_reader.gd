@@ -9,10 +9,20 @@ const CONFIG_PATH := "user://input.cfg"
 const AXIS_ACTIONS := ["steer", "throttle", "brake", "clutch", "handbrake"]
 const BUTTON_ACTIONS := ["shift_up", "shift_down", "reset", "handbrake_button", "starter",
 	"bias_forward", "bias_rearward",
-	"gear_1", "gear_2", "gear_3", "gear_4", "gear_5", "gear_6", "gear_r"]
+	"gear_1", "gear_2", "gear_3", "gear_4", "gear_5", "gear_6", "gear_r",
+	"pause_menu", "menu_up", "menu_down", "menu_left", "menu_right", "menu_select", "menu_back"]
+# Menu buttons (D-183): read here, not by the core, and turned into Godot's
+# own ui actions, so a wheel's buttons move through every menu and page
+# (and the VR panel, which takes the same events). A gamepad's D-pad, A and
+# B already do this through Godot's default ui actions.
+const MENU_UI := {"menu_up": "ui_up", "menu_down": "ui_down", "menu_left": "ui_left",
+	"menu_right": "ui_right", "menu_select": "ui_accept", "menu_back": "ui_cancel"}
 const GEAR_GATES := {"gear_1": 1, "gear_2": 2, "gear_3": 3, "gear_4": 4, "gear_5": 5, "gear_6": 6, "gear_r": -1}
 # Gear request meaning "no lever position": sequential shifting.
 const NO_GEAR := -128
+
+# The bound Pause button was pressed (D-183).
+signal pause_pressed
 
 # Bit values defined by the simulation core (qts_core::input::buttons).
 const BUTTON_SHIFT_UP := 1
@@ -74,6 +84,27 @@ func _ready() -> void:
 	load_config()
 
 
+# Menu buttons held last frame.
+var menu_held := {}
+
+
+# Turns the bound menu buttons into presses of Godot's ui actions, on the
+# press only; holding one does not repeat.
+func _process(_delta: float) -> void:
+	for action in MENU_UI.keys() + ["pause_menu"]:
+		var down := buttons.has(action) and _button(action)
+		if down and not menu_held.get(action, false):
+			if action == "pause_menu":
+				pause_pressed.emit()
+			else:
+				for pressed in [true, false]:
+					var e := InputEventAction.new()
+					e.action = MENU_UI[action]
+					e.pressed = pressed
+					Input.parse_input_event(e)
+		menu_held[action] = down
+
+
 func load_config() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(CONFIG_PATH) != OK:
@@ -121,6 +152,9 @@ func direct_map() -> Dictionary:
 	for action in direct.keys():
 		var m: Dictionary = direct[action]
 		if m.device == "":
+			continue
+		# Menu buttons are read here (D-183), not by the core.
+		if action == "pause_menu" or MENU_UI.has(action):
 			continue
 		# Shifter gates only in H-pattern mode.
 		if GEAR_GATES.has(action) and shift_mode != "h_pattern":

@@ -202,6 +202,15 @@ jobs:
           $out | Write-Host
           if (-not ($out -match 'input binding: PASS')) { exit 1 }
 
+      # Menus with a wheel's buttons alone, and in the VR panel (D-183).
+      - name: VR menu check
+        shell: pwsh
+        run: |
+          $godot = (Get-ChildItem "$env:RUNNER_TEMP\godot" -Recurse -Filter "*_console.exe" | Select-Object -First 1).FullName
+          $out = & $godot --headless --path godot --script res://tests/vr_menu.gd 2>&1
+          $out | Write-Host
+          if (-not ($out -match 'vr menu: PASS')) { exit 1 }
+
       # What ships (D-163): the 20 biggest files, nothing from out/ or the
       # store kit, and the zip within 5 % of the last release.
       - name: Export audit

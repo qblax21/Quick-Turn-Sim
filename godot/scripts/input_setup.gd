@@ -28,6 +28,13 @@ const BUTTON_LABELS := {
 	"gear_5": "Shifter gate 5",
 	"gear_6": "Shifter gate 6",
 	"gear_r": "Shifter gate R",
+	"pause_menu": "Pause menu",
+	"menu_up": "Menu up",
+	"menu_down": "Menu down",
+	"menu_left": "Menu left (slider down)",
+	"menu_right": "Menu right (slider up)",
+	"menu_select": "Menu select",
+	"menu_back": "Menu back",
 }
 const FFB_SLIDERS := [
 	["gain", "Gain", 0.0, 1.5, 0.01, "Overall strength: 1 is the car's real steering torque, scaled to your base's peak."],
