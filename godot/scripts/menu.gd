@@ -106,6 +106,12 @@ func _ready() -> void:
 	damage.button_pressed = settings.get_value("menu/engine_damage")
 	damage.toggled.connect(func(on: bool) -> void: settings.set_value("menu/engine_damage", on))
 	box.add_child(damage)
+	var bend := CheckBox.new()
+	bend.text = "Bent suspension from hard hits (drift tracks)"
+	bend.tooltip_text = "A hard hit on a barrier or tree near a wheel knocks that corner's toe and camber out; it pulls the steering and shows in Car setup. Small taps are free. Restart the session to repair."
+	bend.button_pressed = settings.get_value("menu/alignment_damage")
+	bend.toggled.connect(func(on: bool) -> void: settings.set_value("menu/alignment_damage", on))
+	box.add_child(bend)
 	# A computer-driven car on the same track (D-122): no contact with yours.
 	var computer := OptionButton.new()
 	for item in ["None", "Opponent (starts beside you)", "Tandem lead (starts 10 m ahead)", "Tandem battle (you chase, then it chases you)"]:

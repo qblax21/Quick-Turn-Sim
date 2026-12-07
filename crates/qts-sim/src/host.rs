@@ -180,6 +180,10 @@ pub struct HudState {
     pub impact_count: u32,
     /// Impulse of the last hit, N·s.
     pub impact_impulse_ns: f64,
+    /// Toe and camber knocked out per corner, rad (D-185).
+    pub alignment_damage: [[f64; 2]; 4],
+    /// Hits that bent a corner.
+    pub alignment_hits: u32,
     /// Steering-wheel angle the sim is using, rad.
     pub steering_wheel_angle: f64,
     /// Acceleration in body axes, m/s².
@@ -227,6 +231,8 @@ impl HudState {
             impact_count: session.impact().0,
             brake_bias_front_pct: session.brake_bias_front_pct(),
             impact_impulse_ns: session.impact().1,
+            alignment_damage: session.alignment_damage().0,
+            alignment_hits: session.alignment_damage().1,
             steering_wheel_angle: out.steering_wheel_angle,
             accel_body: out.accel_body,
             run_active: t.running,

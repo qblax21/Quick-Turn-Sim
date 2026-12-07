@@ -234,6 +234,12 @@ pub struct Session {
     /// step ran with (D-144). Inputs, not state: replays store them.
     push: Option<[f64; 6]>,
     last_push: Option<[f64; 6]>,
+    /// Light mechanical damage (D-185): on, the hits that bent a corner,
+    /// and toe and camber added per corner (FL, FR, RL, RR), rad, with the
+    /// setup's signs. State: in the snapshot when on or bent.
+    alignment_on: bool,
+    alignment_hits: u32,
+    alignment: [[f64; 2]; 4],
 }
 
 /// Highest average speed a timed run may have and still count, m/s. Well
@@ -251,6 +257,29 @@ const IMPACT_KICK_NM: f64 = 12.0;
 const IMPACT_KICK_FULL_NS: f64 = 6000.0;
 /// Time constant with which the kick dies away, s.
 const IMPACT_KICK_DECAY_S: f64 = 0.07;
+/// Alignment damage (D-185). Every figure is a guess: no measurement of
+/// these cars exists. Closing speed below which a hit costs nothing, m/s:
+/// 2.7 m/s is the 6 mph of the IIHS bumper tests, which road cars mostly
+/// pass without suspension damage.
+const DAMAGE_FREE_SPEED: f64 = 2.7;
+/// Only a hit this close to a wheel centre reaches the suspension, m. The
+/// body touches barriers only at its four corners, 0.9 to 1 m from the
+/// nearest wheel on these cars, so a corner hit stands for one on the
+/// wheel arch behind it; a door or mid-bumper hit, further away, bends
+/// bodywork, which is not modelled.
+const DAMAGE_REACH_M: f64 = 1.1;
+/// Toe and camber knocked out per m/s of closing speed above the free
+/// speed, rad: about 0.25 and 0.35 degrees, so a 20 km/h side hit moves
+/// toe by about 0.7 degrees and camber by about 1 degree, the range a
+/// bent tie rod or strut shows on an alignment rig.
+const DAMAGE_TOE_PER_M_S: f64 = 0.0044;
+const DAMAGE_CAMBER_PER_M_S: f64 = 0.0061;
+/// The most a corner can be knocked out, rad (about 2 and 3 degrees):
+/// beyond that the part breaks, which is not modelled.
+const DAMAGE_TOE_MAX: f64 = 0.035;
+const DAMAGE_CAMBER_MAX: f64 = 0.052;
+/// Marks the alignment record at the end of a snapshot.
+const ALIGNMENT_MARK: u32 = 0xA11C_0D01;
 /// How long all four wheels may be off the track before the lap is
 /// broken, s. Long enough to ignore a single-tick graze from contact
 /// geometry, far shorter than any real excursion.
@@ -322,6 +351,9 @@ impl Session {
             controls: DriverControls::default(),
             push: None,
             last_push: None,
+            alignment_on: false,
+            alignment_hits: 0,
+            alignment: [[0.0; 2]; 4],
         })
     }
 
@@ -638,6 +670,76 @@ impl Session {
         }
     }
 
+    /// Light mechanical damage on drift tracks (D-185): a hard hit on a
+    /// tree or barrier near a wheel bends that corner's toe and camber.
+    /// Off by default here; the game sets it from its settings.
+    pub fn set_alignment_damage(&mut self, on: bool) {
+        self.alignment_on = on;
+    }
+
+    /// Whether alignment damage is on.
+    pub fn alignment_damage_on(&self) -> bool {
+        self.alignment_on
+    }
+
+    /// Toe and camber knocked out per corner (FL, FR, RL, RR), rad, with
+    /// the setup's signs (toe positive in, camber negative top in), and
+    /// the number of hits that did it.
+    pub fn alignment_damage(&self) -> ([[f64; 2]; 4], u32) {
+        (self.alignment, self.alignment_hits)
+    }
+
+    /// A hit at `point` (world) with the obstacle along `normal` (from the
+    /// body into it) at `closing` m/s: bends the nearest corner if it is
+    /// hard enough and near enough (D-185).
+    fn bend_alignment(&mut self, point: [f64; 2], normal: [f64; 2], closing: f64) {
+        if !self.alignment_on || closing <= DAMAGE_FREE_SPEED || self.track.def().drift.is_none() {
+            return;
+        }
+        let s = &self.car.state;
+        let yaw = s.rot.yaw();
+        let (sin, cos) = (fm::sin(yaw), fm::cos(yaw));
+        let (dx, dy) = (point[0] - s.pos.x, point[1] - s.pos.y);
+        let (bx, by) = (dx * cos + dy * sin, -dx * sin + dy * cos);
+        let ny = -normal[0] * sin + normal[1] * cos;
+        let mounts = self.car.wheel_mounts();
+        let mut nearest = 0;
+        let mut best = f64::MAX;
+        for (i, m) in mounts.iter().enumerate() {
+            let d = fm::hypot(bx - m[0], by - m[1]);
+            if d < best {
+                best = d;
+                nearest = i;
+            }
+        }
+        if best > DAMAGE_REACH_M {
+            return;
+        }
+        let m = mounts[nearest];
+        let severity = closing - DAMAGE_FREE_SPEED;
+        // Pushed in from its own side, the wheel's foot goes in and its
+        // top out: camber toward positive, by the sideways share of the hit.
+        let side = m[1].signum();
+        let sideways = (ny * side).max(0.0);
+        // Toe: struck ahead of its centre, the wheel's front is pushed in
+        // (toe-in); behind, toe-out. Struck head on, toe-out.
+        let toe_sign = if sideways > 0.3 {
+            if bx > m[0] {
+                1.0
+            } else {
+                -1.0
+            }
+        } else {
+            -1.0
+        };
+        let a = &mut self.alignment[nearest];
+        a[0] = (a[0] + toe_sign * DAMAGE_TOE_PER_M_S * severity)
+            .clamp(-DAMAGE_TOE_MAX, DAMAGE_TOE_MAX);
+        a[1] = (a[1] + sideways * DAMAGE_CAMBER_PER_M_S * severity).min(DAMAGE_CAMBER_MAX);
+        self.alignment_hits = self.alignment_hits.wrapping_add(1);
+        self.car.set_alignment_damage(self.alignment);
+    }
+
     /// Turns traction control on or off from the next tick, as the
     /// in-car switch does (D-145).
     pub fn set_traction_control(&mut self, on: bool) {
@@ -722,6 +824,8 @@ impl Session {
         let mut spin = s.rot.rotate(s.ang_vel);
         let (vx, vy) = (s.vel.x - spin.z * ry, s.vel.y + spin.z * rx);
         let closing = vx * normal[0] + vy * normal[1];
+        self.bend_alignment(point, normal, closing);
+        let s = &mut self.car.state;
         if closing > 0.0 {
             let arm_n = rx * normal[1] - ry * normal[0];
             let j = (1.0 + OBSTACLE_RESTITUTION) * closing
@@ -891,6 +995,16 @@ impl Snapshot for Session {
         if self.bias_steps != 0 {
             w.write_u32(self.bias_steps as u32);
         }
+        // The same for alignment damage (D-185): only when on or bent.
+        if self.alignment_on || self.alignment_hits != 0 {
+            w.write_u32(ALIGNMENT_MARK);
+            w.write_bool(self.alignment_on);
+            w.write_u32(self.alignment_hits);
+            for corner in &self.alignment {
+                w.write_f64(corner[0]);
+                w.write_f64(corner[1]);
+            }
+        }
     }
 
     fn load(&mut self, r: &mut StateReader<'_>) -> Result<(), SnapshotError> {
@@ -924,11 +1038,24 @@ impl Snapshot for Session {
             *down = r.read_bool()?;
         }
         self.car.load(r)?;
-        self.bias_steps = if r.remaining() >= 4 {
-            r.read_u32()? as i32
-        } else {
-            0
-        };
+        self.bias_steps = 0;
+        self.alignment_on = false;
+        self.alignment_hits = 0;
+        self.alignment = [[0.0; 2]; 4];
+        while r.remaining() >= 4 {
+            let v = r.read_u32()?;
+            if v == ALIGNMENT_MARK {
+                self.alignment_on = r.read_bool()?;
+                self.alignment_hits = r.read_u32()?;
+                for corner in &mut self.alignment {
+                    corner[0] = r.read_f64()?;
+                    corner[1] = r.read_f64()?;
+                }
+            } else {
+                self.bias_steps = v as i32;
+            }
+        }
+        self.car.set_alignment_damage(self.alignment);
         self.apply_brake_bias();
         Ok(())
     }

@@ -171,6 +171,8 @@ pub struct SimBridge {
     /// round so a fresh bridge has it on.
     traction_control_off: bool,
     engine_damage: bool,
+    /// Light alignment damage on drift tracks (D-185).
+    alignment_damage: bool,
     match_rotation_off: bool,
     /// A replay open for watching.
     playback: Option<Playback>,
@@ -563,7 +565,8 @@ impl SimBridge {
                 .ghost_dir
                 .as_ref()
                 .map(|dir| dir.join(format!("{car_id}__{track_id}.ghost")));
-            let session = Session::new(assets, config)?;
+            let mut session = Session::new(assets, config)?;
+            session.set_alignment_damage(self.alignment_damage);
             let host = RealtimeHost::start(
                 session,
                 HostOptions {
@@ -836,6 +839,13 @@ impl SimBridge {
             out.extend_from_slice(&[p.x, p.y, p.z, w.steer_angle as f32, w.spin_angle as f32]);
         }
         PackedFloat32Array::from(out)
+    }
+
+    /// Hard hits on drift tracks bend toe and camber at the corner hit
+    /// (D-185). Takes effect at the next session start.
+    #[func]
+    fn set_alignment_damage(&mut self, on: bool) {
+        self.alignment_damage = on;
     }
 
     /// Over-revving harms the engine, down to failure. Takes effect at the
@@ -1459,6 +1469,14 @@ impl SimBridge {
             "regen_power_w" => h.drive.regen_power_w,
             "steering_torque_nm" => h.steering_torque_nm,
             "impact_count" => h.impact_count,
+            // Toe and camber knocked out (D-185), degrees, FL FR RL RR.
+            "alignment_toe_deg" => PackedFloat64Array::from(
+                &h.alignment_damage.map(|c| c[0].to_degrees())[..],
+            ),
+            "alignment_camber_deg" => PackedFloat64Array::from(
+                &h.alignment_damage.map(|c| c[1].to_degrees())[..],
+            ),
+            "alignment_hits" => h.alignment_hits,
             "brake_bias" => h.brake_bias_front_pct,
             "impact_impulse" => h.impact_impulse_ns,
             "steering_wheel_angle" => h.steering_wheel_angle,

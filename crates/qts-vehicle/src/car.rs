@@ -337,6 +337,11 @@ pub struct Car {
     /// `None` for the car's own split. Set by the session before each
     /// step from its own state, which the session's snapshot stores.
     brake_front_share: Option<f64>,
+    /// Alignment knocked out by impacts (D-185), per corner: toe and
+    /// camber added to the setup's, rad, with the setup's signs (toe
+    /// positive in, camber negative top toward the car). Set by the session
+    /// before each step from its own state, like the brake share.
+    alignment_damage: [[f64; 2]; 4],
 }
 
 impl std::fmt::Debug for Car {
@@ -486,6 +491,7 @@ impl Car {
             legacy_steering: None,
             external: None,
             brake_front_share: None,
+            alignment_damage: [[0.0; 2]; 4],
         };
         car.refresh_static_output();
         Ok(car)
@@ -523,6 +529,24 @@ impl Car {
     /// the total, or `None` for the split in the car's parameters (D-151).
     pub fn set_brake_front_share(&mut self, share: Option<f64>) {
         self.brake_front_share = share.map(|s| clamp(s, 0.0, 1.0));
+    }
+
+    /// Toe and camber added at each corner (FL, FR, RL, RR) by damage
+    /// (D-185), rad, with the setup's signs: toe positive in, camber
+    /// negative top toward the car.
+    pub fn set_alignment_damage(&mut self, offsets: [[f64; 2]; 4]) {
+        self.alignment_damage = offsets;
+    }
+
+    /// The offsets last set by [`Car::set_alignment_damage`].
+    pub fn alignment_damage(&self) -> [[f64; 2]; 4] {
+        self.alignment_damage
+    }
+
+    /// Wheel centres at zero travel, body frame (x forward, y left), m,
+    /// FL, FR, RL, RR.
+    pub fn wheel_mounts(&self) -> [[f64; 2]; 4] {
+        std::array::from_fn(|i| [self.corners[i].mount.x, self.corners[i].mount.y])
     }
 
     /// Front share of the service brake torque in use.
@@ -748,7 +772,8 @@ impl Car {
                 rot.rotate(vel_body + omega.cross(contact_body) + corner.travel_dir * zeta_rate);
 
             // Wheel frame in the ground plane.
-            let toe = -corner.side * ax.static_toe_rad;
+            let damage = self.alignment_damage[i];
+            let toe = -corner.side * (ax.static_toe_rad + damage[0]);
             let steer_angle = match i {
                 FL => steer_left + toe + self.state.steer_compliance,
                 FR => steer_right + toe + self.state.steer_compliance,
@@ -760,7 +785,8 @@ impl Car {
             let y_w = n.cross(x_w);
             let spin_axis = rot.rotate(Vec3::new(-sin_d, cos_d, 0.0));
             let camber = -fm::asin(clamp(spin_axis.dot(n), -1.0, 1.0))
-                + corner.side * (ax.static_camber_rad + ax.camber_gain_rad_per_m * zeta);
+                + corner.side
+                    * (ax.static_camber_rad + damage[1] + ax.camber_gain_rad_per_m * zeta);
 
             wheel_ground_speed[i] = contact_vel_world.dot(x_w);
             let out = tire_model::step(

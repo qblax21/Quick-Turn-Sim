@@ -54,6 +54,15 @@ func _ready() -> void:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.add_theme_font_size_override("font_size", 13)
 	outer.add_child(note)
+	# Damage from the session being driven (D-185), if any.
+	if sim.is_running():
+		var bent := alignment_lines(sim.hud())
+		if not bent.is_empty():
+			var damage := Label.new()
+			damage.text = "Bent in this session (repaired on restart, on top of the values below):\n" + "\n".join(bent)
+			damage.add_theme_color_override("font_color", Color(1.0, 0.6, 0.45))
+			damage.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			outer.add_child(damage)
 	# Cold pressures are set here; the hot ones come from the last drive.
 	var pressures = settings.get_value("garage/pressures/" + car_id)
 	var pressure_note := Label.new()
@@ -382,3 +391,16 @@ func _on_done() -> void:
 	settings.set_setup(car_id, track_id, setup_name if saved else "")
 	settings.save()
 	closed.emit(setup_name if saved else ("" if values.is_empty() else "unnamed"))
+
+
+# The corners knocked out by hits (D-185), one line each, from the core's
+# hud values; empty when nothing is bent.
+static func alignment_lines(values: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray()
+	var toe: PackedFloat64Array = values.get("alignment_toe_deg", PackedFloat64Array())
+	var camber: PackedFloat64Array = values.get("alignment_camber_deg", PackedFloat64Array())
+	var names := ["Front left", "Front right", "Rear left", "Rear right"]
+	for i in mini(toe.size(), 4):
+		if absf(toe[i]) > 0.005 or absf(camber[i]) > 0.005:
+			out.append("%s: toe %+.2f° (%s), camber %+.2f°" % [names[i], toe[i], "in" if toe[i] > 0.0 else "out", camber[i]])
+	return out

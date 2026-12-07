@@ -5388,3 +5388,52 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   driver also reserves video memory in blocks; it moved in 64 MB steps in
   every bench here (300 to 364 MB when D-181 added 12 MB by Godot's
   count). Godot's count is the one that tracks what the content costs.
+
+## D-185 Light mechanical damage in drift mode: hard hits bend toe and camber
+
+- **What existed**: only engine damage from over-revving (D-074,
+  `menu/engine_damage`, off by default). A hit on a tree or barrier
+  already computed the contact point and closing speed (for sound and the
+  FFB kick) but changed nothing on the car.
+- **Now** (`session.rs bend_alignment`): on a track with drift judging,
+  with the switch on, a hit closing faster than the free speed and
+  landing within reach of a wheel centre adds toe and camber at that
+  corner (`Car::set_alignment_damage`, applied with the setup's own
+  values in the tyre geometry):
+  - camber toward positive (the wheel's foot pushed in, its top out), by
+    the sideways share of the hit;
+  - toe in when struck ahead of the wheel centre, out when behind or head
+    on;
+  - capped per corner.
+  Every figure is a guess, from public rough figures, none measured:
+
+  | | value | basis |
+  | --- | --- | --- |
+  | Free below | 2.7 m/s closing | the IIHS 6 mph bumper test speed, which road cars mostly pass without suspension damage |
+  | Reach | 1.1 m from a wheel centre | the body touches barriers only at its corners, 0.9 to 1 m from the nearest wheel on these cars |
+  | Toe | 0.25 degrees per m/s above free | a bent tie rod reads around a degree on an alignment rig |
+  | Camber | 0.35 degrees per m/s above free | a bent strut or arm reads one to a few degrees |
+  | Cap | 2 degrees toe, 3 degrees camber | past that the part breaks, not modelled |
+
+- **Felt and seen**: the tyres run with the bent geometry, so the car
+  pulls and the steering torque the FFB sends carries it: 1 degree of
+  toe-out at the front left gives 0.77 N·m at the column with the wheel
+  held at centre on a straight (0.00 undamaged), Kestrel RC at Harrow.
+  The HUD says which corner bent and by how much for 6 s; Car setup (in
+  the pause menu) lists bent corners above the setup values.
+- **Switch**: "Bent suspension from hard hits (drift tracks)" in the drive
+  menu, `menu/alignment_damage`, on by default. Off, or on a track
+  without drift judging, nothing bends. A restart repairs; the reset
+  button does not (it moves the car, it does not fix it).
+- **Deterministic**: the switch and the damage are session state, written
+  at the end of the snapshot only when on or bent (behind a marker, after
+  D-151's bias), so snapshots and hashes of older sessions are
+  unchanged and replays reproduce the damage.
+- **Tested** (`crates/qts-sim/tests/alignment_damage.rs`): a 2 m/s side
+  tap bends nothing; a 7 m/s hit with the nose turned in bends the front
+  left (1.5 degrees toe, 2.0 camber) and, as the car swings round, the
+  rear left, and nothing on the right; off, and on a circuit without
+  drift judging, nothing bends; the snapshot round-trips and a recorded
+  hit replays exactly; a bent front corner pulls the steering. The
+  corner text is checked in `godot/tests/vr_menu.gd`.
+- **Not tested**: by a driver; the amounts are untuned guesses.

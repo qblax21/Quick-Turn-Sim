@@ -178,6 +178,12 @@ func _run() -> void:
 		await process_frame
 		_check(vr.menu_view.gui_get_focus_owner() != null and garage.sliders.size() > 0, "the garage opens in the panel with %d settings" % garage.sliders.size())
 		garage.queue_free()
+		# D-185: the bent corners, in words, for the garage and the HUD.
+		var bent: PackedStringArray = Garage.alignment_lines({
+			"alignment_toe_deg": PackedFloat64Array([1.47, 0.0, -1.78, 0.0]),
+			"alignment_camber_deg": PackedFloat64Array([2.01, 0.0, 2.47, 0.0])})
+		_check(bent.size() == 2 and bent[0].begins_with("Front left: toe +1.47° (in)") and bent[1].contains("toe -1.78° (out)"),
+			"bent corners in words: %s" % [bent])
 	else:
 		print("skip  pages: the simulation library is not built")
 

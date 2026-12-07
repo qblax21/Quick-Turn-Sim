@@ -3,6 +3,7 @@
 # temperatures, slip, load and the force-feedback signal. Display only.
 extends CanvasLayer
 
+const Garage := preload("res://scripts/garage.gd")
 const WHEEL_NAMES := ["FL", "FR", "RL", "RR"]
 const Minimap := preload("res://scripts/minimap.gd")
 const FfbMeter := preload("res://scripts/ffb_meter.gd")
@@ -23,6 +24,10 @@ var invalid_shown_until := 0
 const ATMOSPHERE_BAR := 1.01325
 # Over-rev warning: held a few seconds after the engine comes back down.
 var overrev_until := 0
+# Bent suspension (D-185): hits seen so far, and the notice's text and end.
+var bent_hits := 0
+var bent_text := ""
+var bent_until := 0
 var overrev_peak := 0.0
 var flash_text := ""
 var flash_until := 0
@@ -300,6 +305,13 @@ func update(hud: Dictionary, status: Dictionary, input: Dictionary, telemetry_on
 	limits_label.text = "TRACK LIMITS: this lap will not count" if hud.get("limits_broken", false) else ""
 	if Time.get_ticks_msec() < invalid_shown_until and not hud.get("limits_broken", false):
 		notices.append("LAP NOT COUNTED: off the track or part of the course was missed")
+	var hits: int = hud.get("alignment_hits", 0)
+	if hits > bent_hits:
+		bent_text = "SUSPENSION BENT: " + "; ".join(Garage.alignment_lines(hud)) + " (Car setup shows it; restart repairs)"
+		bent_until = Time.get_ticks_msec() + 6000
+	bent_hits = hits
+	if Time.get_ticks_msec() < bent_until:
+		notices.append(bent_text)
 	var damage: float = hud.get("engine_damage", 0.0)
 	if hud.get("overrev", false):
 		overrev_until = Time.get_ticks_msec() + 4000

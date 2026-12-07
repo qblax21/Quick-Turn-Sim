@@ -1607,6 +1607,8 @@ func _start_driving(car_id: String, track_id: String, auto_clutch: bool, auto_sh
 		sim.set_match_rotation(settings.get_value("ffb/match_rotation"))
 	if sim.has_method("set_engine_damage"):
 		sim.set_engine_damage(settings.get_value("menu/engine_damage"))
+	if sim.has_method("set_alignment_damage"):
+		sim.set_alignment_damage(settings.get_value("menu/alignment_damage"))
 	_hide_scenery()
 	if not sim.start_session(car_id, track_id, auto_clutch, auto_shift, ffb_preset):
 		if menu:

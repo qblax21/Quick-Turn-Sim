@@ -112,6 +112,12 @@ puts the spread in the CI summary. To do: re-baseline
 (`-Run -Runs 5 -Update`) with the screen on; this build's median is 20 %
 above the 2026-11-27 baseline.
 
+Drift damage (D-185): on drift tracks a hit above 2.7 m/s near a wheel
+bends that corner's toe and camber (guessed amounts, capped at 2 and 3
+degrees); it pulls the steering, shows on the HUD and in Car setup, and
+restart repairs it. Drive-menu switch, on by default. Not yet tried by a
+driver.
+
 Tick-time gate per CPU model (D-177): GitHub's runners come in two CPU
 models that differ by about a fifth relative to the calibration, which
 failed D-171 and D-173 with no change to the tick. The gate now keeps a set
