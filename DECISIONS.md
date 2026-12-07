@@ -5166,3 +5166,62 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   +32 MB used for D-174. The 5.50 ms run had a pipeline compiled during
   the measured lap; the others did not. Checked on the OpenGL renderer
   (Very Low) too.
+
+## D-181 Harrow from the cockpit: near-track detail and relief behind the barriers
+
+- **Asked**: Harrow looked good from chase cameras but bare from the seat:
+  flat grass to the far hills, plain barriers, nothing beside the road.
+- **Relief** (core, `[relief]` in a track file, `track.rs` `Relief`):
+  mounds that begin `start_m` from the nearest centre line and rise over
+  `ramp_m` to between a third of `height_m` and all of it, varying over
+  `wavelength_m`, fading out over the last `ramp_m` before the edge of the
+  drawn square. Held as a 4 m grid of heights (distance from the road by
+  an exact pass near the path points and a two-pass chamfer), looked up
+  bilinearly, so a wheel pays one lookup; it is real ground, so trees,
+  walls and a car that gets there sit on it. Harrow: from 32 m (its
+  barriers are 20 to 26 m out), up to 7 m by about 77 m, wavelength
+  110 m. `tests/content.rs` checks that it is level within 27 m of the
+  line, never steeper than 1 in 2, and level at the square's edge. Shape
+  chosen by eye.
+- **Detail** (`godot/scripts/trackside.gd`, drawing only):
+  - the ground as one mesh over the relief grid, replacing the level
+    plane, with dry and lush patches, paler on high ground and worn to
+    earth in a broken band along the road edge;
+  - grass tufts (five-blade clumps, instanced) between 8 and 36 m from
+    the line, on grass only (`surface_indices` asks the core), in 64 m
+    chunks drawn within 70 m;
+  - tyre walls, stacked four high, on the barrier pieces in the corners
+    (nearest path radius under 90 m), every fourth group of stacks white;
+    they replace the drawn barrier there and are as thick as the solid
+    one, so nothing drawn stands where a car can pass;
+  - a marshal post behind each corner's barrier, numbered in lap order;
+  - advertising boards for made-up firms behind the other barriers,
+    every 26 m;
+  - kerb wear: rubber on the road side of each kerb, uneven along it,
+    and dust on its outer edge (`world.gd` `_kerb_wear`);
+  - the rubbered-in line half as dark again.
+  No assets added; the docs screenshots are about 360 KB.
+- **A/B**: `-- --no-trackside` leaves all of it out (the relief stays in
+  the physics; trees on it then float over the level plane, for the
+  bench only). `--ts-skip=ground,tufts,barrier` leaves out parts.
+- **Measured** (render bench, Low, Harrow, RTX 3060, uncapped, the same
+  build, runs alternated):
+
+  | | without | with |
+  | --- | --- | --- |
+  | mean frame | 2.29, 2.31, 2.37 ms | 2.35, 2.38, 2.38 ms |
+  | 1 % low | 4.15, 4.20, 4.56 ms | 4.40, 4.03, 4.55 ms |
+  | GPU | 0.83, 0.84 ms | 0.91, 0.92 ms |
+  | video memory, Godot's count | 128 MB (textures 85, buffers 21) | 140 MB (textures 89, buffers 28) |
+  | video memory, driver's count | 300 MB | 364 MB |
+
+  Mean frame time +2 % (budget +5 %). Video memory: Godot's own count
+  +12 MB; the driver's +64 MB, exactly the budget. Leaving out parts
+  shows the 64 MB is one new block of driver memory, not data: with
+  neither the ground mesh nor the tufts the driver's count stays at
+  300 MB, and with either one alone it is 364 MB, while Godot's count
+  moves by 1 to 6 MB. Any further buffer of a few MB is likely to fit in
+  that block until it fills.
+- **Screenshots**: `docs/screens/harrow_cockpit_*m_{before,after}.jpg`,
+  from `godot/tests/cockpit_shots.gd` (the car put at a distance along
+  the lap, seat view, HUD hidden).

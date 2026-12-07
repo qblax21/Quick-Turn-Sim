@@ -216,6 +216,19 @@ half_width_m = 6.0             # either side of the path; kerbs also count
 With track limits, a lap with all four wheel centres beyond the road and
 kerbs for 20 ms does not count.
 
+Rolling ground away from the paths is optional (D-181). It only raises the
+ground, it is solid, and it fades back to level near the edge of the drawn
+square (`ground_half_extent_m`).
+
+```toml
+[relief]
+start_m = 32.0                 # starts rising this far from the nearest centre line
+ramp_m = 45.0                  # reaches full height over this distance
+height_m = 7.0                 # highest mound; the lowest are a third of it
+wavelength_m = 110.0           # typical distance between mounds
+seed = 5                       # same seed, same mounds
+```
+
 ## Validation targets
 
 ```toml

@@ -64,6 +64,21 @@ gravel reads as stones. Low on Harrow, plain / new: mean frame 2.24 /
 2.27 ms, GPU 0.70 / 0.83 ms, video memory 124 / 128 MB; no download
 added. `-- --plain-ground` for the A/B. Looks set by eye.
 
+Harrow from the cockpit (D-181): mounds behind the barriers (real ground
+in the core, from 32 m off the line), tyre walls in the corners, numbered
+marshal posts, boards for made-up firms, grass tufts, a varied verge
+worn along the road edge, kerb wear and a darker rubbered-in line. Low,
+without / with: mean frame 2.32 / 2.37 ms (+2 %), GPU 0.84 / 0.92 ms,
+video memory 128 / 140 MB by Godot's count, 300 / 364 MB by the driver's
+(one new 64 MB block of driver memory, exactly the budget). `--
+--no-trackside` for the A/B.
+
+| | before | after |
+| --- | --- | --- |
+| T2, 300 m | ![](docs/screens/harrow_cockpit_0300m_before.jpg) | ![](docs/screens/harrow_cockpit_0300m_after.jpg) |
+| T4 hairpin, 525 m | ![](docs/screens/harrow_cockpit_0525m_before.jpg) | ![](docs/screens/harrow_cockpit_0525m_after.jpg) |
+| back straight, 1100 m | ![](docs/screens/harrow_cockpit_1100m_before.jpg) | ![](docs/screens/harrow_cockpit_1100m_after.jpg) |
+
 Setup screen (D-175): an effect line under every setting, Copy/Paste setup
 as a code under 200 characters with a version and car check, and Drift
 Beginner and Drift Pro for the Kestrel RC (the computer laps Harrow clean

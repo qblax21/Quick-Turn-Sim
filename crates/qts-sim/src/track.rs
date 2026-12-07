@@ -86,6 +86,159 @@ pub struct TrackDef {
     /// Drift judging zones, on a track laid out for drifting (D-114).
     #[serde(default)]
     pub drift: Option<DriftDef>,
+    /// Rolling ground away from the paths (D-181).
+    #[serde(default)]
+    pub relief: Option<ReliefDef>,
+}
+
+/// Rolling ground away from the paths (D-181): mounds that begin `start_m`
+/// from the nearest path's centre line and rise over `ramp_m`, to between
+/// a third of `height_m` and all of it, varying over about `wavelength_m`.
+/// It only raises the ground, it is solid like the rest of it, and it fades
+/// back to level over the last `ramp_m` before the edge of the drawn square
+/// (`ground_half_extent_m`), outside which there is none.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ReliefDef {
+    /// Distance from the nearest centre line where the ground starts to rise, m.
+    pub start_m: f64,
+    /// Distance over which it rises to full height, m.
+    pub ramp_m: f64,
+    /// Highest the mounds get, m.
+    pub height_m: f64,
+    /// Typical distance between mounds, m.
+    pub wavelength_m: f64,
+    /// Seed for where the mounds are.
+    #[serde(default)]
+    pub seed: u32,
+}
+
+/// The relief grid as the front end draws it (D-181).
+#[derive(Clone, Copy, Debug)]
+pub struct ReliefGrid<'a> {
+    /// World x and y of point (0, 0), m.
+    pub origin: f64,
+    /// Points per side.
+    pub cells: usize,
+    /// Spacing, m.
+    pub cell: f64,
+    /// Relief height per point, index `i * cells + j` for x = origin +
+    /// i * cell and y = origin + j * cell, m.
+    pub height: &'a [f32],
+    /// Distance from each point to the nearest centre line, m.
+    pub distance: &'a [f32],
+}
+/// Cell size of the relief grid, m.
+const RELIEF_CELL_M: f64 = 4.0;
+
+/// Relief heights on a square grid, looked up bilinearly.
+#[derive(Clone, Debug)]
+struct Relief {
+    /// World position of cell (0, 0), m.
+    origin: f64,
+    cells: usize,
+    height: Vec<f32>,
+    /// Distance from each grid point to the nearest centre line, m.
+    distance: Vec<f32>,
+}
+
+impl Relief {
+    fn build(def: &ReliefDef, half_extent: f64, paths: &[PathGeom]) -> Relief {
+        let cells = ((2.0 * half_extent / RELIEF_CELL_M).ceil() as usize).max(2) + 1;
+        let origin = -half_extent;
+        // Distance to the nearest centre line: exact near each path point,
+        // then spread by a two-pass chamfer (steps of one cell and of a
+        // diagonal), which overestimates by at most about 8 %.
+        let mut dist = vec![f64::INFINITY; cells * cells];
+        let near = 2i64;
+        for path in paths {
+            for p in &path.points {
+                let ci = ((p[0] - origin) / RELIEF_CELL_M).round() as i64;
+                let cj = ((p[1] - origin) / RELIEF_CELL_M).round() as i64;
+                for i in ci - near..=ci + near {
+                    for j in cj - near..=cj + near {
+                        if i < 0 || j < 0 || i >= cells as i64 || j >= cells as i64 {
+                            continue;
+                        }
+                        let (x, y) = (
+                            origin + i as f64 * RELIEF_CELL_M,
+                            origin + j as f64 * RELIEF_CELL_M,
+                        );
+                        let d = fm::sqrt((x - p[0]) * (x - p[0]) + (y - p[1]) * (y - p[1]));
+                        let k = i as usize * cells + j as usize;
+                        if d < dist[k] {
+                            dist[k] = d;
+                        }
+                    }
+                }
+            }
+        }
+        let diagonal = RELIEF_CELL_M * std::f64::consts::SQRT_2;
+        let steps = [
+            (-1i64, -1i64, diagonal),
+            (-1, 0, RELIEF_CELL_M),
+            (-1, 1, diagonal),
+            (0, -1, RELIEF_CELL_M),
+        ];
+        for forward in [true, false] {
+            for n in 0..cells * cells {
+                let k = if forward { n } else { cells * cells - 1 - n };
+                let (i, j) = ((k / cells) as i64, (k % cells) as i64);
+                for &(di, dj, w) in &steps {
+                    let (di, dj) = if forward { (di, dj) } else { (-di, -dj) };
+                    let (a, b) = (i + di, j + dj);
+                    if a < 0 || b < 0 || a >= cells as i64 || b >= cells as i64 {
+                        continue;
+                    }
+                    let d = dist[a as usize * cells + b as usize] + w;
+                    if d < dist[k] {
+                        dist[k] = d;
+                    }
+                }
+            }
+        }
+        let offset = f64::from(def.seed % 1000) * 17.31;
+        let height = (0..cells * cells)
+            .map(|k| {
+                let (i, j) = (k / cells, k % cells);
+                let (x, y) = (
+                    origin + i as f64 * RELIEF_CELL_M,
+                    origin + j as f64 * RELIEF_CELL_M,
+                );
+                let rise = smoothstep((dist[k] - def.start_m) / def.ramp_m);
+                let edge = half_extent - x.abs().max(y.abs());
+                let fade = smoothstep(edge / def.ramp_m);
+                let (u, v) = (x / def.wavelength_m + offset, y / def.wavelength_m - offset);
+                let n = 0.7 * lattice_noise_2d(u, v)
+                    + 0.3 * lattice_noise_2d(2.3 * u + 5.1, 2.3 * v - 3.7);
+                let shape = 1.0 / 3.0 + (2.0 / 3.0) * (0.5 + 0.5 * n).clamp(0.0, 1.0);
+                (def.height_m * shape * rise * fade) as f32
+            })
+            .collect();
+        let distance = dist.iter().map(|&d| d.min(1.0e6) as f32).collect();
+        Relief {
+            origin,
+            cells,
+            height,
+            distance,
+        }
+    }
+
+    /// Height at a point, m; 0 off the grid.
+    fn at(&self, x: f64, y: f64) -> f64 {
+        let fi = (x - self.origin) / RELIEF_CELL_M;
+        let fj = (y - self.origin) / RELIEF_CELL_M;
+        let last = (self.cells - 1) as f64;
+        if !(fi >= 0.0 && fj >= 0.0 && fi < last && fj < last) {
+            return 0.0;
+        }
+        let (i, j) = (fi.floor() as usize, fj.floor() as usize);
+        let (ti, tj) = (fi - i as f64, fj - j as f64);
+        let h = |a: usize, b: usize| f64::from(self.height[a * self.cells + b]);
+        let low = h(i, j) + (h(i, j + 1) - h(i, j)) * tj;
+        let high = h(i + 1, j) + (h(i + 1, j + 1) - h(i + 1, j)) * tj;
+        low + (high - low) * ti
+    }
 }
 
 /// Drift judging: one zone per judged corner along a path.
@@ -862,6 +1015,7 @@ pub struct Track {
     cones: Vec<[f64; 2]>,
     gates: Vec<Gate>,
     terrain: Option<Terrain>,
+    relief: Option<Relief>,
     trees: Vec<Tree>,
     checkpoints: Vec<Gate>,
     timed_length_m: f64,
@@ -1105,6 +1259,23 @@ impl Track {
                 })
             }
         };
+        let relief = match &def.relief {
+            None => None,
+            Some(r) => {
+                if !(r.start_m >= 0.0
+                    && r.ramp_m > 0.0
+                    && r.height_m >= 0.0
+                    && r.wavelength_m > 0.0)
+                {
+                    return Err(format!(
+                        "track `{}`: relief needs a start of 0 or more and a positive ramp, \
+                         height and wavelength",
+                        def.id
+                    ));
+                }
+                Some(Relief::build(r, def.ground_half_extent_m, &paths))
+            }
+        };
         let trees = match &def.trees {
             None => Vec::new(),
             Some(t) => {
@@ -1178,6 +1349,7 @@ impl Track {
             cones,
             gates,
             terrain,
+            relief,
             checkpoints,
             timed_length_m,
             trees,
@@ -1268,6 +1440,12 @@ impl Track {
     /// Height of the shaped ground at a point, m: the road and terrain,
     /// without kerb ridges or surface roughness. Zero on a flat track.
     pub fn ground_height(&self, x: f64, y: f64) -> f64 {
+        let relief = self.relief.as_ref().map_or(0.0, |r| r.at(x, y));
+        relief + self.shaped_height(x, y)
+    }
+
+    /// The road and terrain alone, without the relief.
+    fn shaped_height(&self, x: f64, y: f64) -> f64 {
         let Some(t) = &self.terrain else {
             return 0.0;
         };
@@ -1296,7 +1474,7 @@ impl Track {
 
     /// Unit normal of the shaped ground at a point.
     pub fn ground_normal(&self, x: f64, y: f64) -> Vec3 {
-        if self.terrain.is_none() {
+        if self.terrain.is_none() && self.relief.is_none() {
             return Vec3::Z;
         }
         let d = SLOPE_STEP_M;
@@ -1308,6 +1486,21 @@ impl Track {
     /// True if the track has elevation.
     pub fn has_terrain(&self) -> bool {
         self.terrain.is_some()
+    }
+
+    /// The relief grid (D-181), if the track has one.
+    pub fn relief_grid(&self) -> Option<ReliefGrid<'_>> {
+        self.relief.as_ref().map(|r| ReliefGrid {
+            origin: r.origin,
+            cells: r.cells,
+            cell: RELIEF_CELL_M,
+            height: &r.height,
+            distance: &r.distance,
+        })
+    }
+    /// True if the track has rolling ground away from its paths (D-181).
+    pub fn has_relief(&self) -> bool {
+        self.relief.is_some()
     }
 
     /// Surface index and ridge height at a point, ignoring roughness.

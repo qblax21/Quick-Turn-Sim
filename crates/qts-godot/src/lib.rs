@@ -1697,6 +1697,7 @@ impl SimBridge {
             "default_surface" => gstr(&def.default_surface),
             "spawn" => ground_to_godot([x, y], l.track.ground_height(x, y)),
             "has_terrain" => l.track.has_terrain(),
+            "has_relief" => l.track.has_relief(),
             "spawn_heading" => heading,
             "surface_ids" => ids,
             "surface_names" => names,
@@ -1718,6 +1719,23 @@ impl SimBridge {
                 // Godot (x, y, z) is simulation (-y, z, -x).
                 let (x, y) = (-f64::from(p.z), -f64::from(p.x));
                 Vector3::new(p.x, l.track.ground_height(x, y) as f32, p.z)
+            })
+            .collect()
+    }
+
+    /// The surface at each point, as an index into `track_info`'s
+    /// "surface_ids" (D-181: so scenery keeps off the paved run-off).
+    #[func]
+    fn surface_indices(&self, points: PackedVector3Array) -> PackedInt32Array {
+        let Some(l) = &self.loaded else {
+            return PackedInt32Array::new();
+        };
+        points
+            .as_slice()
+            .iter()
+            .map(|p| {
+                let (x, y) = (-f64::from(p.z), -f64::from(p.x));
+                i32::from(l.track.surface_at(x, y).0)
             })
             .collect()
     }
@@ -1766,6 +1784,28 @@ impl SimBridge {
                 .map(|t| ground_to_godot(t.pos, l.track.ground_height(t.pos[0], t.pos[1])))
                 .collect(),
             None => PackedVector3Array::new(),
+        }
+    }
+
+    /// The relief grid (D-181), empty if the track has none: "origin" (the
+    /// simulation x and y of point (0, 0)), "cells" per side, "cell" spacing
+    /// in m, and per point, index `i * cells + j` for simulation x = origin
+    /// + i * cell and y = origin + j * cell, "height" of the relief and
+    /// "distance" to the nearest centre line, m.
+    #[func]
+    fn relief_grid(&self) -> VarDictionary {
+        let Some(l) = &self.loaded else {
+            return VarDictionary::new();
+        };
+        match l.track.relief_grid() {
+            None => VarDictionary::new(),
+            Some(g) => vd! {
+                "origin" => g.origin,
+                "cells" => g.cells as i64,
+                "cell" => g.cell,
+                "height" => PackedFloat32Array::from(g.height),
+                "distance" => PackedFloat32Array::from(g.distance),
+            },
         }
     }
 

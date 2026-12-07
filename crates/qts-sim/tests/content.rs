@@ -472,3 +472,55 @@ fn both_cars_lap_the_circuit_on_the_road() {
         assert!(s.car().is_finite());
     }
 }
+
+/// D-181: Harrow's relief is level on and near the course, rises behind
+/// the barriers, is smooth enough to drive on, and fades out at the edge
+/// of the drawn square.
+#[test]
+fn harrow_relief_stays_off_the_course_and_is_smooth() {
+    let s = session("coupe_kestrel_rc", "harrow_drift_park");
+    let track = s.track();
+    assert!(track.has_relief());
+    let relief = track.def().relief.as_ref().unwrap();
+    let path = track.path("circuit").unwrap();
+    // Level within the barriers (26 m from the centre line), either side.
+    let mut highest_near = 0.0f64;
+    for (i, p) in path.points.iter().enumerate().step_by(3) {
+        let h = path.heading[i];
+        let (nx, ny) = (-h.sin(), h.cos());
+        for offset in [-27.0, -20.0, -10.0, 0.0, 10.0, 20.0, 27.0] {
+            let (x, y) = (p[0] + nx * offset, p[1] + ny * offset);
+            highest_near = highest_near.max(track.ground_height(x, y));
+        }
+    }
+    assert!(
+        highest_near < 0.01,
+        "ground within 27 m of the line rises to {highest_near:.3} m"
+    );
+    // Mounds further out, never higher than asked, and no slope steeper
+    // than 1 in 2 anywhere on a 2 m grid.
+    let extent = track.def().ground_half_extent_m;
+    let (mut top, mut steepest) = (0.0f64, 0.0f64);
+    let mut y = -extent;
+    while y < extent {
+        let mut x = -extent;
+        while x < extent {
+            let h = track.ground_height(x, y);
+            top = top.max(h);
+            let slope = ((track.ground_height(x + 2.0, y) - h).abs())
+                .max((track.ground_height(x, y + 2.0) - h).abs())
+                / 2.0;
+            steepest = steepest.max(slope);
+            x += 2.0;
+        }
+        y += 2.0;
+    }
+    assert!(
+        top > 0.5 * relief.height_m && top <= relief.height_m + 1e-6,
+        "highest {top:.2} m"
+    );
+    assert!(steepest < 0.5, "steepest slope {steepest:.2}");
+    // Level at and beyond the edge of the square.
+    assert_eq!(track.ground_height(extent + 1.0, 0.0), 0.0);
+    assert!(track.ground_height(extent - 1.0, 13.0) < 0.05);
+}

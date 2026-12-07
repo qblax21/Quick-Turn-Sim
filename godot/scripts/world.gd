@@ -5,6 +5,7 @@
 extends Node3D
 
 const Scenery := preload("res://scripts/scenery.gd")
+const Trackside := preload("res://scripts/trackside.gd")
 
 const SURFACE_COLORS := {
 	"tarmac": Color(0.23, 0.24, 0.26),
@@ -28,6 +29,10 @@ const TERRAIN_DROP := 0.08
 # never sink into the road or terrain beneath.
 const KERB_LIFT := 0.006
 var grain: NoiseTexture2D
+# Barrier pieces (by index into track_walls) the trackside detail drew as
+# tyre walls (D-181).
+var tyre_pieces := {}
+var ground_plane: MeshInstance3D
 const GROUND_SHADER := preload("res://shaders/ground.gdshader")
 var ground_textures := {}
 var macro_texture: NoiseTexture2D
@@ -185,6 +190,7 @@ func build(sim) -> void:
 	ground.mesh = plane
 	ground.material_override = _ground_material(_surface_color(info.get("default_surface", "tarmac")), info.get("default_surface", "tarmac"))
 	add_child(ground)
+	ground_plane = ground
 	sim_ref = sim
 	has_terrain = info.get("has_terrain", false)
 	ground.visible = not has_terrain
@@ -512,6 +518,13 @@ func _build_trackside(info: Dictionary, paths: Dictionary, regions: Array, heigh
 		_build_boards(paths[region.path], region)
 		_build_rubber(paths[region.path], region, height - 0.006)
 	_build_trees()
+	if Trackside.wanted():
+		var detail := Trackside.new()
+		add_child(detail)
+		detail.build(self, paths, info)
+		# The detail's ground mesh, over the relief, replaces the level plane.
+		if info.get("has_relief", false) and not has_terrain:
+			ground_plane.visible = false
 	_build_walls()
 
 
@@ -659,6 +672,8 @@ func _build_walls() -> void:
 	var rail := _material(Color(0.78, 0.79, 0.80))
 	var stripe := _material(Color(0.80, 0.16, 0.14))
 	for i in range(0, ends.size() - 1, 2):
+		if tyre_pieces.has(i):
+			continue
 		var a := ends[i]
 		var b := ends[i + 1]
 		var length := a.distance_to(b)
@@ -765,7 +780,10 @@ func _build_rubber(path: Dictionary, region: Dictionary, height: float) -> void:
 	var band_weights := [0.0, 1.0, 0.7, 0.7, 1.0, 0.0]
 	var columns := band_offsets.size()
 	for i in range(first, last + 1):
+		# Darker with the trackside detail (D-181): a rubbered-in line.
 		var wear := (0.20 + 0.20 * bend[i]) * rng.randf_range(0.75, 1.0)
+		if Trackside.wanted():
+			wear *= 1.5
 		for c in range(columns):
 			var p: Vector2 = line[i] + across[i] * band_offsets[c]
 			vertices.append(Vector3(p.x, pts[i].y, p.y))
@@ -862,18 +880,21 @@ func _build_kerb(path: Dictionary, region: Dictionary) -> void:
 	var colors := PackedColorArray()
 	var red := Color(0.78, 0.12, 0.10)
 	var white := Color(0.92, 0.92, 0.90)
+	var painted: bool = region.surface == "painted_line"
+	# Wear (D-181): rubber where the tyres run over it, heaviest on the side
+	# nearest the road and uneven along it, and dust along its outer edge.
+	var wear := FastNoiseLite.new()
+	wear.seed = 7 + first
+	wear.frequency = 0.15
+	var plain := painted or "--no-trackside" in OS.get_cmdline_user_args()
 	for r in range(rows - 1):
 		# Blocks two metres long.
 		# A painted line (D-156) is all white; a kerb in two-metre blocks.
-		var color := white if region.surface == "painted_line" or ((first + r) / 2) % 2 != 0 else red
+		var color := white if painted or ((first + r) / 2) % 2 != 0 else red
 		for c in range(columns - 1):
-			var a := points[r * columns + c]
-			var b := points[r * columns + c + 1]
-			var d := points[(r + 1) * columns + c]
-			var e := points[(r + 1) * columns + c + 1]
-			for v in [a, d, b, b, d, e]:
-				vertices.append(v + Vector3(0.0, KERB_LIFT, 0.0))
-				colors.append(color)
+			for corner in [[r, c], [r + 1, c], [r, c + 1], [r, c + 1], [r + 1, c], [r + 1, c + 1]]:
+				vertices.append(points[corner[0] * columns + corner[1]] + Vector3(0.0, KERB_LIFT, 0.0))
+				colors.append(color if plain else _kerb_wear(color, across[corner[1]], first + corner[0], wear))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -890,6 +911,16 @@ func _build_kerb(path: Dictionary, region: Dictionary) -> void:
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	instance.material_override = material
 	add_child(instance)
+
+
+# A kerb block's colour at `across` (0 at the road side, 1 at the outer
+# edge) and `along` metres down the path (D-181).
+func _kerb_wear(color: Color, across: float, along: float, noise: FastNoiseLite) -> Color:
+	var n := noise.get_noise_2d(along, across * 4.0)
+	var rubber := clampf(0.5 - 0.45 * across + 0.45 * n, 0.0, 0.7)
+	var worn := color.lerp(Color(0.07, 0.07, 0.07), rubber)
+	var dust := clampf((across - 0.75) * 3.0, 0.0, 1.0) * (0.15 + 0.15 * noise.get_noise_2d(along + 300.0, 0.0))
+	return worn.lerp(Color(0.55, 0.50, 0.42), dust)
 
 
 # Mown grass beside a paved road out to `reach` metres from its edge: bands

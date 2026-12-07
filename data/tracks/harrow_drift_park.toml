@@ -749,3 +749,14 @@ from_m = 995.0
 to_m = 1423.0
 offset_m = -20.0
 
+
+# Rolling ground beyond the barriers (D-181): mounds from 32 m off the
+# nearest centre line, up to 7 m high by about 75 m out, so the land near
+# the road is not flat to the horizon. Real ground: a car that gets there
+# drives on it. Shape chosen by eye.
+[relief]
+start_m = 32.0
+ramp_m = 45.0
+height_m = 7.0
+wavelength_m = 110.0
+seed = 5
