@@ -1,5 +1,5 @@
-Quick Turn Sim render bench, version 0.1.0
-date        2026-11-27T22:12:06
+﻿Quick Turn Sim render bench, version 0.1.0
+date        2026-12-08T05:10:03
 OS          Windows 10.0.26300
 CPU         AMD Ryzen 5 5600X 6-Core Processor, 12 threads
 RAM         31.9 GB
@@ -11,32 +11,50 @@ run         the computer drives Harrow in the Kestrel RC from a standing start; 
 
 [Low]
 window      1600x900, 3D drawn at 1120x630 (render scale 0.70), smoke 1
-frames      49019 over 110 s, lap finished
-frame time  mean 2.15 ms (466 fps), 1% low 3.57 ms (280 fps), worst 6.24 ms
-GPU time    mean 0.53 ms per frame, busy 25% of the time
+frames      41869 over 105 s, lap finished
+frame time  mean 2.38 ms (419 fps), 1% low 4.13 ms (242 fps), worst 7.55 ms
+GPU time    mean 0.91 ms per frame, busy 38% of the time
 frame cap   none
-physics     tick mean 43 us, worst 185 us (budget 1000 us)
-warm-up     62 pipelines compiled over 3 frames, 139 ms, before the session ran
-pipelines   11 more compiled in the first 5 s, 0 while measured
+physics     tick mean 44 us, worst 260 us (budget 1000 us)
+warm-up     86 pipelines compiled over 3 frames, 445 ms, before the session ran
+pipelines   11 more compiled in the first 5 s, 4 while measured
 hitches     0 over 50 ms
-RAM       working set peak 656 MB, 656 MB at the end; Godot's own allocations peak 119 MB
-video mem   121 MB by Godot's count (textures 80, buffers 18), 288 MB by the driver's
+1% low     causes of its 418 frames: {  }
+medians     
+mem sample  worst 0.26 ms, mean 0.14 ms over 209 samples (the bench's own, twice a second)
+RAM       working set peak 747 MB, 746 MB at the end; Godot's own allocations peak 156 MB
+video mem   140 MB by Godot's count (textures 89, buffers 28), 364 MB by the driver's
   texture   1024x512, 2.7 MB, ProceduralSkyMaterial.sky_cover
-  texture   512x512, 1.3 MB, StandardMaterial3D.albedo_texture
+  texture   512x512, 1.3 MB, ShaderMaterial.shader_parameter/detail_albedo
+  texture   512x512, 1.3 MB, ShaderMaterial.shader_parameter/detail_normal
+  texture   512x512, 1.3 MB, ShaderMaterial.shader_parameter/detail_albedo
+  texture   512x512, 1.3 MB, ShaderMaterial.shader_parameter/detail_normal
+  texture   256x256, 0.3 MB, ShaderMaterial.shader_parameter/macro
+  texture   512x128, 0.3 MB, StandardMaterial3D.albedo_texture
   texture   64x111, 0.0 MB, coupe_kestrel_rc.glb::StandardMaterial3D_31eui.albedo_texture
-
 [High]
 window      1600x900, 3D drawn at 1600x900 (render scale 1.00), smoke 2
-frames      36599 over 110 s, lap finished
-frame time  mean 2.87 ms (349 fps), 1% low 4.46 ms (224 fps), worst 7.30 ms
-GPU time    mean 2.22 ms per frame, busy 77% of the time
+frames      27992 over 105 s, lap finished
+frame time  mean 3.58 ms (280 fps), 1% low 4.84 ms (207 fps), worst 8.67 ms
+GPU time    mean 3.18 ms per frame, busy 89% of the time
 frame cap   none
-physics     tick mean 41 us, worst 152 us (budget 1000 us)
-warm-up     42 pipelines compiled over 3 frames, 129 ms, before the session ran
-pipelines   8 more compiled in the first 5 s, 0 while measured
+physics     tick mean 44 us, worst 145 us (budget 1000 us)
+warm-up     91 pipelines compiled over 3 frames, 427 ms, before the session ran
+pipelines   7 more compiled in the first 5 s, 2 while measured
 hitches     0 over 50 ms
-RAM       working set peak 762 MB, 738 MB at the end; Godot's own allocations peak 140 MB
-video mem   307 MB by Godot's count (textures 256, buffers 27), 555 MB by the driver's
+1% low     causes of its 279 frames: {  }
+medians     
+mem sample  worst 0.19 ms, mean 0.14 ms over 209 samples (the bench's own, twice a second)
+RAM       working set peak 794 MB, 775 MB at the end; Godot's own allocations peak 158 MB
+video mem   326 MB by Godot's count (textures 264, buffers 37), 613 MB by the driver's
   texture   1024x512, 2.7 MB, ProceduralSkyMaterial.sky_cover
-  texture   512x512, 1.3 MB, StandardMaterial3D.albedo_texture
+  texture   512x512, 1.3 MB, ShaderMaterial.shader_parameter/detail_albedo
+  texture   512x512, 1.3 MB, ShaderMaterial.shader_parameter/detail_normal
+  texture   512x512, 1.3 MB, ShaderMaterial.shader_parameter/detail_albedo
+  texture   512x512, 1.3 MB, ShaderMaterial.shader_parameter/detail_normal
+  texture   256x256, 0.3 MB, ShaderMaterial.shader_parameter/macro
+  texture   512x128, 0.3 MB, StandardMaterial3D.albedo_texture
   texture   64x111, 0.0 MB, coupe_kestrel_rc.glb::StandardMaterial3D_31eui.albedo_texture
+spread      Low 1% low over 5 runs: min 3.70, median 3.90, max 5.71 ms (runs: 4.13, 3.90, 5.71, 3.72, 3.70)
+spread      High 1% low over 5 runs: min 4.84, median 5.15, max 5.33 ms (runs: 4.84, 5.15, 5.22, 5.33, 4.84)
+accepted    D-186: High's GPU time rose from 2.22 to 3.18 ms with the Harrow backdrop, ground textures and trackside detail (D-174, D-180, D-181), measured only on Low when added; kept as decided content

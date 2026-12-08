@@ -13,6 +13,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File tools\bench_check.ps1 -Results path\render_bench_X.txt
 #   powershell -ExecutionPolicy Bypass -File tools\bench_check.ps1 -Run [-Runs 5] [-Godot C:\path\godot.exe] [-Update]
+#   powershell -ExecutionPolicy Bypass -File tools\bench_check.ps1 -From a.txt,b.txt -Update -Accept "why"
 #
 # -Run benches Low and High here first (about 4 minutes) and checks that
 # file; -Update then makes it the baseline and the reference copy that CI
@@ -24,7 +25,13 @@ param(
     [switch]$Run,
     [int]$Runs = 1,
     [string]$Godot = "",
-    [switch]$Update
+    [switch]$Update,
+    # Results files already measured (each holding Low and High), used as
+    # -Runs would use its own (D-186).
+    [string[]]$From = @(),
+    # With -Update: make a slower run the baseline anyway, for a cost that
+    # was decided on; the reason goes into the reference. Never past a hitch.
+    [string]$Accept = ""
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -32,19 +39,37 @@ $baselinePath = Join-Path $root "tools\bench_baseline.txt"
 $referencePath = Join-Path $root "tools\bench_reference.txt"
 $slowerLimit = 1.15
 
-function Invoke-Bench {
+# One preset per game process (D-186), each run again once if it stalls:
+# about one bench process in ten stops dead right after its warm-up (an
+# open bug, seen three times on 2026-12-08); a fresh process then finishes.
+# The two results files are joined into one: the Low file's header and
+# section, then High's.
+function Invoke-Preset([string]$Preset) {
     $log = Join-Path ([System.IO.Path]::GetTempPath()) "qts_bench_check"
-    $p = Start-Process $Godot -ArgumentList "--path", "`"$(Join-Path $root 'godot')`"", "--resolution", "1600x900", "--", "--render-bench=all" -PassThru -NoNewWindow -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
-    # Two laps of about two minutes each: past 15 minutes the game is stuck.
-    if (-not $p.WaitForExit(15 * 60 * 1000)) {
+    for ($try = 1; $try -le 2; $try++) {
+        $p = Start-Process $Godot -ArgumentList "--path", "`"$(Join-Path $root 'godot')`"", "--resolution", "1600x900", "--", "--render-bench=$Preset" -PassThru -NoNewWindow -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
+        # A lap takes about two minutes: past 8 the game is stuck.
+        if ($p.WaitForExit(8 * 60 * 1000)) { break }
         Stop-Process -Id $p.Id -Force -Confirm:$false
-        Get-Content "$log.out" | Select-Object -Last 5 | ForEach-Object { Write-Host $_ }
-        Write-Error "The bench did not finish within 15 minutes and was stopped."
+        Get-Content "$log.out" | Select-Object -Last 3 | ForEach-Object { Write-Host $_ }
+        if ($try -eq 2) { Write-Error "The $Preset bench did not finish within 8 minutes, twice." }
+        Write-Warning "The $Preset bench did not finish within 8 minutes and was stopped; running it again."
     }
     Get-Content "$log.out" | Where-Object { $_ -match "^render bench" } | ForEach-Object { Write-Host $_ }
     $written = Get-Content "$log.out" | Where-Object { $_ -match '^render bench: results written to (.+)$' } | Select-Object -Last 1
-    if (-not $written) { Write-Error "The bench wrote no results file." }
+    if (-not $written) { Write-Error "The $Preset bench wrote no results file." }
     return ($written -replace '^render bench: results written to ', '').Trim()
+}
+
+function Invoke-Bench {
+    $low = Invoke-Preset "Low"
+    $high = Invoke-Preset "High"
+    $lines = @(Get-Content $low)
+    $highLines = @(Get-Content $high)
+    $from = [Array]::IndexOf($highLines, "[High]")
+    if ($from -lt 0) { Write-Error "The High results have no [High] section." }
+    [IO.File]::WriteAllLines($low, [string[]]($lines + $highLines[$from..($highLines.Count - 1)]))
+    return $low
 }
 if ($Run) {
     if (-not $Godot) {
@@ -56,6 +81,8 @@ if ($Run) {
     $runFiles = @($Results)
     for ($k = 2; $k -le $Runs; $k++) { $runFiles += Invoke-Bench }
 }
+$From = @($From | ForEach-Object { $_ -split "," } | Where-Object { $_ })
+if ($From.Count -gt 0) { $runFiles = $From; $Results = $From[0] }
 if (-not $Results) { $Results = $referencePath }
 
 # One record per preset block: its 1% low and the hitches it lists.
@@ -115,7 +142,7 @@ $bench = Read-Bench $Results
 # Several runs: each preset's 1% lows, their median the figure, and every
 # run's hitches counted.
 $spreadLines = @()
-if ($Run -and $Runs -gt 1) {
+if ($runFiles.Count -gt 1) {
     $all = @{}
     foreach ($f in $runFiles) {
         $one = Read-Bench $f
@@ -167,7 +194,11 @@ if ($env:GITHUB_STEP_SUMMARY) {
 }
 
 if ($Update) {
-    if ($failed) { Write-Error "Not making a failing run the baseline." }
+    if ($script:hitched -or ($script:slow -and -not $Accept)) { Write-Error "Not making a failing run the baseline." }
+    if ($Accept) {
+        $spreadLines += "accepted    $Accept"
+        $failed = $script:hitched
+    }
     $lines = @(
         "# The 1% low frame time per preset that tools\bench_check.ps1 compares",
         "# against (D-130); written by bench_check.ps1 -Run -Update.",

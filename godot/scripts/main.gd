@@ -541,8 +541,10 @@ func _bench_one(preset: String, low_end: bool, limit: float) -> Dictionary:
 	# Spike log (D-184): per measured frame, what the main thread, the GPU,
 	# the scripts and the process did, from the core's counters.
 	var per_ms := _thread_cpu_per_ms()
-	# --bench-no-spikes leaves the log out, to measure what it costs.
-	var spike_log := not "--bench-no-spikes" in OS.get_cmdline_user_args()
+	# Off unless --bench-spikes (D-186): reading the counters every frame
+	# raised the 1% low by about 0.6 ms on Low, so a default run measures
+	# the game, not the log. --bench-no-spikes is still accepted.
+	var spike_log := "--bench-spikes" in OS.get_cmdline_user_args() and not "--bench-no-spikes" in OS.get_cmdline_user_args()
 	proc_timing = spike_log
 	var rec := {"ms": PackedFloat32Array(), "gpu": PackedFloat32Array(), "cpu": PackedFloat32Array(),
 		"others": PackedFloat32Array(), "scripts": PackedFloat32Array(),
@@ -2071,8 +2073,10 @@ func _update_wheel_link() -> void:
 	var state: String = sim.status().get("wheel", "none")
 	var watched := "ok"
 	# Only while the player drives through the reader: not a bench, a
-	# tool's fixed input or the computer driving.
-	if fixed_input.is_empty() and reader and reader.has_method("device_report"):
+	# tool's fixed input or the computer driving. D-186: benches and checks
+	# (self_testing) were not excluded, so an attached wheel that went quiet
+	# paused a render bench for good.
+	if fixed_input.is_empty() and not self_testing and reader and reader.has_method("device_report"):
 		watched = device_watch.update(reader, sim.status().get("input_silent", false))
 	if watched == "lost":
 		state = "lost"

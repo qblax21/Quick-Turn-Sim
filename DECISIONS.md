@@ -5437,3 +5437,79 @@ Replays and ghosts recorded with tyres above 70 C will not reproduce.
   hit replays exactly; a bent front corner pulls the steering. The
   corner text is checked in `godot/tests/vr_menu.gd`.
 - **Not tested**: by a driver; the amounts are untuned guesses.
+
+## D-186 Frame-time slowdown found: mostly the bench's own spike log; input lookups once per pass; a bench that a quiet wheel froze
+
+The Low 1% low had been reading about 20 % over the 2026-11-27 baseline
+(3.57 ms). Every run below is screen on (Windows reported the display on,
+frames uncapped at over 300 fps), Low, Harrow, 1600x900, the RTX 3060 and
+Ryzen 5 5600X, High performance power plan unless said.
+
+- **The PC is not slower**: the baseline's own commit (b4a3b9f) benched
+  today gives 3.47 ms 1% low and 2.13 ms mean over 5 runs.
+- **Bisect** (`tools/bench_bisect.ps1`, a scratch worktree per commit, 3
+  runs each, the spike log off on every commit). Mean frame is the steady
+  figure (spread about 0.02 ms); the 1% low moves 0.2 to 0.5 ms run to run.
+
+  | commit | mean | 1% low (median) | mean added |
+  | --- | --- | --- | --- |
+  | 07cc6b9, through D-170 | 2.18 | 3.62 | |
+  | D-171 controls by device GUID | 2.25 | 4.02 | +0.07 |
+  | D-173 silent-device guard | 2.21 | 3.83 | |
+  | D-174 Harrow backdrop | 2.23 | 3.72 | |
+  | D-175 setup screen | 2.27 | 4.04 | +0.04 |
+  | D-176/177 VR, tick gate | 2.25 to 2.41 | noisy | about 0 |
+  | D-179 disk-read counter | 2.27 | 4.52 (one fast run) | |
+  | D-180 ground textures | 2.25 | 3.73 | |
+  | D-181 trackside detail | 2.33 | 3.80 | +0.08 |
+  | D-182 hot-plug watch | 2.40 | 3.74 | +0.07 |
+  | D-183 VR menus | 2.43 | 3.96 | +0.03 |
+  | D-184 spike log (log off) | 2.43 | 3.78 to 4.04 | 0 |
+  | D-185 alignment damage | 2.42 to 2.44 | 3.84 to 3.85 | 0 |
+
+  D-184 and D-185 were run alternately twice to rule out the hour; D-139
+  to D-170 (four points) all sit at 2.13 to 2.18 ms, 3.44 to 3.67 ms.
+- **What the 20 % was**: the per-frame spike log that D-184 added and
+  left on by default. Its counters (thread and process cycle times, I/O
+  and page-fault counts, object count, script timing) cost about 0.1 ms
+  of mean and 0.6 ms of 1% low on Low: the same build reads 4.47 to 4.72
+  ms with it and 3.78 to 3.96 without. It is now off unless
+  `--bench-spikes`.
+- **What the code costs** (07cc6b9 to D-185, log off): +0.25 ms mean, from
+  D-171, D-181, D-182, D-175 and D-183. D-181 is drawing (documented at
+  +2 % then). D-171, D-182 and D-183 are the input reader: every bound
+  control asked Godot for the connected joypads and each one's GUID, for
+  about 30 controls, in each of three passes a frame (read, the hot-plug
+  report, the menu buttons). Each pass now lists the devices once
+  (`input_reader.gd`, `_begin_scan`): -0.06 ms mean.
+- **Bench hang, partly fixed**: D-182's lost-device pause also ran in
+  benches and checks (its comment said it did not), so the attached CSL
+  Elite going quiet could pause a render bench for good; it is skipped
+  while `self_testing`. A stall right after the warm-up still happened
+  once after that fix (three times in all on 2026-12-08, about one bench
+  process in ten, never in the bisect's single-preset runs of older
+  commits). Cause NOT found. `bench_check.ps1` now runs each preset in its
+  own process and runs a stalled one again; the stall is listed in
+  STATUS as an open bug.
+- **Timer resolution and power plan** (the hunch for the 30 ms main-thread
+  slow patches, D-184): no effect. 3 runs each, after the fixes:
+
+  | | mean | 1% low (median) |
+  | --- | --- | --- |
+  | High performance, Godot's own 1 ms timer | 2.37 | 3.77 (5 runs) |
+  | timer held at 0.5 ms by another process | 2.37 | 3.86 |
+  | Balanced plan | 2.36 | 3.82 |
+  | Ultimate Performance plan | 2.37 | 3.92 |
+
+  All inside the run-to-run spread; the plan is back on High performance.
+- **New baseline** (`bench_check.ps1 -Runs 5 -Update`, screen on): Low
+  1% low median 3.90 ms (runs 4.13, 3.90, 5.71, 3.72, 3.70; mean frame
+  2.36 to 2.49), 9 % over 2026-11-27's 3.57; High 5.15 ms (4.84 to 5.33),
+  15 % over its 4.46, because High's GPU time rose from 2.22 to 3.18 ms
+  per frame with the Harrow backdrop, ground textures and trackside detail
+  (D-174, D-180, D-181), which were measured on Low only when they went
+  in. That is drawing that was decided on, so it is accepted
+  (`-Accept "reason"`, written into the reference); trimming it for High
+  is not done. `-From files` makes a baseline from runs already made.
+- **Not found**: the cause of the 30 ms main-thread slow patches themselves
+  (D-184); they are in every commit back to the baseline.

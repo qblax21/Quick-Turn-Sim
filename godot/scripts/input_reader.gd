@@ -91,6 +91,7 @@ var menu_held := {}
 # Turns the bound menu buttons into presses of Godot's ui actions, on the
 # press only; holding one does not repeat.
 func _process(_delta: float) -> void:
+	_begin_scan()
 	for action in MENU_UI.keys() + ["pause_menu"]:
 		var down := buttons.has(action) and _button(action)
 		if down and not menu_held.get(action, false):
@@ -103,6 +104,7 @@ func _process(_delta: float) -> void:
 					e.pressed = pressed
 					Input.parse_input_event(e)
 		menu_held[action] = down
+	_scan = {}
 
 
 func load_config() -> void:
@@ -341,16 +343,16 @@ var pad_guid := ""
 func _bound_device(m: Dictionary) -> int:
 	if m.device < 0:
 		return -1
-	var ids: Array = devices.connected()
+	var ids: Array = _ids()
 	if m.get("guid", "") == "":
 		if not m.device in ids:
 			return -1
-		m["guid"] = devices.guid(m.device)
+		m["guid"] = _guid_of(m.device)
 		m["slot"] = _slot_of(m.device)
 		return m.device
 	var nth := 0
 	for id in ids:
-		if devices.guid(id) == m.guid:
+		if _guid_of(id) == m.guid:
 			if nth == int(m.get("slot", 0)):
 				m.device = id
 				return id
@@ -372,10 +374,10 @@ func _no_data(id: int) -> bool:
 # Which of the devices with the same GUID this one is (two of one model).
 func _slot_of(id: int) -> int:
 	var nth := 0
-	for other in devices.connected():
+	for other in _ids():
 		if other == id:
 			return nth
-		if devices.guid(other) == devices.guid(id):
+		if _guid_of(other) == _guid_of(id):
 			nth += 1
 	return 0
 
@@ -383,7 +385,7 @@ func _slot_of(id: int) -> int:
 # Binds a mapping to device `id`, by its GUID.
 func bind(m: Dictionary, id: int) -> void:
 	m.device = id
-	m["guid"] = devices.guid(id) if id >= 0 else ""
+	m["guid"] = _guid_of(id) if id >= 0 else ""
 	m["slot"] = _slot_of(id) if id >= 0 else 0
 	m["name"] = devices.name(id) if id >= 0 else ""
 
@@ -415,11 +417,13 @@ func _key(m: Dictionary) -> String:
 # it, "silent": present, a pedal is bound to it and every axis reads 0}.
 # Only pedal devices can be silent: a lone wheel at rest may read 0.
 func device_report() -> Dictionary:
+	_begin_scan()
 	var seen := {}
 	for action in axes:
 		_report_one(seen, axes[action], action in PEDALS)
 	for action in buttons:
 		_report_one(seen, buttons[action], false)
+	_scan = {}
 	return {"devices": seen.values()}
 
 
@@ -462,23 +466,56 @@ func _bound_guids() -> Dictionary:
 # kind was read as one, so a pedal or button box drove the throttle and
 # shifted up.
 func _first_gamepad() -> int:
-	var ids: Array = devices.connected()
+	var ids: Array = _ids()
 	if pad_guid == "":
 		var bound := _bound_guids()
 		for id in ids:
-			if devices.known_gamepad(id) and not bound.has(devices.guid(id)):
-				pad_guid = devices.guid(id)
+			if devices.known_gamepad(id) and not bound.has(_guid_of(id)):
+				pad_guid = _guid_of(id)
 				break
 	if pad_guid == "":
 		return -1
 	for id in ids:
-		if devices.guid(id) == pad_guid:
+		if _guid_of(id) == pad_guid:
 			return id
 	return -1
 
 
 # Returns steer (-1 right .. 1 left), pedals (0..1) and the button bit field.
+# The connected devices and their GUIDs, listed once per pass over the
+# bindings (read, device_report, the menu buttons) instead of once per
+# binding (D-186: that lookup cost about 0.07 ms a frame each pass).
+# Empty outside a pass, so a test that swaps devices between calls sees
+# the change.
+var _scan := {}
+
+
+func _begin_scan() -> void:
+	var ids: Array = devices.connected()
+	var guids := {}
+	for id in ids:
+		guids[id] = devices.guid(id)
+	_scan = {"ids": ids, "guids": guids}
+
+
+func _ids() -> Array:
+	return _scan.ids if not _scan.is_empty() else devices.connected()
+
+
+func _guid_of(id: int) -> String:
+	if not _scan.is_empty() and _scan.guids.has(id):
+		return _scan.guids[id]
+	return devices.guid(id)
+
+
 func read(delta: float) -> Dictionary:
+	_begin_scan()
+	var out := _read(delta)
+	_scan = {}
+	return out
+
+
+func _read(delta: float) -> Dictionary:
 	silent = false
 	missing = false
 	var pad := _first_gamepad()

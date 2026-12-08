@@ -38,6 +38,13 @@ person at the wheel.
 
 Open bugs and notes:
 
+- **Bench stall (D-186), cause not found.** About one render-bench
+  process in ten stops dead right after its warm-up (three times on
+  2026-12-08). One cause was fixed (the lost-wheel pause ran in benches);
+  one stall happened after that. `bench_check.ps1` runs each preset in
+  its own process and repeats a stalled one. Whether a player starting a
+  session can hit it is not known.
+
 - **Input leak from other controllers: fixed in D-171.** Controls are
   bound to one device by GUID and unbound devices are not read; Settings
   has a live-inputs page per device. Checked with simulated devices only,
@@ -108,9 +115,16 @@ Ten Low laps each way: 1% low 3.85 to 4.91 ms (median 4.28) with the
 ground textures, 4.07 to 5.64 (median 4.53) without, so D-180 was not
 the stutter. Slow frames are the whole main thread running 2 to 3 times
 slower for about 30 ms; nothing of ours found. `bench_check.ps1 -Runs N`
-puts the spread in the CI summary. To do: re-baseline
-(`-Run -Runs 5 -Update`) with the screen on; this build's median is 20 %
-above the 2026-11-27 baseline.
+puts the spread in the CI summary.
+
+Frame-time slowdown (D-186): most of the "20 %" was D-184's own spike log,
+now off unless `--bench-spikes`. Bisected commit by commit
+(`tools/bench_bisect.ps1`): the code added 0.25 ms of mean frame on Low
+from D-170 to D-185 (D-171, D-175, D-181, D-182, D-183); the input
+reader's device lookups, now once per pass, win back 0.06. Timer
+resolution and power plan: no effect. New 5-run baseline, screen on: Low
+1% low 3.90 ms (+9 % on 2026-11-27), High 5.15 ms (+15 %, the Harrow
+detail's GPU cost, accepted).
 
 Drift damage (D-185): on drift tracks a hit above 2.7 m/s near a wheel
 bends that corner's toe and camber (guessed amounts, capped at 2 and 3
