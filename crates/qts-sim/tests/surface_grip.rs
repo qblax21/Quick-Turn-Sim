@@ -96,7 +96,9 @@ fn tyres() -> Vec<TireParams> {
         .collect();
     ids.sort();
     assert!(!ids.is_empty());
-    ids.iter().map(|id| data().load_tire(id).unwrap().value).collect()
+    ids.iter()
+        .map(|id| data().load_tire(id).unwrap().value)
+        .collect()
 }
 
 fn surfaces() -> Vec<SurfaceParams> {
@@ -115,7 +117,12 @@ fn peak_mu(t: &TireParams, surface: &SurfaceParams) -> (f64, f64) {
     let (mut lat, mut lon) = (0.0f64, 0.0f64);
     for i in 1..=400 {
         let alpha = (i as f64 * 0.1).to_radians();
-        lat = lat.max(steady_state(t, surface, &Operating::simple(fz, 0.0, alpha)).fy.abs() / fz);
+        lat = lat.max(
+            steady_state(t, surface, &Operating::simple(fz, 0.0, alpha))
+                .fy
+                .abs()
+                / fz,
+        );
         let kappa = i as f64 * 0.0025;
         lon = lon.max(steady_state(t, surface, &Operating::simple(fz, kappa, 0.0)).fx / fz);
     }
@@ -219,7 +226,11 @@ fn skidpad(car: &str, surface: &str) -> f64 {
         s.step(&InputFrame::from_analog(steer, throttle, brake, 0.0, 0.0));
         let o = s.car().output();
         let slip = o.vel_body[1].atan2(o.vel_body[0].abs().max(0.1)).abs();
-        let a = if slip < 12f64.to_radians() { o.accel_body[1].abs() } else { 0.0 };
+        let a = if slip < 12f64.to_radians() {
+            o.accel_body[1].abs()
+        } else {
+            0.0
+        };
         window.push_back(a);
         sum += a;
         if window.len() > 500 {
@@ -274,33 +285,51 @@ fn pull_away(car: &str, surface: &str) -> f64 {
 fn no_surface_beats_clean_tarmac_on_a_skidpad_braking_or_pulling_away() {
     let names: Vec<String> = surfaces().into_iter().map(|s| s.id).collect();
     let mut bad = Vec::new();
-    for car in ["coupe_kestrel_rc", "hatch_tern_gt", "hatch_tern_gt_lsd", "sedan_halden_e4"] {
-        let (sk0, br0, pa0) = (skidpad(car, "tarmac"), braking(car, "tarmac"), pull_away(car, "tarmac"));
-        eprintln!("{car:<18} tarmac        skidpad {sk0:.2} g, braking {br0:.2} g, 0-60 {pa0:.2} s");
+    for car in [
+        "coupe_kestrel_rc",
+        "hatch_tern_gt",
+        "hatch_tern_gt_lsd",
+        "sedan_halden_e4",
+    ] {
+        let (sk0, br0, pa0) = (
+            skidpad(car, "tarmac"),
+            braking(car, "tarmac"),
+            pull_away(car, "tarmac"),
+        );
+        eprintln!(
+            "{car:<18} tarmac        skidpad {sk0:.2} g, braking {br0:.2} g, 0-60 {pa0:.2} s"
+        );
         for s in names.iter().filter(|s| *s != "tarmac") {
             let (sk, br, pa) = (skidpad(car, s), braking(car, s), pull_away(car, s));
             eprintln!("{car:<18} {s:<13} skidpad {sk:.2} g, braking {br:.2} g, 0-60 {pa:.2} s");
             // 1 % allowance for the sampling noise of road roughness.
             if sk > sk0 * 1.01 {
-                bad.push(format!("{car} on {s}: skidpad {sk:.3} g beats tarmac {sk0:.3} g"));
+                bad.push(format!(
+                    "{car} on {s}: skidpad {sk:.3} g beats tarmac {sk0:.3} g"
+                ));
             }
             if br > br0 * 1.01 {
-                bad.push(format!("{car} on {s}: braking {br:.3} g beats tarmac {br0:.3} g"));
+                bad.push(format!(
+                    "{car} on {s}: braking {br:.3} g beats tarmac {br0:.3} g"
+                ));
             }
             // Loose ground, wheels locked or not: no more than a dry earth
             // road's 0.68 (hpwizard.com) and loose gravel's 0.66 with ABS off
             // (SAE 1999-01-1287), with the plough included.
             if ["gravel", "dirt", "grass"].contains(&s.as_str()) && br > 0.68 {
-                bad.push(format!("{car} on {s}: braking {br:.3} g, over 0.68 g for loose ground"));
+                bad.push(format!(
+                    "{car} on {s}: braking {br:.3} g, over 0.68 g for loose ground"
+                ));
             }
             if !pa.is_finite() {
                 bad.push(format!("{car} on {s}: never reached 60 km/h"));
             }
             if pa < pa0 * 0.99 {
-                bad.push(format!("{car} on {s}: 0-60 {pa:.2} s beats tarmac {pa0:.2} s"));
+                bad.push(format!(
+                    "{car} on {s}: 0-60 {pa:.2} s beats tarmac {pa0:.2} s"
+                ));
             }
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
-
