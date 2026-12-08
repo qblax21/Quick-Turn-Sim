@@ -5598,3 +5598,58 @@ every surface, tarmac included, so it never reached 60 km/h on loose
 ground. The pull-away run now feeds the throttle in to hold the driven
 wheels near 12 % slip, like a careful driver. Tarmac 3.7 s; loose ground
 8.4 to 9.3 s.
+
+## D-189 Drift FFB past 20 degrees: pulls toward counter-steer, clips under 2 %; hands-off settling is still open
+
+`crates/qts-sim/tests/drift_ffb_high_slip.rs`, on the Fanatec CSL Elite
+Drift preset (D-166).
+
+**Pneumatic trail against the published shape** (Pacejka, Tire and
+Vehicle Dynamics, 3rd ed., 1.2 and 3.2; Milliken, Race Car Vehicle
+Dynamics, ch. 2): largest at zero slip, the aligning moment peaking
+before the side force, the trail falling to about zero near the side
+force's peak slip and at most slightly negative beyond it. Every tyre:
+trail 31 to 34 mm at 0 degrees, aligning moment peaks at 3.7 degrees, side
+force at 9.5, trail zero at 19.6, lowest -2.4 to -2.6 mm (-8 % of the
+start) out to 45 degrees. The test's bounds (zero between 0.8 and 3 times
+the side-force peak slip, never below -30 % of the start) are GUESSES. So
+past about 20 degrees the tyre itself gives almost no aligning torque. At
+the wheel, what remains is the caster (mechanical trail) and the preset's
+counter-steer pull (D-166).
+
+**The drift school's figure-8 on Harrow**, the computer driving, 180 s
+(passed the drill at 161.6 s). By rear slip angle:
+
+| rear slip | toward counter-steer | clipped | output (of full) |
+| --- | --- | --- | --- |
+| 0-10 | 80.5 % | 1.40 % | 0.24 |
+| 10-20 | 90.4 % | 1.84 % | 0.43 |
+| 20-30 | 99.3 % | 0.78 % | 0.56 |
+| 30-45 | 99.5 % | 1.60 % | 0.58 |
+| 45+ | 98.2 % | 1.71 % | 0.57 |
+
+Clipped 1.43 % of the time in all (the F4 meter's test: more than 2 % of
+full scale removed by the soft clip). Asserted: over 90 % toward
+counter-steer past 20 degrees, under 2 % clipped.
+
+**Let go in a slide** (rim inertia 0.02 and 0.05 kg.m2, both estimates,
+base at 1080 degrees, throttle holding the slide for 2 s then lifted): a
+third of opposite lock after 0.31 s and 0.46 s, with 0.5 % and 1.1 % of
+the ticks clipped. Asserted: under 0.6 s, under 2 % clipped.
+
+**Settling: NOT met, left open.** After the catch the free rim keeps
+moving: rim rate RMS over the last second 0.6 to 23 rad/s across FFB
+damping 0.03 and 0.15 N.m.s/rad and base friction 0, 0.1 and 0.2 N.m (the
+base's friction is not published; these are guesses), often with the car
+already straight. Damping up to 0.3 did not settle it either. That is the
+force-feedback loop around a light free rim that D-124 found, not the
+car. No value fixed it for both rim inertias, so the preset is not
+changed. It needs the wheel itself: F5 logs of a real hands-off release.
+`hands_off_the_rim_settles_after_the_catch` is ignored, prints the sweep
+and fails until this is fixed.
+
+**Clipping meter.** The F4 overlay's clipped line adds the share for the
+current drill, and the drift school's status line shows "FFB clipped
+x % of the drill". The core counts it (`DrillJudge::observe_ffb`, the
+same threshold as the meter) and reports it in the drill state as
+`ffb_clip_percent`.

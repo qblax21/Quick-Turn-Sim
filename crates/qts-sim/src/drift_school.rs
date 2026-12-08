@@ -96,6 +96,9 @@ pub struct DrillState {
     pub passed: bool,
     /// A line on how it is going ("8.2 of 10 s", "2 of 4 switches").
     pub status: String,
+    /// Share of the drill's ticks with the force feedback clipping, percent
+    /// (D-189): the same test as the F4 meter's lamp.
+    pub ffb_clip_percent: f64,
 }
 
 /// Judges one drill, tick by tick.
@@ -113,6 +116,8 @@ pub struct DrillJudge {
     kicks: u32,
     kick_from: Option<f64>,
     clutch_was_down: bool,
+    ffb_ticks: u64,
+    ffb_clip_ticks: u64,
 }
 
 /// Slide angles, degrees.
@@ -147,7 +152,19 @@ impl DrillJudge {
             kicks: 0,
             kick_from: None,
             clutch_was_down: false,
+            ffb_ticks: 0,
+            ffb_clip_ticks: 0,
         }
+    }
+
+    /// After every tick's force-feedback step: `clipped` is the pipeline
+    /// sample's (D-189).
+    pub fn observe_ffb(&mut self, clipped: f64) {
+        self.ffb_ticks += 1;
+        if clipped > crate::ffb_log::CLIP_THRESHOLD {
+            self.ffb_clip_ticks += 1;
+        }
+        self.state.ffb_clip_percent = 100.0 * self.ffb_clip_ticks as f64 / self.ffb_ticks as f64;
     }
 
     /// The drill.

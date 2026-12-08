@@ -38,6 +38,11 @@ person at the wheel.
 
 Open bugs and notes:
 
+- **Drift FFB hands-off settling (D-189), not fixed.** Let go after
+  catching a slide, the modelled free rim keeps swinging (rim rate 0.6 to
+  23 rad/s RMS) for every damping and base friction tried. Needs a real
+  hands-off release logged with F5 on the wheel.
+
 - **Bench stall (D-186), cause not found.** About one render-bench
   process in ten stops dead right after its warm-up (three times on
   2026-12-08). One cause was fixed (the lost-wheel pause ran in benches);
@@ -153,6 +158,16 @@ sits in a range with a source or a marked guess (`tests/surface_grip.rs`),
 and on a flat world of each surface no car beats tarmac on a skidpad,
 braking or pulling away. One fix: the dirt verge's plough made locked
 wheels stop at 0.77 g, harder than gravel; lowered, now 0.67 g.
+
+Drift FFB past 20 degrees (D-189): on the CSL Elite Drift preset, through
+the drift school figure-8, the wheel pulls toward counter-steer 98 to 99 %
+of the time past 20 degrees of rear slip and clips 1.4 % of the time;
+let go in a slide, it reaches a third of opposite lock in 0.31 to 0.46 s.
+The tyre's own trail is about zero past 20 degrees, as published. The F4
+meter and the drift school show the share clipped per drill. OPEN: after
+the catch the free rim does not settle in the model (the D-124 loop); no
+damping or friction value fixed it, so it waits for a hands-off test on the
+real wheel.
 
 Drift damage (D-185): on drift tracks a hit above 2.7 m/s near a wheel
 bends that corner's toe and camber (guessed amounts, capped at 2 and 3

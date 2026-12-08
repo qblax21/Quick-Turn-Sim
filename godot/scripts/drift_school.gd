@@ -72,4 +72,6 @@ func _process(delta: float) -> void:
 	brief.text = d.brief
 	hint.text = d.hint
 	status.text = d.status + ("   PASSED" if d.passed else "")
+	# D-189: how much of the drill the force feedback spent clipping.
+	status.text += "   FFB clipped %.1f %% of the drill" % d.get("ffb_clip_percent", 0.0)
 	bar.value = d.progress

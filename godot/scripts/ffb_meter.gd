@@ -101,8 +101,10 @@ func update_from(status: Dictionary, config: Dictionary) -> void:
 	lines.append("FFB  out %+5.2f   asked %+5.2f   peak %4.2f   clipping %3.0f%% of the last second" % [
 		output, requested, peak, status.get("clip_fraction", 0.0) * 100.0])
 	var last_lap: float = status.get("clip_last_lap_percent", -1.0)
-	lines.append("clipped %4.1f%% of this lap   last lap %s" % [
-		status.get("clip_lap_percent", 0.0), "--" if last_lap < 0.0 else "%4.1f%%" % last_lap])
+	var drill: float = status.get("clip_drill_percent", -1.0)
+	lines.append("clipped %4.1f%% of this lap   last lap %s%s" % [
+		status.get("clip_lap_percent", 0.0), "--" if last_lap < 0.0 else "%4.1f%%" % last_lap,
+		"" if drill < 0.0 else "   this drill %4.1f%%" % drill])
 	var wheel_nm: float = config.get("device_max_torque_nm", 0.0)
 	lines.append("column %+5.1f N·m  ->  wheel asked %+5.1f N·m, given %+5.1f N·m of %.1f N·m   (peak asked %.1f N·m)" % [
 		status.get("ffb_raw_nm", 0.0), requested * wheel_nm, output * wheel_nm, wheel_nm, peak * wheel_nm])

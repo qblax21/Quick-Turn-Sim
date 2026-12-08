@@ -1553,6 +1553,9 @@ impl SimThread {
         let input = ffb_input(&self.session, angle);
         let sample = self.pipeline.step(&input);
         self.last_sample = sample;
+        if let Some(d) = self.drill.as_mut() {
+            d.observe_ffb(sample.clipped);
+        }
         let rate = f64::from(self.session.tick_rate_hz());
         let clipping = if sample.clipped > CLIP_THRESHOLD {
             1.0
