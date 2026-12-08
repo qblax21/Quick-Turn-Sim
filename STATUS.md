@@ -148,6 +148,12 @@ memory 273 to 349 MB; 2 cores did no worse than 4. Draft for the Steam page
 Nothing here has run on a real low-end PC; the CPU and GPU lines are
 scaled from one fast machine.
 
+Surface grip sanity (D-188): every tyre's peak friction on every surface
+sits in a range with a source or a marked guess (`tests/surface_grip.rs`),
+and on a flat world of each surface no car beats tarmac on a skidpad,
+braking or pulling away. One fix: the dirt verge's plough made locked
+wheels stop at 0.77 g, harder than gravel; lowered, now 0.67 g.
+
 Drift damage (D-185): on drift tracks a hit above 2.7 m/s near a wheel
 bends that corner's toe and camber (guessed amounts, capped at 2 and 3
 degrees); it pulls the steering, shows on the HUD and in Car setup, and

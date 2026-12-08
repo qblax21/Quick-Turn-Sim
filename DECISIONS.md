@@ -5552,3 +5552,49 @@ support rather than change.
 
 Harrow's lap was not finished within 90 s, so both tracks were benched by
 time, not by lap.
+
+## D-188 Surface grip sanity: every tyre and surface in a sourced range; the soft verge braked too hard
+
+`crates/qts-sim/tests/surface_grip.rs` checks grip two ways.
+
+**Tyre level.** For each of the five tyre files and six surface files it
+measures peak friction (lateral, slip angle swept to 40 degrees, and
+longitudinal, slip ratio to 1.0) at nominal load. Each value must sit in
+that surface's range, both as an absolute mu and as a share of the same
+tyre on tarmac. Results, the same for every tyre to within 0.03:
+
+| surface | range (mu; share of tarmac) | source | measured lateral / longitudinal |
+| --- | --- | --- | --- |
+| tarmac | 0.85 to 1.35 | dry asphalt 0.8 to 0.9 for a generic tyre (hpwizard.com); road performance tyres more. Upper bound a GUESS | 1.09 to 1.12 / 1.18 to 1.22 |
+| kerb | 0.65 to 1.2; 75 to 95 % | GUESS: no published figure found | 85 % |
+| painted line | 0.5 to 1.2; 55 to 100 % | pendulum tests: paint 45 against asphalt 80 BPN (Alaska DOT 2018), 40 to 45 against 42 to 64 PTV (SWARCO); a pendulum is not a tyre | 85 % |
+| gravel | 0.35 to 0.75 | loose gravel 0.37 to 0.66 g, ABS on and off (SAE 1999-01-1287) | 0.48 to 0.54 (44 %) |
+| dirt (soft verge) | 0.3 to 0.8 | dry earth road 0.68 (hpwizard.com); lower bound a GUESS | 0.55 to 0.61 (50 %) |
+| grass | 0.2 to 0.65 | GUESS: no dry-grass figure for car tyres; below bare earth, and clover gives about 60 % of rye-grass's braking friction (TRID 783691) | 0.49 to 0.55 (45 %) |
+
+The rubbered-in line is not a surface: it is drawn only and grips as
+tarmac (D-061). The test fails if a rubber surface is added without a
+range, and fails if any surface file has no range.
+
+**Car level.** On a flat world made of one surface (the Proving Ground
+with its regions and cones removed), each car (Kestrel RC, Tern GT, Tern
+GT LSD, Halden E4) does three runs: a skidpad (best 0.5 s of lateral g
+near 45 km/h while body slip stays under 12 degrees), braking from 80 to
+10 km/h, and 0 to 60 km/h. No surface may beat tarmac in any of them, with
+1 % allowed for road-roughness noise, and on loose ground (gravel, dirt,
+grass) braking may not exceed 0.68 g. On tarmac: skidpad 0.87 to 0.96 g,
+braking 0.96 to 1.06 g. Off it: kerb and paint 0.76 to 0.85 g on the
+skidpad, loose surfaces 0.46 to 0.55 g. Nothing beats tarmac.
+
+**Out of range, fixed.** The dirt verge's plough coefficient (0.18, a
+first-pass guess, twice gravel's) made the Kestrel, which has no ABS, stop
+at 0.77 g with its wheels locked. That is more than gravel (0.62 g) and
+more than a dry earth road's 0.68. Lowered to 0.07: 0.67 g. The cars with
+ABS were not affected (0.51 g). The soft verge is still untuned.
+
+**Test driver, not a car fault.** Flat out from rest with no one steering,
+the Kestrel (locked differential, no traction control, 200 kW) spins on
+every surface, tarmac included, so it never reached 60 km/h on loose
+ground. The pull-away run now feeds the throttle in to hold the driven
+wheels near 12 % slip, like a careful driver. Tarmac 3.7 s; loose ground
+8.4 to 9.3 s.

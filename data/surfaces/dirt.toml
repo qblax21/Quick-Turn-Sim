@@ -10,7 +10,7 @@ friction_scale = { value = 0.5, source = "first-pass guess for a soft verge", co
 stiffness_scale = { value = 0.4, source = "first-pass guess for a soft verge", confidence = "placeholder" }
 falloff = { value = 0.1, source = "first-pass guess for a soft verge", confidence = "placeholder" }
 rolling_resistance_add = { value = 0.06, source = "first-pass guess for a soft verge", confidence = "placeholder" }
-plough_coefficient = { value = 0.18, source = "first-pass guess for a soft verge", confidence = "placeholder" }
+plough_coefficient = { value = 0.07, source = "D-188: lowered from 0.18, a first-pass guess, at which the Kestrel with locked wheels stopped at 0.77 g, more than on gravel (0.62 g) and more than a dry earth road's 0.68 (hpwizard.com friction table); at 0.07 it stops at 0.67 g. Still a guess for a soft verge", confidence = "placeholder" }
 roughness_amplitude_m = { value = 0.008, source = "first-pass guess for a soft verge", confidence = "placeholder" }
 roughness_wavelength_m = { value = 0.9, source = "first-pass guess for a soft verge", confidence = "placeholder" }
 ffb_rumble = { value = 0.6, source = "D-170: a softer rumble than gravel; judgement", confidence = "placeholder" }
