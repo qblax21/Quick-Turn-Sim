@@ -5513,3 +5513,42 @@ Ryzen 5 5600X, High performance power plan unless said.
   is not done. `-From files` makes a baseline from runs already made.
 - **Not found**: the cause of the 30 ms main-thread slow patches themselves
   (D-184); they are in every commit back to the baseline.
+
+## D-187 Minimum-spec bench: 2 and 4 cores hold 60 fps at Low 720p; requirements drafted
+
+A bench mode for a modest PC, `tools\lowend_bench.ps1 -MinSpec`: Low at
+1280x720 (3D at 896x504), frame rate capped at 60, the process held by
+affinity to 4 cores (mask 0x55, one thread on each of four physical cores)
+and then 2 (0x05), 90 s on Harrow and on Brackenfold Hill (the drift
+track). The render bench takes `--bench-track=ID` (default Harrow) and,
+under a cap, reports frames that miss it (over cap + 1 ms) and the main
+thread's CPU time per frame from the spike log, which is turned on for
+capped runs only (its cost, D-186, is well inside a 16.7 ms frame).
+
+Measured (Ryzen 5 5600X, RTX 3060, Windows 11, screen on):
+
+| cores | track | mean | 1% low | worst | over 17.7 ms | main thread median / 99th | RAM peak | video Godot / driver |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4 | Harrow | 16.67 | 16.78 | 16.98 | 0 of 5100 | 3.96 / 6.09 | 749 MB | 124 / 349 MB |
+| 4 | Brackenfold | 16.67 | 16.78 | 17.09 | 0 of 4986 | 3.45 / 5.49 | 662 MB | 118 / 273 MB |
+| 2 | Harrow | 16.67 | 16.76 | 16.97 | 0 of 5100 | 4.14 / 6.05 | 711 MB | 124 / 349 MB |
+| 2 | Brackenfold | 16.67 | 16.82 | 17.45 | 0 of 4985 | 3.43 / 5.28 | 660 MB | 118 / 273 MB |
+
+(ms unless marked.) Two cores cost the main thread about 0.2 ms on Harrow
+and nothing on Brackenfold: the physics thread (45 us a tick, D-136) and
+the render thread fit beside it.
+
+What this does and does not show: the game needs few threads, and the
+main thread leaves about 10 ms of the 16.7 ms frame at its 99th
+percentile. It does not show a slow CPU: these are 5600X cores at full
+clock. The draft minimum (4 threads, Core i3-6100 / Ryzen 3 1200 class)
+has roughly 0.55 to 0.65 of that single-thread speed [estimate from
+published single-thread benchmark scores, not measured], which would put
+the 99th percentile near 10 ms, still inside 60 fps. The GPU stayed an
+RTX 3060; the GPU lines remain D-148's throttled stand-ins. The draft
+requirements, with measured and estimated figures marked, are in STATUS
+and `docs/STORE_PAGE.md`; they keep the D-136 lines, which these runs
+support rather than change.
+
+Harrow's lap was not finished within 90 s, so both tracks were benched by
+time, not by lap.

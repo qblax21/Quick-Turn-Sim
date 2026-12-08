@@ -446,7 +446,7 @@ func _self_test() -> void:
 
 # The render bench (D-117, D-122, D-125). Started with
 #   -- --render-bench=Low|High|all [--bench-low-end] [--bench-seconds=N]
-#      [--bench-3d-height=N] [--bench-cap=N] [--bench-soak] [--bench-vsync]
+#      [--bench-3d-height=N] [--bench-cap=N] [--bench-soak] [--bench-vsync] [--bench-track=ID]
 # The computer drives the Kestrel RC round Harrow from a standing start,
 # sliding through the judged zones, seen from the chase camera with vsync
 # and the frame cap off. Frame times are recorded from 5 s in until the lap
@@ -489,6 +489,15 @@ func _render_bench(which: String) -> void:
 	get_tree().quit(0)
 
 
+# --bench-track=ID drives that track instead of Harrow (D-187), for the
+# minimum-spec runs on the drift course.
+func _bench_track() -> String:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--bench-track="):
+			return arg.get_slice("=", 1)
+	return "harrow_drift_park"
+
+
 func _bench_one(preset: String, low_end: bool, limit: float) -> Dictionary:
 	settings.apply_graphics_preset(preset)
 	# --bench-vsync keeps vsync on, as players have it by default (D-138).
@@ -503,7 +512,7 @@ func _bench_one(preset: String, low_end: bool, limit: float) -> Dictionary:
 	# The computer drives a real drift lap of Harrow (D-122), with no assists,
 	# as a player would have to.
 	settings.values["menu/traction_control"] = false
-	_start_driving("coupe_kestrel_rc", "harrow_drift_park", false, false, sim.list_ids("ffb")[0], "", false)
+	_start_driving("coupe_kestrel_rc", _bench_track(), false, false, sim.list_ids("ffb")[0], "", false)
 	if not sim.is_running():
 		printerr("render bench: session did not start: " + sim.last_error())
 		return {}
@@ -642,6 +651,18 @@ func _bench_one(preset: String, low_end: bool, limit: float) -> Dictionary:
 	var gpu_total := 0.0
 	for g in gpu:
 		gpu_total += g
+	# With a frame cap (D-187): frames that missed it by more than 1 ms, and
+	# what the main thread worked per frame, which the cap hides.
+	var cap_ms := 1000.0 / Engine.max_fps if Engine.max_fps > 0 else 0.0
+	var misses := 0
+	if cap_ms > 0.0:
+		for f in sorted:
+			if f > cap_ms + 1.0:
+				misses += 1
+	var cpu_sorted: PackedFloat32Array = rec.cpu.duplicate()
+	cpu_sorted.sort()
+	var cpu_med: float = cpu_sorted[cpu_sorted.size() / 2] if cpu_sorted.size() > 0 else -1.0
+	var cpu_p99: float = cpu_sorted[mini(cpu_sorted.size() * 99 / 100, cpu_sorted.size() - 1)] if cpu_sorted.size() > 0 else -1.0
 	var status: Dictionary = sim.status()
 	var scale: float = get_viewport().scaling_3d_scale
 	var r := {
@@ -658,6 +679,10 @@ func _bench_one(preset: String, low_end: bool, limit: float) -> Dictionary:
 		"worst_ms": sorted[sorted.size() - 1] if sorted.size() > 0 else 0.0,
 		"gpu_ms": gpu_total / maxf(gpu.size(), 1),
 		"frame_cap": Engine.max_fps,
+		"cap_ms": cap_ms,
+		"cap_misses": misses,
+		"cpu_med": cpu_med,
+		"cpu_p99": cpu_p99,
 		"tick_us": status.get("step_mean_us", 0.0),
 		"tick_worst_us": status.get("step_worst_us", 0.0),
 		"seconds": seconds,
@@ -1113,7 +1138,7 @@ func _write_bench_results(results: Array, low_end: bool) -> String:
 		"driver      %s" % ", ".join(OS.get_video_adapter_driver_info()),
 		"API         %s %s" % [RenderingServer.get_current_rendering_driver_name(), RenderingServer.get_video_adapter_api_version()],
 		"mode        %s" % ("low-end (3D capped at 1280x720)" if low_end else "normal"),
-		"run         the computer drives Harrow in the Kestrel RC from a standing start; frames from 5 s in",
+		"run         the computer drives %s in the Kestrel RC from a standing start; frames from 5 s in" % ("Harrow" if _bench_track() == "harrow_drift_park" else _bench_track()),
 		"",
 	]
 	for r in results:
@@ -1123,6 +1148,9 @@ func _write_bench_results(results: Array, low_end: bool) -> String:
 		lines.append("frame time  mean %.2f ms (%.0f fps), 1%% low %.2f ms (%.0f fps), worst %.2f ms" % [r.mean_ms, r.fps, r.low1_ms, r.low1_fps, r.worst_ms])
 		lines.append("GPU time    mean %.2f ms per frame, busy %.0f%% of the time" % [r.gpu_ms, 100.0 * r.gpu_ms * r.fps / 1000.0])
 		lines.append("frame cap   %s" % ("%d fps" % r.frame_cap if r.frame_cap > 0 else "none"))
+		if r.frame_cap > 0:
+			lines.append("cap misses  frames over %.1f ms  %d of %d (%.2f %%); main-thread CPU per frame median %.2f ms, 99th percentile %.2f ms" % [
+				r.cap_ms + 1.0, r.cap_misses, r.frames, 100.0 * r.cap_misses / maxf(r.frames, 1), r.cpu_med, r.cpu_p99])
 		lines.append("physics     tick mean %.0f us, worst %.0f us (budget 1000 us)" % [r.tick_us, r.tick_worst_us])
 		lines.append("warm-up     %s" % r.warm_up)
 		lines.append("pipelines   %d more compiled in the first 5 s, %d while measured" % [r.pipelines_loading, r.pipelines_driving])

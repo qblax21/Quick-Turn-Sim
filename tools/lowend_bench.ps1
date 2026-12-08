@@ -27,6 +27,15 @@
 #               memory 5001 MHz, about 240 GB/s (1050 Ti: 112)
 #   Integrated  405 MHz, memory 810 MHz, about 39 GB/s (dual-channel
 #               DDR4 integrated graphics: about 38 to 51 GB/s)
+# Minimum-spec runs (D-187): -MinSpec benches Low at 1280x720 with the
+# frame rate capped at 60, held to 4 cores (mask 0x55: one thread on each of
+# four physical cores) and then 2 (0x05), on Harrow and on Brackenfold Hill,
+# and writes a table of mean and 1% low frame time, RAM and video memory:
+#
+#   tools\lowend_bench.ps1 -MinSpec [-Seconds 90]
+#
+# The GPU is still the RTX 3060; only the CPU is held back.
+#
 # -Matrix runs Very Low, Low and Medium at 1280x720, 1280x800 and
 # 1920x1080 and writes a summary table next to the logs.
 param(
@@ -39,11 +48,37 @@ param(
     [string]$Out = "",
     [ValidateSet("", "Gtx1050Ti", "Integrated")]
     [string]$Throttle = "",
-    [switch]$Matrix
+    [switch]$Matrix,
+    [switch]$MinSpec,
+    [string]$Track = "",
+    [int]$Cap = 0
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 
+if ($MinSpec) {
+    $dir = Join-Path $env:TEMP "qts_minspec"
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    $rows = @("| CPU | Track | mean frame | 1% low | worst | frames over 17.7 ms | main-thread CPU median / 99th | RAM peak | video (Godot / driver) |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    foreach ($cpu in @(@("4 cores", "55"), @("2 cores", "05"))) {
+        foreach ($t in @(@("Harrow", "harrow_drift_park"), @("Brackenfold Hill", "brackenfold_hill"))) {
+            $o = Join-Path $dir "$($cpu[1])_$($t[1]).txt"
+            $result = & $PSCommandPath -Preset Low -Resolution 1280x720 -Mask $cpu[1] -Seconds $Seconds -Exe $Exe -Out $o -Track $t[1] -Cap 60
+            $text = ($result | Out-String)
+            $text | Set-Content (Join-Path $dir "$($cpu[1])_$($t[1]).result.txt")
+            $ft = [regex]::Match($text, 'frame time\s+mean ([\d.]+) ms.*1% low ([\d.]+) ms.*worst ([\d.]+) ms')
+            $ram = [regex]::Match($text, 'working set peak (\d+) MB')
+            $vid = [regex]::Match($text, 'video mem\s+(\d+) MB by Godot.*?(\d+) MB by the driver')
+            $over = [regex]::Match($text, 'over [\d.]+ ms\s+(\d+ of \d+ \([\d.]+ %\)).*median ([\d.]+) ms, 99th percentile ([\d.]+) ms')
+            $rows += "| $($cpu[0]) | $($t[0]) | $($ft.Groups[1].Value) ms | $($ft.Groups[2].Value) ms | $($ft.Groups[3].Value) ms | $($over.Groups[1].Value) | $($over.Groups[2].Value) / $($over.Groups[3].Value) ms | $($ram.Groups[1].Value) MB | $($vid.Groups[1].Value) / $($vid.Groups[2].Value) MB |"
+        }
+    }
+    $sumFile = Join-Path $dir "summary.md"
+    $rows | Set-Content $sumFile
+    $rows
+    Write-Host "summary -> $sumFile"
+    return
+}
 if ($Throttle -or $Matrix) {
     $profiles = @{
         "Gtx1050Ti"  = @{ Gfx = 405; Mem = 5001 }
@@ -120,6 +155,10 @@ if ($Preset -eq "VeryLow") {
     if ($Software) { throw "SwiftShader is Vulkan only; Very Low draws with OpenGL." }
     $gameArgs += @("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3")
 }
+if ($Track) { $benchExtra += "--bench-track=$Track" }
+# Under a cap the frame time is the cap: the spike log's per-frame CPU
+# figures show the headroom (D-187), at a cost well inside the cap.
+if ($Cap -gt 0) { $benchExtra += @("--bench-cap=$Cap", "--bench-spikes") }
 $gameArgs += @("--", "--render-bench=$Preset", "--bench-seconds=$Seconds") + $benchExtra
 
 if ($Software) {

@@ -126,6 +126,28 @@ resolution and power plan: no effect. New 5-run baseline, screen on: Low
 1% low 3.90 ms (+9 % on 2026-11-27), High 5.15 ms (+15 %, the Harrow
 detail's GPU cost, accepted).
 
+Minimum-spec bench and draft requirements (D-187):
+`tools\lowend_bench.ps1 -MinSpec` holds the game to 4 cores and then 2,
+Low at 1280x720 capped at 60 fps, on Harrow and Brackenfold Hill
+(`--bench-track=ID`), and reports frames that miss the cap and the main
+thread's CPU time per frame. Measured on the Ryzen 5 5600X and RTX 3060:
+every run held 60 fps (worst frame 17.45 ms), main thread 3.4 to 4.1 ms a
+frame (99th percentile 5.3 to 6.1 ms), RAM peak 0.66 to 0.75 GB, video
+memory 273 to 349 MB; 2 cores did no worse than 4. Draft for the Steam page
+(detail in `docs/STORE_PAGE.md`):
+
+| | Minimum | Recommended |
+| --- | --- | --- |
+| Target | Very Low, 720p, about 45 fps [estimate] | Medium, 1080p, about 60 fps [estimate] |
+| OS | Windows 10 64-bit [estimate: only Windows 11 run] | Windows 10/11 64-bit |
+| CPU | 4 threads, Core i3-6100 / Ryzen 3 1200 class [estimate; thread count measured enough on 2 fast cores] | 6 threads, Ryzen 5 2600 / Core i5-8400 class [estimate] |
+| RAM | 4 GB [peak 0.75 GB measured] | 8 GB |
+| GPU | OpenGL 3.3, 1 GB, Intel UHD 620 class [estimate from a throttled RTX 3060, D-148] | Vulkan 1.3, 2 GB, GTX 1050 Ti / RX 570 class [estimate, D-148] |
+| Storage | 100 MB [51.1 MB install measured] | 100 MB |
+
+Nothing here has run on a real low-end PC; the CPU and GPU lines are
+scaled from one fast machine.
+
 Drift damage (D-185): on drift tracks a hit above 2.7 m/s near a wheel
 bends that corner's toe and camber (guessed amounts, capped at 2 and 3
 degrees); it pulls the steering, shows on the HUD and in Car setup, and
