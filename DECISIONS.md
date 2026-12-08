@@ -5653,3 +5653,44 @@ current drill, and the drift school's status line shows "FFB clipped
 x % of the drill". The core counts it (`DrillJudge::observe_ffb`, the
 same threshold as the meter) and reports it in the drill state as
 `ffb_clip_percent`.
+
+## D-190 Offline demo: Harrow and Brackenfold Hill, Kestrel and Tern GT, time trial and drift school; own save folder
+
+The demo build (`tools\package.ps1 -Demo`, export feature tag "demo",
+D-115) is cut down to:
+
+- **Tracks:** Harrow and Brackenfold Hill (Ridgeline is dropped).
+- **Cars:** the Kestrel RC and the Tern GT.
+- **Modes:** time trial and drift school. In the demo the title has no
+  Championship entry and the Drive menu has no computer car row (set to
+  none).
+- **Online:** none. The game has no account or network code. Its one
+  outside link, the optional donate link (D-120), is hidden in the demo.
+- **Saves:** separate from the full game. Settings, records and replays
+  go to `%APPDATA%\Quick Turn Sim Demo` (project setting
+  `config/use_custom_user_dir.demo`). Checked: a fresh demo run created
+  that folder and showed the first-run wizard.
+- **Ridgeline fallbacks:** the first-run test drive and the startup bench
+  drove Ridgeline. They now use it when it is shipped and Harrow when it
+  is not (`_home_track`).
+
+Measured on the Ryzen 5 5600X and RTX 3060, with the stock Godot runtime
+(no slimmed template on this PC):
+
+| | |
+| --- | --- |
+| download (zip) | 39.5 MB |
+| install | 109.3 MB, of which the Godot runtime 104.2 MB; this project's parts 5.1 MB |
+| launch to menu | 1.6 to 2.1 s (Very Low), 2.1 s (Medium, warm) |
+| launch to driving | 2.7 to 3.2 s (Very Low); 3.3 s Medium warm, 7.5 s on the first Medium run (cold pipeline cache) |
+| RAM peak | 307 MB Very Low, 656 MB Medium (1,024 MB on the cold run) |
+
+CI already builds this with the slimmed runtime (D-121), checks it against
+`tools/demo_budget.txt`, self-tests it on Windows, Linux and Wine, and
+uploads it as the `windows-demo` artifact. The CI build is smaller than the
+local one because of that runtime. Its startup step is a software-renderer
+record only.
+
+`tools/startup_bench.ps1` had not read the game's startup line since
+D-165 put video memory into it. CI's step is continue-on-error, so nothing
+noticed. Its pattern now skips any fields between the timestamp and RAM.

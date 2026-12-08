@@ -934,7 +934,7 @@ func _startup_bench(preset: String) -> void:
 	var preset_id: String = settings.get_value("menu/ffb_preset")
 	if preset_id == "":
 		preset_id = sim.list_ids("ffb")[0]
-	_start_driving("hatch_tern_gt", "ridgeline_circuit", true, true, preset_id, "", false)
+	_start_driving("hatch_tern_gt", _home_track(), true, true, preset_id, "", false)
 	if not sim.is_running():
 		printerr("startup bench: session did not start: " + sim.last_error())
 		get_tree().quit(1)
@@ -1443,7 +1443,11 @@ func _show_wizard() -> void:
 # The wizard's test drive (D-131): TEST_DRIVE_S on Ridgeline in the car last
 # picked, force feedback on, then back to the wizard with the clipping the
 # core measured (its gain helper, D-123) to set the gain from.
-const TEST_DRIVE_TRACK := "ridgeline_circuit"
+# Ridgeline, or Harrow where it is not shipped (the demo, D-190).
+func _home_track() -> String:
+	return "ridgeline_circuit" if "ridgeline_circuit" in sim.list_ids("tracks") else "harrow_drift_park"
+
+
 var test_drive: Dictionary = {}
 
 
@@ -1454,7 +1458,7 @@ func _wizard_test_drive(device_id: String, wizard) -> void:
 	if not car in sim.list_ids("cars"):
 		car = sim.list_ids("cars")[0]
 	var preset: String = sim.ffb_config().get("id", sim.list_ids("ffb")[0])
-	_start_driving(car, TEST_DRIVE_TRACK, true, true, preset, device_id, false)
+	_start_driving(car, _home_track(), true, true, preset, device_id, false)
 	if not sim.is_running():
 		_end_test_drive(true)
 		return

@@ -69,7 +69,7 @@ foreach ($preset in $Presets) {
         }
         $io = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)"
         $p.WaitForExit(30000) | Out-Null
-        if (-not ($line -match "menu at (\d+) ms, car on track at (\d+) ms after engine start, unix ([\d.]+), RAM peak (\d+) MB")) {
+        if (-not ($line -match "menu at (\d+) ms, car on track at (\d+) ms after engine start, unix ([\d.]+), (?:.*?, )?RAM peak (\d+) MB")) {
             throw "could not read: $line"
         }
         $engineStart = [double]$Matches[3] - [double]$Matches[2] / 1000.0

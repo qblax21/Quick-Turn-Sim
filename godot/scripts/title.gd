@@ -48,7 +48,11 @@ func _ready() -> void:
 	var drive := _button("Drive", 56, 24)
 	drive.pressed.connect(func() -> void: drive_requested.emit())
 	box.add_child(drive)
-	for entry in [["Championship", championship_requested], ["Replays", replays_requested], ["Time-trial records", records_requested], ["Controls and wheel", controls_requested], ["Settings", settings_requested]]:
+	var entries := [["Championship", championship_requested], ["Replays", replays_requested], ["Time-trial records", records_requested], ["Controls and wheel", controls_requested], ["Settings", settings_requested]]
+	# The demo (D-190) is time trial and drift school only.
+	if OS.has_feature("demo"):
+		entries.remove_at(0)
+	for entry in entries:
 		var b := _button(entry[0], 44, 18)
 		var sig: Signal = entry[1]
 		b.pressed.connect(func() -> void: sig.emit())
@@ -69,7 +73,8 @@ func _ready() -> void:
 
 	# Optional donations (D-120): a quiet link in the corner, nothing else.
 	# The game is bought once and every later improvement is free.
-	var url: String = sim.donate_url()
+	# None in the demo (D-190): it has no online features at all.
+	var url: String = "" if OS.has_feature("demo") else sim.donate_url()
 	if url != "":
 		var support := LinkButton.new()
 		support.text = "Support development"

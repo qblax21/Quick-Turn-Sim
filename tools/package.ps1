@@ -41,10 +41,10 @@ param(
     [string]$PackCache = ""
 )
 
-# The demo slice: a drift car and a grip car, two drift tracks (Brackenfold
-# Hill since D-146) and a circuit.
+# The demo slice: a drift car and a road car on Harrow and Brackenfold Hill
+# (D-146); no circuit since D-190.
 $demoCars = @("coupe_kestrel_rc", "hatch_tern_gt")
-$demoTracks = @("harrow_drift_park", "ridgeline_circuit", "brackenfold_hill")
+$demoTracks = @("harrow_drift_park", "brackenfold_hill")
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot

@@ -118,7 +118,12 @@ func _ready() -> void:
 		computer.add_item(item)
 	computer.select(clampi(settings.get_value("menu/computer_car"), 0, 3))
 	computer.item_selected.connect(func(i: int) -> void: settings.set_value("menu/computer_car", i))
-	_add_row(box, "Computer car", computer)
+	# The demo (D-190) is time trial and drift school: no computer car.
+	if OS.has_feature("demo"):
+		computer.select(0)
+		settings.set_value("menu/computer_car", 0)
+	else:
+		_add_row(box, "Computer car", computer)
 
 	box.add_child(HSeparator.new())
 	preset_ids = sim.list_ids("ffb")

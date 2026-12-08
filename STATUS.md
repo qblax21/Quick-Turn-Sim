@@ -169,6 +169,12 @@ the catch the free rim does not settle in the model (the D-124 loop); no
 damping or friction value fixed it, so it waits for a hands-off test on the
 real wheel.
 
+Offline demo (D-190): Harrow and Brackenfold Hill, the Kestrel RC and the
+Tern GT, time trial and drift school; no championship, no computer car, no
+links out. Saves go to its own `Quick Turn Sim Demo` folder. 39.5 MB
+download, 109.3 MB installed with the stock runtime, launch to driving
+2.7 to 3.3 s. CI uploads it as `windows-demo`.
+
 Drift damage (D-185): on drift tracks a hit above 2.7 m/s near a wheel
 bends that corner's toe and camber (guessed amounts, capped at 2 and 3
 degrees); it pulls the steering, shows on the HUD and in Car setup, and
