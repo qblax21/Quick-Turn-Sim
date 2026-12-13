@@ -5922,3 +5922,129 @@ Times in ms unless marked. Mean frame was 16.67 ms (the cap) in every run.
 - Marked in the store page: the slow-CPU runs **[measured]**, the CPU
   requirement **[ESTIMATE]**. The recommended line is unchanged
   (estimate).
+
+## D-193 Shaders baked into the export; the bench stall is a GPU fence that never signals, uncapped only
+
+**What was asked:** warm shaders during loading to cut D-190's 7.5 s first
+launch, and use the spike log to find the stall that hit about one bench
+run in ten (D-186). Report first-launch time and stall rate before and
+after.
+
+### First launch
+
+- **D-190's 7.5 s was not the export's.** It came from a run through the
+  editor binary. The exported demo (Medium, launch to driving, measured
+  with the NVIDIA shader cache, Godot's shader cache and the game's
+  pipeline cache all emptied, robocopy back afterwards) takes:
+
+  | | launch to driving | the game's own "car on track at" |
+  | --- | --- | --- |
+  | warm caches | 3.35 to 3.57 s | 4119 ms |
+  | fully cold, before (shaders compiled at first launch) | 5.72 to 6.19 s | 4799 ms |
+  | fully cold, after (shaders baked into the pack) | 5.41 to 5.55 s | 4506 ms |
+
+  (Cold runs alternated stock and baked to rule out the hour.)
+- **What changed:** Godot 4.7's shader baker is on in every export preset
+  (`shader_baker/enabled=true`). The export then carries the compiled
+  shaders for the drivers' common format, so the first launch skips the
+  Godot-side compile. The pack grows from 0.37 to 2.51 MB.
+- **It bakes only when the export has a rendering device**, so
+  `tools/package.ps1` now exports with a window on a desktop. CI runners
+  have no GPU and still export headless: their packages skip the bake and
+  compile at first launch, as before.
+- **A windowed export rewrites `godot/project.godot`**: the editor saved it
+  without `rendering_device/fallback_to_opengl3=true` (the OpenGL fallback)
+  and with keys reordered, and the car packs' cache key hashes that file.
+  package.ps1 now puts the file back, byte for byte, after every export.
+- **What it costs in size** (slimmed runtime, `-Template`): each car pack
+  carries its own baked shaders.
+
+  | | download (zip) | install | this project's part |
+  | --- | --- | --- | --- |
+  | demo, not baked | 19.3 MB | 49.6 MB | 5.1 MB |
+  | demo, baked | 29.7 MB | 61.2 MB | 16.7 MB |
+  | full game, baked | 33.9 MB | 65.7 MB | 21.3 MB |
+
+  About 10 MB more to download for about 0.4 s off the first launch only.
+  Kept, as the size goal is far away (D-172); turning `shader_baker/enabled`
+  off in the export presets undoes it. The store page and README now give
+  the baked sizes ("a 34 MB download").
+- **The baked demo runs:** its `--self-test` loads the Kestrel, warms up 75
+  pipelines in 569 ms and drives (11.5 m/s after 3 s, physics 1001 Hz).
+- **What is left of the cold start** is the driver building its own
+  pipelines from those shaders (the game's warm-up already does that at
+  load, before the car moves, D-130), and reading the files cold. A warm-up
+  while the menu is up would hide more of it; not done (it would draw an
+  unseen scene behind the menu, a larger change).
+
+### The stall
+
+- **Before:** about one bench process in ten stopped dead (three times on
+  2026-12-08, D-186), cause not found.
+- **Runs today** (`tools/stall_hunt.ps1`, new: runs the render bench in a
+  loop and, when a run does not finish in time, saves every thread's stack
+  with gdb before stopping it). All uncapped (vsync off, about 300 fps on
+  High) unless said:
+
+  | runs | stalls |
+  | --- | --- |
+  | 70 x 15 s, Low and High, with and without the spike log | 0 |
+  | 6 x 60 s Low (the SMT pairs below) | 0 |
+  | 3 x full lap (preset passed as "Low,High", run as one) | 1 |
+  | 2 x full lap, OBS's Vulkan hook turned off | 1 |
+  | 8 x full lap High, **vsync on** | **0** |
+  | 8 x full lap High, uncapped (alternated with the line above) | **4** |
+  | 5 x full lap High, the bench's picture read-back on or off | 1 (read-back off) |
+
+- **The stall, caught live** (the first, started 20:12, found stuck 2 h 18
+  min later; six more caught by the hunt, all alike). The game is not
+  responding and uses 0.08 of a core.
+  - **Main thread:** in `vkWaitForFences(device, 1, &fence, VK_TRUE,
+    UINT64_MAX)`, read from Godot's call site: Godot waiting, with no
+    timeout, for the GPU to finish an earlier frame. Below it, NVIDIA's
+    driver (`nvoglv64`, driver 32.0.16.2101) waits on one Windows event that
+    never fires. The same call at the same address in all seven, and the
+    same picture as D-138's hang. The GPU is not busy, so Windows never
+    resets it (no TDR).
+  - **Simulation thread** healthy; Godot's worker threads and the driver's
+    own threads idle. Not a deadlock in the game's code.
+  - **Not NVIDIA's present layer** (not loaded: D-138's fix holds), **not
+    OBS's hook** (a run with it turned off hung), **not the bench's picture
+    read-back** (a run without it hung).
+  - **A red herring:** in the first, a Windows device-notification thread
+    was stuck sending `WM_DEVICECHANGE` to SDL's HID detection window,
+    which belongs to the main thread. The TV on this PC dropped off at
+    20:49, 37 minutes into the hang; that notification queued behind the
+    stuck thread.
+  - **Only uncapped:** vsync on, 0 of 8; uncapped, 4 of 8, alternated in
+    one session (one-sided Fisher p = 0.04). All seven hangs came after
+    the warm-up and more than 15 s in: 70 runs of 15 s never hung. Why
+    later, and why about half of full laps today against one in ten on
+    2026-12-08, is not known.
+  - **Vulkan's mailbox mode is no way round:** in a window on this driver it
+    paced at the display's 120 Hz like vsync, so it is not "uncapped".
+  - Stacks: `%TEMP%\qts_stall_hunt\stall*.txt` on this PC (Godot's
+    release build has no symbols; its frames are at +0x136baa7, +0x32eacf5,
+    +0x32eb8a7, +0x338442e).
+- **Cause, as far as it goes:** a GPU fence the driver never signals, in
+  Vulkan's immediate (vsync off) present mode at high frame rates, on
+  driver 621.01 with the RTX 3060. Not fixable in the game; a newer NVIDIA
+  driver is the next thing to try (not done: a system change).
+- **Not the spike log's 30 ms frames.** The stall is a hang; the 30 ms
+  frames (D-184) are something else and did not show today: the worst
+  frame in the last 20 uncapped runs was 7.6 ms, and no uncapped run had a
+  frame over 10 ms.
+- **Not core sharing (SMT):** 3 pairs of 60 s Low runs with the spike log,
+  all 12 threads against one thread per core (affinity 0x555): 1% low 3.89
+  / 3.97 / 4.54 ms against 4.63 / 4.44 / 4.83 ms, worst 5.3 to 8.0 against
+  5.9 to 7.0. The causes logged were about 97 % "main thread" either way.
+- **Benches now save evidence:** `tools/bench_check.ps1`, on a timed-out
+  run, saves the process's CPU use, whether it responds and every thread's
+  stack (gdb) to `%TEMP%\qts_bench_check_stall_<preset>_<time>.txt` before
+  stopping it and repeating the preset.
+- **Players:** the game's default is vsync on (D-134), which did not hang
+  in 8 full laps here (nor in D-138's hour). A player who turns vsync off
+  can hit it on this driver. Open in STATUS.
+- **Stall rate, before and after:** uncapped benches, about one in ten
+  (2026-12-08) and about half of today's full laps: not fixed. With vsync,
+  0 of 8. Benches now save the stacks of a stalled run and repeat it.

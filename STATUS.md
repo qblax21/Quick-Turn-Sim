@@ -44,12 +44,17 @@ Open bugs and notes:
   cases). The real rim's inertia is not known; an F5 log of a hands-off
   release on the wheel would settle both.
 
-- **Bench stall (D-186), cause not found.** About one render-bench
-  process in ten stops dead right after its warm-up (three times on
-  2026-12-08). One cause was fixed (the lost-wheel pause ran in benches);
-  one stall happened after that. `bench_check.ps1` runs each preset in
-  its own process and repeats a stalled one. Whether a player starting a
-  session can hit it is not known.
+- **Uncapped hang (D-186, D-193): the driver, open.** With vsync off at
+  about 300 fps, a render bench can freeze for good: Godot waits forever in
+  `vkWaitForFences` for a GPU fence NVIDIA's driver (621.01, RTX 3060) never
+  signals. About half of today's uncapped full laps; 0 of 8 with vsync on,
+  the players' default. Not NVIDIA's present layer, not OBS's hook, not the
+  game's code. A newer driver is untried. Players who turn vsync off can
+  hit it. `bench_check.ps1` saves a stalled run's stacks and repeats it.
+- **Shaders baked (D-193).** Exports carry compiled shaders: a fully cold
+  first launch of the demo 5.72 to 6.19 s before, 5.41 to 5.55 s after
+  (warm 3.35 to 3.57 s; D-190's 7.5 s was an editor run). The demo download
+  grew from 19.3 to 29.7 MB; the full game is 33.9 MB.
 
 - **Input leak from other controllers: fixed in D-171.** Controls are
   bound to one device by GUID and unbound devices are not read; Settings
@@ -149,7 +154,7 @@ memory 273 to 349 MB; 2 cores did no worse than 4. Draft for the Steam page
 | CPU | 4 threads, Core i3-6100 / Ryzen 3 1200 class [estimate, bounded by measurement: 2 cores slowed to 0.35 of full speed held 60 fps at Low, D-192] | 6 threads, Ryzen 5 2600 / Core i5-8400 class [estimate] |
 | RAM | 4 GB [peak 0.75 GB measured] | 8 GB |
 | GPU | OpenGL 3.3, 1 GB, Intel UHD 620 class [estimate from a throttled RTX 3060, D-148] | Vulkan 1.3, 2 GB, GTX 1050 Ti / RX 570 class [estimate, D-148] |
-| Storage | 100 MB [51.1 MB install measured] | 100 MB |
+| Storage | 100 MB [65.7 MB install measured, D-193] | 100 MB |
 
 Nothing here has run on a real low-end PC; the CPU and GPU lines are
 scaled from one fast machine.

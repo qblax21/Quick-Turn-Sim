@@ -99,12 +99,33 @@ $version = "$first" -replace '^(\d+(\.\d+)+\.[a-z0-9]+).*$', '$1'
 # Linux has no APPDATA, and is only packaged with -Template.
 $stockTemplate = if ($env:APPDATA) { Join-Path $env:APPDATA "Godot\export_templates\$version\windows_release_x86_64.exe" } else { "" }
 $project = Join-Path $root "godot"
+# Shaders baked into the pack (D-193, export presets' shader_baker): Godot
+# compiles them only when it exports with a rendering device, so here the
+# editor exports with a window. CI runners have no GPU and export headless,
+# which leaves the shaders to compile on the player's first launch.
+$exportMode = if ($env:CI -or $Linux) { @("--headless") } else { @() }
+# An export with a window lets the editor save project.godot its own way: it
+# dropped rendering_device/fallback_to_opengl3 (the OpenGL fallback) and
+# reordered keys, and the car packs' cache key hashes that file. Each export
+# puts the file back byte for byte.
+$projectFile = Join-Path $project "project.godot"
+function Invoke-Export([string[]]$ExportArgs) {
+    $saved = [IO.File]::ReadAllBytes($projectFile)
+    try {
+        & $Godot @exportMode --path $project @ExportArgs | Out-Null
+    } finally {
+        $now = [IO.File]::ReadAllBytes($projectFile)
+        if ([Convert]::ToBase64String($now) -ne [Convert]::ToBase64String($saved)) {
+            [IO.File]::WriteAllBytes($projectFile, $saved)
+        }
+    }
+}
 
 if ($Template) {
     if (-not (Test-Path $Template)) { Write-Error "No template at $Template." }
     # The pack, beside a copy of the custom runtime: the same pair a release
     # export makes, without the stock template.
-    & $Godot --headless --path $project --export-pack $preset (Join-Path $dist "$name.pck") | Out-Null
+    Invoke-Export @("--export-pack", $preset, (Join-Path $dist "$name.pck"))
     Copy-Item -Force $Template (Join-Path $dist $exeName)
     if ($Linux) {
         chmod +x (Join-Path $dist $exeName)
@@ -114,10 +135,10 @@ if ($Template) {
     }
     $kind = "release (custom template)"
 } elseif ($stockTemplate -and (Test-Path $stockTemplate)) {
-    & $Godot --headless --path $project --export-release $preset (Join-Path $dist "$name.exe") | Out-Null
+    Invoke-Export @("--export-release", $preset, (Join-Path $dist "$name.exe"))
     $kind = "release"
 } else {
-    & $Godot --headless --path $project --export-pack $preset (Join-Path $dist "$name.pck") | Out-Null
+    Invoke-Export @("--export-pack", $preset, (Join-Path $dist "$name.pck"))
     # The windowed engine binary sits beside the console one.
     $engine = $Godot -replace '_console\.exe$', '.exe'
     Copy-Item -Force $engine (Join-Path $dist "$name.exe")
@@ -151,7 +172,7 @@ foreach ($car in $packCars) {
     $key = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text)) | Select-Object -First 8 | ForEach-Object { $_.ToString("x2") })
     $cached = Join-Path $PackCache "$car-$key.pck"
     if (-not (Test-Path $cached)) {
-        & $Godot --headless --path $project --export-pack "Car $car" $cached | Out-Null
+        Invoke-Export @("--export-pack", "Car $car", $cached)
         if (-not (Test-Path $cached)) { Write-Error "The export did not produce the $car pack." }
         Write-Host "Exported the $car pack ($key)"
     } else {

@@ -39,17 +39,38 @@ $baselinePath = Join-Path $root "tools\bench_baseline.txt"
 $referencePath = Join-Path $root "tools\bench_reference.txt"
 $slowerLimit = 1.15
 
-# One preset per game process (D-186), each run again once if it stalls:
-# about one bench process in ten stops dead right after its warm-up (an
-# open bug, seen three times on 2026-12-08); a fresh process then finishes.
-# The two results files are joined into one: the Low file's header and
-# section, then High's.
+# One preset per game process (D-186), each run again once if it stalls.
+# About one bench process in ten stopped dead right after its warm-up on
+# 2026-12-08 (three times); none in 88 runs on 2026-12-12 (D-193), cause
+# not found. A stuck process's thread stacks are saved first (gdb, when
+# installed) to %TEMP%\qts_bench_check_stall_*.txt, so the next one can be
+# read. The two results files are joined into one: the Low file's header
+# and section, then High's.
+function Save-Stacks([int]$ProcessId, [string]$Preset) {
+    $gdb = (Get-Command gdb -ErrorAction SilentlyContinue).Source
+    $file = Join-Path ([System.IO.Path]::GetTempPath()) ("qts_bench_check_stall_{0}_{1}.txt" -f $Preset, (Get-Date -Format "yyyyMMdd-HHmmss"))
+    $ids = @($ProcessId) + @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$ProcessId" | ForEach-Object { $_.ProcessId })
+    $lines = @()
+    foreach ($id in $ids) {
+        $q = Get-Process -Id $id -ErrorAction SilentlyContinue
+        if (-not $q) { continue }
+        $c0 = $q.TotalProcessorTime
+        Start-Sleep -Seconds 2
+        $q.Refresh()
+        $lines += "process $id $($q.ProcessName): CPU over 2 s $((($q.TotalProcessorTime - $c0).TotalSeconds).ToString('N2')) s, responding $($q.Responding)"
+        if ($gdb) { $lines += (& $gdb -batch -nx -p $id -ex "set pagination off" -ex "thread apply all bt 25" -ex "detach" 2>&1 | Select-Object -First 1500) }
+    }
+    $lines | Set-Content $file
+    Write-Warning "Thread stacks of the stuck bench: $file"
+}
 function Invoke-Preset([string]$Preset) {
     $log = Join-Path ([System.IO.Path]::GetTempPath()) "qts_bench_check"
     for ($try = 1; $try -le 2; $try++) {
         $p = Start-Process $Godot -ArgumentList "--path", "`"$(Join-Path $root 'godot')`"", "--resolution", "1600x900", "--", "--render-bench=$Preset" -PassThru -NoNewWindow -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
         # A lap takes about two minutes: past 8 the game is stuck.
         if ($p.WaitForExit(8 * 60 * 1000)) { break }
+        Save-Stacks $p.Id $Preset
+        Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -Confirm:$false -ErrorAction SilentlyContinue }
         Stop-Process -Id $p.Id -Force -Confirm:$false
         Get-Content "$log.out" | Select-Object -Last 3 | ForEach-Object { Write-Host $_ }
         if ($try -eq 2) { Write-Error "The $Preset bench did not finish within 8 minutes, twice." }

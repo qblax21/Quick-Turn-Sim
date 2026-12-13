@@ -15,10 +15,10 @@ text never says "realistic" or "accurate".
 
 > A physics-first driving sim you buy once. Grip laps and judged drifting
 > on fictional cars and tracks, a 1000 Hz simulation, force feedback from
-> the tyre forces, and a 20 MB download. No subscription, no paid
+> the tyre forces, and a 34 MB download. No subscription, no paid
 > DLC: every update is free.
 
-(234 characters. "A 20 MB download": the full game and the demo each zip to 20.3 MB since the OpenGL renderer joined the runtime [measured: D-136; Steam's own compression will differ somewhat].)
+(234 characters. "A 34 MB download": the full game zips to 33.9 MB and the demo to 29.7 MB since the shaders were baked into the packs (19.3 MB for the demo without them) [measured: D-193, `tools\package.ps1 -Ship` and `-Demo` with the slimmed runtime; Steam's own compression will differ somewhat].)
 
 ## About this game
 
@@ -55,10 +55,10 @@ donation link; it unlocks nothing.
   (README: "Force feedback: before you drive with a wheel").
 
 **Small and light.**
-- The full game is a 20.3 MB download and 51.1 MB installed, and so is
-  the demo **[measured: D-136, `tools\package.ps1 -Ship` here and `-Demo`
-  on CI; the download is the zip, and Steam's own compression will differ
-  somewhat]**.
+- The full game is a 33.9 MB download and 65.7 MB installed; the demo
+  29.7 MB and 61.2 MB **[measured: D-193, `tools\package.ps1 -Ship` and
+  `-Demo` with the slimmed runtime, shaders baked in; the download is the
+  zip, and Steam's own compression will differ somewhat]**.
 - Harrow on High at 1080p uses about 0.7 GB of RAM and 0.8 GB of video
   memory **[measured on an RTX 3060 only: D-128]**.
 
@@ -74,7 +74,7 @@ GPU lines are scaled from it by FP32 throughput, which is crude.
 | CPU | 4 threads (Core i3-6100 / Ryzen 3 1200 class) | 6 threads (Ryzen 5 2600 / Core i5-8400 class) | **[measured, as a bound, D-192]** with the 5600X slowed to 1.68 to 1.79 GHz (a busy loop at 0.35 to 0.37 of full speed) and held to 2 or 4 cores, Low 720p capped at 60 held 60 fps on Harrow and Brackenfold Hill: 5 frames over 17.7 ms in 40,260, main thread 7.2 to 8.2 ms a frame (99th percentile 10.1 to 11.7 ms) of the 16.7 ms. The minimum CPUs have about 0.55 to 0.65 of a 5600X core's single-thread speed [estimate], faster than that test. **[ESTIMATE]**: the minimum line itself, because a slowed 5600X keeps its large cache and fast memory, and because Very Low on OpenGL costs the CPU about 0.7 ms a frame more than Low on Vulkan at full clock [measured, D-136], so about 2 ms more at that speed [estimate] |
 | RAM | 4 GB | 8 GB | Peaks: Very Low 0.32 GB, Low 0.66 GB, High 0.67 GB [measured, D-128, D-136]; Low 720p on 2 or 4 cores 0.66 to 0.75 GB [measured, D-187] |
 | GPU | OpenGL 3.3, 1 GB (Intel UHD 620 class) | Vulkan 1.3, 2 GB (GTX 1050 Ti / RX 570 class) | **[ESTIMATE]** from the RTX 3060 held to 405 MHz [measured, D-148, table below]. With integrated-GPU memory bandwidth, Very Low ran 248 fps (1% low 121 fps); a UHD 620 has about a seventh of that test's shader throughput, so about 35 to 50 fps [estimate]. In the GTX 1050 Ti stand-in, Medium at 1080p ran 90 fps (1% low 69 fps); the real card has about 0.7 of its shader throughput and half its memory bandwidth, so about 50 to 65 fps [estimate]. High has not been run throttled. Video memory by the driver: Very Low about 0.1 GB, Low 0.31 to 0.38 GB, Medium 0.56 to 0.63 GB [measured] |
-| Storage | 100 MB | 100 MB | The full game installs in 51.1 MB [measured, D-136]; the line leaves room for settings, replays and updates |
+| Storage | 100 MB | 100 MB | The full game installs in 65.7 MB [measured, D-193]; the line leaves room for settings, replays and updates |
 | Input | Keyboard, gamepad or a DirectInput wheel | A force-feedback wheel | Wheels **[UNMEASURED]** on hardware |
 
 ### Low-end and Linux checks (D-141)
