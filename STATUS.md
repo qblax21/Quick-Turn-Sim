@@ -146,13 +146,23 @@ memory 273 to 349 MB; 2 cores did no worse than 4. Draft for the Steam page
 | --- | --- | --- |
 | Target | Very Low, 720p, about 45 fps [estimate] | Medium, 1080p, about 60 fps [estimate] |
 | OS | Windows 10 64-bit [estimate: only Windows 11 run] | Windows 10/11 64-bit |
-| CPU | 4 threads, Core i3-6100 / Ryzen 3 1200 class [estimate; thread count measured enough on 2 fast cores] | 6 threads, Ryzen 5 2600 / Core i5-8400 class [estimate] |
+| CPU | 4 threads, Core i3-6100 / Ryzen 3 1200 class [estimate, bounded by measurement: 2 cores slowed to 0.35 of full speed held 60 fps at Low, D-192] | 6 threads, Ryzen 5 2600 / Core i5-8400 class [estimate] |
 | RAM | 4 GB [peak 0.75 GB measured] | 8 GB |
 | GPU | OpenGL 3.3, 1 GB, Intel UHD 620 class [estimate from a throttled RTX 3060, D-148] | Vulkan 1.3, 2 GB, GTX 1050 Ti / RX 570 class [estimate, D-148] |
 | Storage | 100 MB [51.1 MB install measured] | 100 MB |
 
 Nothing here has run on a real low-end PC; the CPU and GPU lines are
 scaled from one fast machine.
+
+Slow-CPU min-spec runs (D-192): `-MinSpec -ClockPercent 50` (or 30) also
+caps the CPU clock through the power plan and puts the plan back after.
+At 50 % the 5600X ran at 1.79 GHz; 30 % reached only 1.68 GHz, the CPU's
+floor (a busy loop at 0.37 and 0.35 of full speed). Every run, on 2 or 4
+cores, on Harrow and Brackenfold Hill, held 60 fps at Low 720p: 5 frames
+over 17.7 ms in 40,260 (worst 31.8 ms), main thread 99th percentile 10.1
+to 11.7 ms of 16.7. That is slower than the minimum CPUs (about 0.55 to
+0.65 of a 5600X core, estimate), but the slowed chip keeps its large cache,
+so the minimum line stays an estimate bounded by this measurement.
 
 Surface grip sanity (D-188): every tyre's peak friction on every surface
 sits in a range with a source or a marked guess (`tests/surface_grip.rs`),

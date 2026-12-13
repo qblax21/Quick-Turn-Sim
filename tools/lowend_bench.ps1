@@ -36,6 +36,19 @@
 #
 # The GPU is still the RTX 3060; only the CPU is held back.
 #
+# Slow-CPU runs (D-192): -ClockPercent 50 (or 30) also caps the CPU clock
+# for the -MinSpec runs through the power plan, setting both the minimum and
+# the maximum processor state to that share (the minimum must come down
+# too: High performance holds it at 100 %, which overrides the maximum).
+# The plan's own values are read first and put back afterwards, even if the
+# bench fails, and checked. The clock reached is measured under load from
+# the "% Processor Performance" counter and a fixed busy loop, before the
+# runs and after, and written above the table. The CPU has a lowest clock
+# it will not go under (about 1.7 GHz on this 5600X), so a low share may
+# not be reached: the measured clock is what counts.
+#
+#   tools\lowend_bench.ps1 -MinSpec -ClockPercent 50
+#
 # -Matrix runs Very Low, Low and Medium at 1280x720, 1280x800 and
 # 1920x1080 and writes a summary table next to the logs.
 param(
@@ -51,15 +64,63 @@ param(
     [switch]$Matrix,
     [switch]$MinSpec,
     [string]$Track = "",
-    [int]$Cap = 0
+    [int]$Cap = 0,
+    [ValidateRange(0, 100)]
+    [int]$ClockPercent = 0
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 
+# The CPU clock under load, MHz (from the base clock and the performance
+# counter), and the count of a fixed busy loop in 3 s on one thread.
+function Measure-CpuClock {
+    $base = [double](Get-CimInstance Win32_Processor | Select-Object -First 1).MaxClockSpeed
+    $job = Start-Job {
+        $sw = [Diagnostics.Stopwatch]::StartNew(); $n = 0
+        while ($sw.ElapsedMilliseconds -lt 3000) { $n++ }
+        $n
+    }
+    Start-Sleep -Milliseconds 1000
+    $perf = (Get-Counter "\Processor Information(_Total)\% Processor Performance" -SampleInterval 1 -MaxSamples 2).CounterSamples |
+        Measure-Object CookedValue -Average
+    $loops = Receive-Job $job -Wait
+    Remove-Job $job
+    [pscustomobject]@{ Mhz = [math]::Round($base * $perf.Average / 100); Loops = [long]$loops }
+}
+
+function Get-ProcState([string]$Name) {
+    $q = powercfg /query SCHEME_CURRENT SUB_PROCESSOR $Name
+    $ac = [regex]::Match(($q | Out-String), 'Current AC Power Setting Index: 0x([0-9a-f]+)').Groups[1].Value
+    $dc = [regex]::Match(($q | Out-String), 'Current DC Power Setting Index: 0x([0-9a-f]+)').Groups[1].Value
+    @([Convert]::ToInt32($ac, 16), [Convert]::ToInt32($dc, 16))
+}
+
+function Set-ProcState([string]$Name, [int]$Ac, [int]$Dc) {
+    powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR $Name $Ac
+    if ($LASTEXITCODE -ne 0) { throw "powercfg could not set $Name" }
+    powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR $Name $Dc
+    if ($LASTEXITCODE -ne 0) { throw "powercfg could not set $Name" }
+}
+
 if ($MinSpec) {
-    $dir = Join-Path $env:TEMP "qts_minspec"
+    $tag = if ($ClockPercent -gt 0) { "_clock$ClockPercent" } else { "" }
+    $dir = Join-Path $env:TEMP "qts_minspec$tag"
     New-Item -ItemType Directory -Force $dir | Out-Null
-    $rows = @("| CPU | Track | mean frame | 1% low | worst | frames over 17.7 ms | main-thread CPU median / 99th | RAM peak | video (Godot / driver) |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    $rows = @("| CPU | Track | mean frame | 1% low | worst | frames over 17.7 ms | main-thread CPU median / 99th | physics tick mean / worst | RAM peak | video (Godot / driver) |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    $full = Measure-CpuClock
+    $saved = @{}
+    if ($ClockPercent -gt 0) {
+        foreach ($n in "PROCTHROTTLEMIN", "PROCTHROTTLEMAX") { $saved[$n] = Get-ProcState $n }
+    }
+    try {
+    if ($ClockPercent -gt 0) {
+        foreach ($n in "PROCTHROTTLEMIN", "PROCTHROTTLEMAX") { Set-ProcState $n $ClockPercent $ClockPercent }
+        powercfg /setactive SCHEME_CURRENT
+        Start-Sleep 2
+    }
+    $before = Measure-CpuClock
+    $head = "CPU clock under load: $($before.Mhz) MHz with the processor state at $(if ($ClockPercent) { "$ClockPercent %" } else { 'the plan''s own values' }), against $($full.Mhz) MHz before; busy loop $([math]::Round($before.Loops / $full.Loops, 2)) of full speed"
+    Write-Host $head
     foreach ($cpu in @(@("4 cores", "55"), @("2 cores", "05"))) {
         foreach ($t in @(@("Harrow", "harrow_drift_park"), @("Brackenfold Hill", "brackenfold_hill"))) {
             $o = Join-Path $dir "$($cpu[1])_$($t[1]).txt"
@@ -70,9 +131,24 @@ if ($MinSpec) {
             $ram = [regex]::Match($text, 'working set peak (\d+) MB')
             $vid = [regex]::Match($text, 'video mem\s+(\d+) MB by Godot.*?(\d+) MB by the driver')
             $over = [regex]::Match($text, 'over [\d.]+ ms\s+(\d+ of \d+ \([\d.]+ %\)).*median ([\d.]+) ms, 99th percentile ([\d.]+) ms')
-            $rows += "| $($cpu[0]) | $($t[0]) | $($ft.Groups[1].Value) ms | $($ft.Groups[2].Value) ms | $($ft.Groups[3].Value) ms | $($over.Groups[1].Value) | $($over.Groups[2].Value) / $($over.Groups[3].Value) ms | $($ram.Groups[1].Value) MB | $($vid.Groups[1].Value) / $($vid.Groups[2].Value) MB |"
+            $phys = [regex]::Match($text, 'physics\s+tick mean (\d+) us, worst (\d+) us')
+            $rows += "| $($cpu[0]) | $($t[0]) | $($ft.Groups[1].Value) ms | $($ft.Groups[2].Value) ms | $($ft.Groups[3].Value) ms | $($over.Groups[1].Value) | $($over.Groups[2].Value) / $($over.Groups[3].Value) ms | $($phys.Groups[1].Value) / $($phys.Groups[2].Value) us | $($ram.Groups[1].Value) MB | $($vid.Groups[1].Value) / $($vid.Groups[2].Value) MB |"
         }
     }
+    $after = Measure-CpuClock
+    $head += "; after the runs $($after.Mhz) MHz, busy loop $([math]::Round($after.Loops / $full.Loops, 2))"
+    } finally {
+        if ($ClockPercent -gt 0) {
+            foreach ($n in "PROCTHROTTLEMIN", "PROCTHROTTLEMAX") { Set-ProcState $n $saved[$n][0] $saved[$n][1] }
+            powercfg /setactive SCHEME_CURRENT
+            foreach ($n in "PROCTHROTTLEMIN", "PROCTHROTTLEMAX") {
+                $now = Get-ProcState $n
+                Write-Host "restored ${n}: AC $($now[0]) %, DC $($now[1]) %"
+                if ($now[0] -ne $saved[$n][0] -or $now[1] -ne $saved[$n][1]) { Write-Warning "$n is AC $($now[0]) DC $($now[1]), was AC $($saved[$n][0]) DC $($saved[$n][1])" }
+            }
+        }
+    }
+    $rows = @($head, "") + $rows
     $sumFile = Join-Path $dir "summary.md"
     $rows | Set-Content $sumFile
     $rows

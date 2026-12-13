@@ -5842,3 +5842,83 @@ damping stays at 0.03.
 - Kerbs come through harder than before.
 - None of this has been felt on the real wheel. An F5 log of a real
   hands-off release would check it.
+
+## D-192 Minimum spec on a slow CPU: the 5600X at 1.7 to 1.8 GHz holds 60 fps at Low 720p on 2 cores
+
+**What was asked:** rerun the min-spec bench (D-187) with the CPU clock
+limited to 50 % and 30 %, update the draft specs, and mark each number as
+measured or estimated.
+
+**How the clock is limited** (`tools\lowend_bench.ps1 -MinSpec
+-ClockPercent N`): the power plan's minimum and maximum processor state
+are both set to N % (AC and DC), then the runs are made, then the plan's
+own values are put back, in a `finally`, and checked.
+
+- **Setting only the maximum did nothing:** the clock stayed at about
+  4.5 GHz at 30 %. High performance holds the minimum state at 100 %,
+  which wins over the maximum.
+- **What the plan was put back to:** minimum AC 100 % / DC 5 %, maximum
+  100 % / 100 %, the values read before. Checked after both runs.
+- **The clock reached** is measured under load before and after the runs
+  (base clock times the "% Processor Performance" counter, and a fixed busy
+  loop on one thread against the same loop at full clock):
+
+| asked | clock under load | busy loop, share of full speed |
+| --- | --- | --- |
+| full (plan's own) | 4.45 to 4.53 GHz | 1.00 |
+| 50 % | 1.79 GHz | 0.37 to 0.38 |
+| 30 % | 1.68 GHz | 0.35 to 0.36 |
+
+The 5600X will not run below about 1.7 GHz through the power plan, so
+"30 %" is really 37 % of the boost clock, and barely slower than 50 %.
+Nothing slower is reachable here without administrator tools.
+
+**Results**: Low, 1280x720 (3D at 896x504), capped at 60 fps, 90 s, the
+computer driving, RTX 3060, affinity 4 cores (0x55) and 2 cores (0x05),
+screen on:
+
+| clock | cores | track | 1% low | worst | over 17.7 ms | main thread median / 99th | physics tick mean / worst | RAM peak |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| full | 4 | Harrow | 17.21 | 18.45 | 2 of 5100 | 4.21 / 6.43 | 49 / 247 us | 760 MB |
+| full | 4 | Brackenfold | 16.84 | 17.69 | 1 of 4987 | 3.93 / 6.14 | 69 / 138 us | 660 MB |
+| full | 2 | Harrow | 16.79 | 17.06 | 0 of 5100 | 4.19 / 6.27 | 52 / 216 us | 708 MB |
+| full | 2 | Brackenfold | 16.79 | 17.06 | 0 of 4986 | 4.08 / 5.59 | 70 / 286 us | 659 MB |
+| 1.79 GHz | 4 | Harrow | 16.96 | 17.30 | 0 of 5100 | 7.69 / 10.98 | 109 / 264 us | 743 MB |
+| 1.79 GHz | 4 | Brackenfold | 16.90 | 17.22 | 0 of 4968 | 7.15 / 10.05 | 158 / 569 us | 695 MB |
+| 1.79 GHz | 2 | Harrow | 17.44 | 31.81 | 4 of 5100 | 8.17 / 11.27 | 134 / 532 us | 707 MB |
+| 1.79 GHz | 2 | Brackenfold | 16.80 | 17.65 | 0 of 4962 | 7.77 / 11.73 | 160 / 377 us | 660 MB |
+| 1.68 GHz | 4 | Harrow | 16.92 | 17.24 | 0 of 5100 | 8.04 / 11.38 | 124 / 288 us | 740 MB |
+| 1.68 GHz | 4 | Brackenfold | 17.01 | 17.31 | 0 of 4966 | 7.47 / 10.87 | 168 / 441 us | 694 MB |
+| 1.68 GHz | 2 | Harrow | 16.96 | 18.06 | 1 of 5100 | 8.13 / 11.74 | 127 / 374 us | 712 MB |
+| 1.68 GHz | 2 | Brackenfold | 16.96 | 17.59 | 0 of 4962 | 8.04 / 11.50 | 166 / 516 us | 667 MB |
+
+Times in ms unless marked. Mean frame was 16.67 ms (the cap) in every run.
+
+- **Every run held 60 fps.** At 0.35 to 0.37 of full speed the main thread
+  needs about 1.9 times the time it does at full clock (median 7.2 to
+  8.2 ms against 3.9 to 4.2). At the 99th percentile it uses 10.1 to
+  11.7 ms of the 16.7 ms frame, which leaves about 5 ms. The physics
+  tick, about 2.3 times slower, still uses at most 0.57 of its 1 ms
+  budget.
+- **One 31.8 ms frame** (1.79 GHz, 2 cores, Harrow) and a few just over the
+  cap. The 31.8 ms frame looks like the 30 ms main-thread slow patches seen
+  at full clock too (D-184, D-186), not the slow CPU. Item 3 looks for
+  their cause.
+- **Run-to-run:** at full clock today the 99th percentile was 5.6 to 6.4 ms
+  (D-187: 5.3 to 6.1).
+
+**What it means for the specs** (`docs/STORE_PAGE.md`, `STATUS.md`):
+
+- The minimum CPUs (Core i3-6100, Ryzen 3 1200) have about 0.55 to 0.65 of
+  a 5600X core's single-thread speed (estimate, from published
+  single-thread scores). The slowed 5600X was slower than that and held
+  60 fps on 2 cores at Low.
+- So the CPU line is now bounded by a measurement. It stays an estimate,
+  for two reasons. The slowed chip keeps its 32 MB cache and fast memory,
+  which an old 4-thread CPU does not have. And the minimum preset is Very
+  Low on OpenGL, which costs the CPU about 0.7 ms a frame more than Low on
+  Vulkan at full clock (D-136), so about 2 ms more at this speed
+  (estimate), still inside the frame.
+- Marked in the store page: the slow-CPU runs **[measured]**, the CPU
+  requirement **[ESTIMATE]**. The recommended line is unchanged
+  (estimate).
