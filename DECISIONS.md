@@ -6049,6 +6049,29 @@ after.
   (2026-12-08) and about half of today's full laps: not fixed. With vsync,
   0 of 8. Benches now save the stacks of a stalled run and repeat it.
 
+**Correction (after the commit).** Two things in D-193 were wrong:
+
+- **CI failed on it** ("demo size budget": `Export path "h"`). In
+  `tools/package.ps1` the headless switch came out of an `if` expression,
+  which unrolls a one-item array to a plain string, and splatting a string
+  passes it character by character. `@(if ...)` keeps it an array. Locally
+  the list was empty, so only CI hit it.
+- **The sizes came from an out-of-date runtime.** The local slimmed
+  template (24 November) predates D-176, which turned XR on; in it the
+  game's main script does not even compile (the self-test still ran). With
+  CI's current template (52.2 MB, XR in) and the shaders baked:
+
+  | | download (zip) | install |
+  | --- | --- | --- |
+  | demo | 31.7 MB | 66.5 MB |
+  | full game | 35.9 MB | 71.1 MB |
+
+  The bake still adds about 10 MB. README, the store page and STATUS now
+  give these ("a 36 MB download"). The first-launch times stand: they
+  were measured with the stock template, in which the game runs. The baked
+  demo on the current template passes `--self-test` and drives to the
+  track (D-195's startup bench).
+
 ## D-194 Transient tyre tests against published measurements, and a physics notes page for players
 
 **What was asked:** tests for how fast the tyre force builds up (relaxation

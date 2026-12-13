@@ -109,8 +109,9 @@ that touches rendering, bench it on a real GPU and commit the run:
 powershell -ExecutionPolicy Bypass -File tools\bench_check.ps1 -Run -Update
 ```
 
-The store build of the full game is a 33.9 MB zip and installs in
-65.7 MB (D-193, shaders baked in; most of that is the Godot runtime):
+The store build of the full game is a 35.9 MB zip and installs in
+71.1 MB (D-195, with the current slimmed runtime and the shaders baked in;
+most of that is the Godot runtime):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\package.ps1 -Ship -Template out\godot-template\godot_template_release.exe

@@ -60,7 +60,9 @@ Open bugs and notes:
 - **Shaders baked (D-193).** Exports carry compiled shaders: a fully cold
   first launch of the demo 5.72 to 6.19 s before, 5.41 to 5.55 s after
   (warm 3.35 to 3.57 s; D-190's 7.5 s was an editor run). The demo download
-  grew from 19.3 to 29.7 MB; the full game is 33.9 MB.
+  grew by about 10 MB; with the current slimmed runtime the demo is 31.7 MB
+  and the full game 35.9 MB (D-195 corrected D-193's figures, which came
+  from an out-of-date local runtime without XR).
 
 - **Input leak from other controllers: fixed in D-171.** Controls are
   bound to one device by GUID and unbound devices are not read; Settings
@@ -160,7 +162,7 @@ memory 273 to 349 MB; 2 cores did no worse than 4. Draft for the Steam page
 | CPU | 4 threads, Core i3-6100 / Ryzen 3 1200 class [estimate, bounded by measurement: 2 cores slowed to 0.35 of full speed held 60 fps at Low, D-192] | 6 threads, Ryzen 5 2600 / Core i5-8400 class [estimate] |
 | RAM | 4 GB [peak 0.75 GB measured] | 8 GB |
 | GPU | OpenGL 3.3, 1 GB, Intel UHD 620 class [estimate from a throttled RTX 3060, D-148] | Vulkan 1.3, 2 GB, GTX 1050 Ti / RX 570 class [estimate, D-148] |
-| Storage | 100 MB [65.7 MB install measured, D-193] | 100 MB |
+| Storage | 100 MB [71.1 MB install measured, D-195] | 100 MB |
 
 Nothing here has run on a real low-end PC; the CPU and GPU lines are
 scaled from one fast machine.

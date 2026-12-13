@@ -103,7 +103,9 @@ $project = Join-Path $root "godot"
 # compiles them only when it exports with a rendering device, so here the
 # editor exports with a window. CI runners have no GPU and export headless,
 # which leaves the shaders to compile on the player's first launch.
-$exportMode = if ($env:CI -or $Linux) { @("--headless") } else { @() }
+# @(...) around the if: its output is unrolled, and a lone "--headless"
+# string splats character by character (the D-193 CI failure).
+$exportMode = @(if ($env:CI -or $Linux) { "--headless" })
 # An export with a window lets the editor save project.godot its own way: it
 # dropped rendering_device/fallback_to_opengl3 (the OpenGL fallback) and
 # reordered keys, and the car packs' cache key hashes that file. Each export
