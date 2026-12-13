@@ -38,10 +38,11 @@ person at the wheel.
 
 Open bugs and notes:
 
-- **Drift FFB hands-off settling (D-189), not fixed.** Let go after
-  catching a slide, the modelled free rim keeps swinging (rim rate 0.6 to
-  23 rad/s RMS) for every damping and base friction tried. Needs a real
-  hands-off release logged with F5 on the wheel.
+- **Heavy rim hands-off (D-191), open.** With the CSL Elite's estimated
+  rim (0.02 kg.m2) the wheel let go settles everywhere tested. A heavier
+  rim (0.05) can still swing on a straight at 90 to 125 km/h (9 of 36
+  cases). The real rim's inertia is not known; an F5 log of a hands-off
+  release on the wheel would settle both.
 
 - **Bench stall (D-186), cause not found.** About one render-bench
   process in ten stops dead right after its warm-up (three times on
@@ -164,10 +165,19 @@ the drift school figure-8, the wheel pulls toward counter-steer 98 to 99 %
 of the time past 20 degrees of rear slip and clips 1.4 % of the time;
 let go in a slide, it reaches a third of opposite lock in 0.31 to 0.46 s.
 The tyre's own trail is about zero past 20 degrees, as published. The F4
-meter and the drift school show the share clipped per drill. OPEN: after
-the catch the free rim does not settle in the model (the D-124 loop); no
-damping or friction value fixed it, so it waits for a hands-off test on the
-real wheel.
+meter and the drift school show the share clipped per drill. The settling
+left open here is fixed by D-191.
+
+Hands-off swing (D-191): let go of the wheel above about 50 km/h, the rim
+used to swing lock to lock for good, and after a caught slide it kept
+swinging. Cause: the torsion bar was a filter that delayed the centring
+torque by about 30 ms; FFB latency was not the driver. The rack side is now
+a light, damped mass behind the bar (damping 0.82 N.m.s/rad, inside the
+published range). With the estimated rim, release on a straight settles in
+0.25 to 2.00 s (before: 28 of 36 cases never settled), and after a caught
+slide there are 2 swings, then the rim is still (before: 16, still swinging).
+CI test `ffb_settle.rs` with a simulated wheel. The drift snap and figure-8
+clipping are unchanged; kerbs come through harder than before.
 
 Offline demo (D-190): Harrow and Brackenfold Hill, the Kestrel RC and the
 Tern GT, time trial and drift school; no championship, no computer car, no
@@ -528,9 +538,10 @@ understeer data was found for either car.
   physics (D-074). Peak engine speed and over-revs past the limiter are
   shown on the HUD; optional engine damage from over-revving, down to
   failure. Clutch shudder and gear grind reach the wheel as light FFB cues.
-- The column's torsion bar is modelled: the driver feels its twist, which
-  passes steady load and rounds off kerb strikes and road texture near
-  7 Hz (D-088).
+- The column's torsion bar is modelled: the driver feels its twist
+  against a light, damped rack side (D-191; D-088 before). It passes
+  steady load and takes the edge off kerb strikes (the largest cut to
+  about three quarters).
 - Steering system in the physics (D-075): speed-sensitive power assist
   with an on-centre zone, rack friction and inertia, gyroscopic moments of
   the front wheels and weight moments through caster and kingpin

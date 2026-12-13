@@ -179,11 +179,15 @@ pub struct CarState {
     /// placed, so a turned wheel at the start is not read as a fast turn.
     pub column_primed: bool,
     /// Torque held in the column's torsion bar, N·m: what the driver feels.
+    /// With the steering-wheel angle it also places the rack side, which
+    /// sits `torsion_torque_nm / torsion bar stiffness` further round
+    /// (D-191).
     pub torsion_torque_nm: f64,
     /// False until the torsion bar has been started at the first load.
     pub column_settled: bool,
-    /// Its rate of change, N·m/s.
-    pub torsion_rate_nm_s: f64,
+    /// Rate of the rack side (assist motor, rack and road wheels), referred
+    /// to the column, rad/s (D-191; before it, the bar torque's rate).
+    pub rack_rate_rad_s: f64,
 }
 
 /// The parts of the steering torque at the column, N·m, positive turning
@@ -475,7 +479,7 @@ impl Car {
             column_accel: 0.0,
             column_primed: false,
             torsion_torque_nm: 0.0,
-            torsion_rate_nm_s: 0.0,
+            rack_rate_rad_s: 0.0,
             column_settled: false,
         };
         let mut car = Self {
@@ -590,7 +594,7 @@ impl Car {
             column_accel: 0.0,
             column_primed: false,
             torsion_torque_nm: 0.0,
-            torsion_rate_nm_s: 0.0,
+            rack_rate_rad_s: 0.0,
             column_settled: false,
         };
         self.drivetrain.reset();
@@ -1065,6 +1069,11 @@ impl Car {
 
         // Steering-column motion, from the driver's wheel.
         let st = &p.steering;
+        let previous_column_angle = if self.state.column_primed {
+            self.state.column_angle
+        } else {
+            steering_wheel_angle
+        };
         {
             let s = &mut self.state;
             if !s.column_primed {
@@ -1153,30 +1162,39 @@ impl Car {
             }
         };
         // The driver feels the column's torsion bar. Behind it sit the
-        // assist motor, rack and road wheels, whose inertia and damping make
-        // the bar follow the rack-side torque as a second-order system: a
-        // steady load passes unchanged, a sudden one (a kerb, a wheel
-        // landing) is rounded off (D-088).
+        // assist motor, rack and road wheels (the rack side): an inertia,
+        // damped by its own motion, driven by the driver's torque through
+        // the bar plus the assist, and by the road's load (D-191). A steady
+        // load is held by the same felt torque as `driver_torque`; a sudden
+        // one (a kerb, a wheel landing) is rounded off by the bar and the
+        // rack side's inertia (D-088).
         //
-        // Only the road's load goes through that filter. Friction and
-        // inertia answer the driver's own movement of the wheel, which the
-        // simulation imposes on the column directly; delayed by the bar's
-        // resonance they stopped damping the rim and drove it, and a parked
-        // car's wheel shook at the bar's frequency, near 8 Hz (D-090).
+        // Before D-191 the bar was a filter on the felt torque. That delayed
+        // the centring torque by about 30 ms without the rack side's inertia
+        // and damping ever acting on the rim, and with the hands off the
+        // wheel swung lock to lock above about 50 km/h.
+        //
+        // Friction and inertia answer the driver's own movement of the
+        // wheel, which the simulation imposes on the column directly (D-090).
         let steering_torque_nm = if legacy.is_some() {
             driver_nm + friction_nm + inertia_nm
         } else {
+            let k = st.torsion_bar_nm_per_rad;
             let s = &mut self.state;
             if !s.column_settled {
                 s.torsion_torque_nm = driver_nm;
-                s.torsion_rate_nm_s = 0.0;
+                s.rack_rate_rad_s = 0.0;
                 s.column_settled = true;
             }
-            let wn = fm::sqrt(st.torsion_bar_nm_per_rad / st.assist_side_inertia_kg_m2);
-            let accel = wn * wn * (driver_nm - s.torsion_torque_nm)
-                - 2.0 * st.torsion_damping_ratio * wn * s.torsion_rate_nm_s;
-            s.torsion_rate_nm_s += accel * dt;
-            s.torsion_torque_nm += s.torsion_rate_nm_s * dt;
+            // Where the rack side was, from the bar's twist last tick.
+            let mut rack = previous_column_angle + s.torsion_torque_nm / k;
+            let bar = k * (steering_wheel_angle - rack);
+            let drive = st.rack_drive(bar, speed_now);
+            let accel = (drive + load_nm - st.rack_damping_nm_s_per_rad() * s.rack_rate_rad_s)
+                / st.assist_side_inertia_kg_m2;
+            s.rack_rate_rad_s += accel * dt;
+            rack += s.rack_rate_rad_s * dt;
+            s.torsion_torque_nm = k * (rack - steering_wheel_angle);
             s.torsion_torque_nm + friction_nm + inertia_nm
         };
         let steering = SteeringOutput {
@@ -1336,7 +1354,7 @@ impl Snapshot for Car {
         w.write_f64(s.column_accel);
         w.write_bool(s.column_primed);
         w.write_f64(s.torsion_torque_nm);
-        w.write_f64(s.torsion_rate_nm_s);
+        w.write_f64(s.rack_rate_rad_s);
         w.write_bool(s.column_settled);
         self.drivetrain.save(w);
     }
@@ -1363,7 +1381,7 @@ impl Snapshot for Car {
         s.column_accel = r.read_f64()?;
         s.column_primed = r.read_bool()?;
         s.torsion_torque_nm = r.read_f64()?;
-        s.torsion_rate_nm_s = r.read_f64()?;
+        s.rack_rate_rad_s = r.read_f64()?;
         s.column_settled = r.read_bool()?;
         self.drivetrain.load(r)?;
         self.refresh_static_output();

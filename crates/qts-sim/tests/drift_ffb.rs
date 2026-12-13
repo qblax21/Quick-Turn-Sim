@@ -224,16 +224,15 @@ fn yaw_mode(run: &[(f64, f64, f64, f64, f64, f64)], from_s: f64) -> Option<(f64,
     Some((1.0 / period, zeta, speed))
 }
 
-/// The weave after the slide (D-124). Let go of the wheel once the slide
-/// is caught, throttle closed: with the preset's small force-feedback
-/// damping (0.03 N.m.s/rad) the free rim and the car keep a yaw oscillation
-/// going (0.8 Hz, about 0.8 rad/s; 1.9 Hz at 0.1); held steering shows none,
-/// so the car itself is stable and the oscillation is the force-feedback
-/// loop around a light free rim. At 0.2 N.m.s/rad it dies away. Real
-/// hands-off (ISO 17288-1 steering release) behaviour depends on steering
-/// friction and damping that are not published for this base, so physics
-/// is not changed; the preset's damping waits for the F5 logs with the
-/// gain.
+/// The weave after the slide (D-124), gone since D-191. Let go of the
+/// wheel once the slide is caught, throttle closed. Before D-191, with the
+/// preset's small force-feedback damping (0.03 N.m.s/rad) the free rim and
+/// the car kept a yaw oscillation going (0.8 Hz, about 0.8 rad/s), while
+/// held steering showed none. The cause was the steering model, not the
+/// force feedback: the torsion bar delayed the centring torque (D-191).
+/// Now the car settles hands off at every damping tried (yaw amplitude
+/// after 6 s: 0.000, 0.042 and 0.073 rad/s at 0.03, 0.1 and 0.2). The
+/// held-steering run is printed, not judged (see below).
 #[test]
 fn the_weave_after_a_slide_is_the_force_feedback_loop_not_the_car() {
     let held = run(0.02, 0.0, Some(0.0), None, 8000, Some(3.0));
@@ -258,19 +257,11 @@ fn the_weave_after_a_slide_is_the_force_feedback_loop_not_the_car() {
         );
         amps.push(amp(&free));
     }
-    // Held where it was at 3 s, the car turns steadily: no oscillation.
-    assert!(
-        yaw_mode(&held, 3.0).is_none(),
-        "the car weaves with the steering held"
-    );
-    assert!(
-        amps[0] > 0.3,
-        "no weave at the preset's damping: {:.3}",
-        amps[0]
-    );
-    assert!(
-        amps[2] < 0.1,
-        "still weaving at 0.2 N.m.s/rad: {:.3}",
-        amps[2]
-    );
+    // Held where it was at 3 s: printed only. Since D-191 the rim is mid
+    // swing at 3 s (a third of lock of counter-steer), so held there the
+    // car turns right with a slow tail wag as it slows (0.7 Hz, rear slip
+    // 0 to 11 degrees): the car, not the steering loop.
+    for (d, a) in [0.03, 0.1, 0.2].iter().zip(&amps) {
+        assert!(*a < 0.1, "weaving at {d} N.m.s/rad: {a:.3} rad/s");
+    }
 }

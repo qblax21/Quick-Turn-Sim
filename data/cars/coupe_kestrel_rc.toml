@@ -84,8 +84,8 @@ assist_threshold_nm = { value = 0.8, source = "as the Tern GT", confidence = "pl
 rack_friction_nm = { value = 1.0, source = "older hydraulic rack with angle-kit joints", confidence = "placeholder" }
 steering_inertia_kg_m2 = { value = 0.008, source = "rack, longer travel and heavier wheels than the Tern GT", confidence = "placeholder" }
 torsion_bar_nm_per_rad = { value = 115.0, source = "as the Tern GT", confidence = "placeholder" }
-assist_side_inertia_kg_m2 = { value = 0.06, source = "as the Tern GT, scaled up a little", confidence = "placeholder" }
-torsion_damping_ratio = { value = 0.7, source = "as the Tern GT", confidence = "placeholder" }
+assist_side_inertia_kg_m2 = { value = 0.003, source = "effective inertia of the assist side (motor through its reduction, rack and road wheels) referred to the column, as the driver feels it with the electric steering's inertia compensation working; GUESS, not measured. D-191: 0.05 to 0.06, the raw estimate without compensation, delayed the centring torque enough to swing a free rim lock to lock above about 50 km/h. With the torsion bar and damping ratio it gives a rack damping of 0.82 N.m.s/rad at the column, inside the 0.08 to 1.74 published for steering models (D-191)", confidence = "placeholder" }
+torsion_damping_ratio = { value = 0.7, source = "damping of the rack side's own motion as a share of critical (D-191: damps the rack against the body, not the twist); chosen for a well-damped column, not measured", confidence = "placeholder" }
 
 [brakes]
 max_torque_front_nm = { value = 2400.0, source = "vented front discs with four-piston calipers (Carfolio lists vented discs all round; four-piston fronts on the Turbo II from search results, not verified); torque enough to lock the fronts", confidence = "placeholder" }

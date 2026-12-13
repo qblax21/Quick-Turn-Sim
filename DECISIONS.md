@@ -5694,3 +5694,151 @@ record only.
 `tools/startup_bench.ps1` had not read the game's startup line since
 D-165 put video memory into it. CI's step is continue-on-error, so nothing
 noticed. Its pattern now skips any fields between the timestamp and RAM.
+
+## D-191 Hands-off swing fixed: the torsion bar delayed the centring torque; now a light, damped rack behind the bar
+
+The open issue from D-189: let go after catching a slide and the free rim
+kept swinging. It was not only after slides. Let go on a straight above
+about 50 km/h (15 m/s), the Kestrel and the Tern GT swung lock to lock and
+kept going, on both CSL Elite presets. Each half-swing was 1.1 to 1.9
+times the last, at 0.8 to 1.3 Hz.
+
+**Cause: the steering model, not the force feedback.**
+
+- The torsion bar (D-088) was a second-order filter on the felt torque, at
+  the bar's twist frequency (near 7 Hz). That delayed the centring torque
+  by about 30 ms at the swing's frequency.
+- The rack side's inertia and damping never acted on the rim, so nothing
+  paid for the delay. A late restoring torque pushes a swing on instead of
+  damping it.
+- Checks: making the bar 100 times stiffer, or the rack-side inertia 100
+  times smaller, removed the swing. Rack friction, steering inertia and
+  the bar's damping ratio did not.
+
+**FFB loop latency is not the driver.** On the D-189 caught slide (rim rate
+RMS over the last 2 s of 8, light rim):
+
+| change | rim rate RMS |
+| --- | --- |
+| as shipped (4 ms late) | 5.83 rad/s |
+| no delay | 6.70 |
+| 1 ms | 2.48 |
+| 8 ms | 10.6 |
+| 16 ms | 7.5 |
+| 500 Hz FFB updates | 6.2 |
+| no lowpass | 4.0 |
+| no slew limit | 5.8 |
+| no lowpass, no slew, no delay | 6.7 |
+
+The swing stayed with no delay at all. After the fix, the same case is
+0.19 rad/s; with no delay 0.55 and at 16 ms 0.41. Latency moves the
+numbers about but does not decide whether the rim settles.
+
+**Model** (`qts-vehicle` car.rs, `SteeringParams::rack_drive`,
+`rack_damping_nm_s_per_rad`). The rack side is now a mass behind the bar:
+
+- bar torque = k (rim angle - rack angle), with k the torsion bar;
+- the assist multiplies the bar torque as before (`rack_drive`, the
+  inverse of `driver_torque`), so steady cornering feels exactly as before
+  (the drive-feel test still checks it to 1 %);
+- rack acceleration = (assist drive + road load - c x rack rate) / J,
+  integrated semi-implicitly each tick, with c = 2 zeta sqrt(k J);
+- felt torque = the bar's, plus friction and the column's own inertia as
+  before.
+
+So the driver now feels the rack side's inertia and damping (through the
+assist) when turning the wheel, as in a real car.
+
+**Values: a light rack side, damped** (all three cars; the Tern GT LSD
+inherits them).
+
+- `assist_side_inertia_kg_m2` 0.003 (was 0.05 to 0.06). GUESS. The raw
+  estimate of motor, rack and road wheels referred to the column is
+  0.05 to 0.06 (placeholder). With it the model settles only with damping
+  of 3.7 N.m.s/rad, above every published value. 0.003 stands for the
+  inertia the driver feels with the electric steering's inertia
+  compensation working.
+- `torsion_damping_ratio` 0.7 (unchanged), now on the rack's own motion:
+  c = 0.82 N.m.s/rad at the column. Published steering models put the
+  damping at 0.08 to 1.74 N.m.s/rad; no source gives a set for one car:
+  - [Pfeffer et al., on-centre handling](https://www.researchgate.net/profile/Peter_Pfeffer/publication/245309093_Interaction_of_vehicle_and_steering_system_regarding_on-centre_handling/links/5fc88e7f299bf188d4ed0672/Interaction-of-vehicle-and-steering-system-regarding-on-centre-handling.pdf)
+  - [Clemson thesis](https://open.clemson.edu/cgi/viewcontent.cgi?article=1020&context=all_theses) (0.08)
+  - [Linkoping licentiate thesis](https://www.diva-portal.org/smash/get/diva2:664003/FULLTEXT01.pdf)
+  - [Cambridge driver steering model](https://api.repository.cam.ac.uk/server/api/core/bitstreams/c440346f-7f2e-40c1-beef-25c7d494d6a6/content) (1.74)
+
+**Choice made with the owner: keep the drift feel.** Three versions were
+measured; no version keeps everything:
+
+| version | light rim settles | heavy rim settles | drift snap | figure-8 clipped | kerb jump felt |
+| --- | --- | --- | --- | --- | --- |
+| heavy damping (J 0.06, c 3.7) | yes | yes | 0.70 s | 6.9 % | 0.45 of road |
+| middle (J 0.02, c 1.0) | yes | not at 25-35 m/s | 0.37 s | 4.5 % | 0.97 |
+| **light rack (J 0.003, c 0.82), chosen** | **yes** | **not at 25-35 m/s** | **0.35 s** | **1.4 %** | **0.72-0.78** |
+
+**Before and after.** The test has a simulated wheel base: the FFB command,
+4 ms late, turns a rim with inertia, viscous damping and Coulomb friction
+(rim 0.02 kg.m2 estimated, 0.05 heavier; base friction GUESSES); its
+angle, read in 16-bit encoder steps, steers the car. The "before" numbers
+come from the same test file run on 29b3386.
+
+Let go on a straight with the rim at 30 degrees (2 presets x 3 cars x
+15/25/35 m/s x 3 bases), time until the rim stays within 3 degrees of
+rest:
+
+| rim | before | after |
+| --- | --- | --- |
+| light (0.02) | 28 of 36 cases not settled in 6 s; the rest 0.85 s or more | all 36 settled: 0.25 to 2.00 s, median 1.06 s |
+| heavy (0.05) | 25 of 36 not settled | 9 of 36 not settled (24 within 4 s) |
+
+Let go after a caught slide (the D-189 case; Kestrel, lift after 2 s),
+light rim:
+
+| base friction | before | after |
+| --- | --- | --- |
+| none | 16 swings over 20 degrees, still 3.36 rad/s RMS at 6 s | 2 swings, the last 1.36 s after the lift; 0.015 rad/s |
+| 0.05 N.m | 11 swings, still 0.97 rad/s | 2 swings, the last 1.48 s after the lift; 0.000 rad/s |
+
+On the drift preset's D-189 sweep, the light rim at the preset's damping
+(0.03) settles at every base friction (0.015, 0.001, 0.005 rad/s RMS over
+the last second). FFB damping 0.15 makes it worse (0.3 to 3.7 rad/s): that
+damping acts a few milliseconds late on a filtered speed, so the preset's
+damping stays at 0.03.
+
+**Tests.**
+
+- New `tests/ffb_settle.rs` (CI). On the straight: light rim within 3
+  degrees by 3.0 s, at rest within 5 degrees. After the catch: at most 3
+  swings over 20 degrees after the lift and under 0.3 rad/s RMS in the
+  last second. A run where the car spins and rolls backwards is not
+  judged: rolling backwards, caster turns a free wheel towards lock, as in
+  a real car. The light rim must not spin. Heavy-rim results are printed,
+  not judged.
+- `hands_off_the_rim_settles_after_the_catch` (D-189) is no longer
+  ignored. It asserts the light rim at the preset's damping and prints
+  the rest of the sweep.
+- `the_weave_after_a_slide...` (D-124) now asserts there is no weave:
+  yaw amplitude after 6 s 0.000, 0.042 and 0.073 rad/s at FFB damping
+  0.03, 0.1 and 0.2 (it was 0.8 rad/s at 0.03). Its held-steering run is
+  now printed, not judged. At 3 s the rim is mid swing, a third of lock
+  of counter-steer, and held there the car turns with a slow tail wag as
+  it slows (0.7 Hz, rear slip 0 to 11 degrees). That is the car, not the
+  steering loop.
+- The drive-feel shock test is relaxed to the new numbers. The bar used
+  to cut the tick-to-tick road change below half and the largest kerb
+  jump below a third. Now felt is 1.20 and 1.02 times the road's
+  tick-to-tick change (the felt torque also carries the rack's inertia and
+  damping as the driver steers), and the largest jump is cut to 0.78 and
+  0.72. Asserted: under 1.3 times, and under 0.85.
+- Unchanged and passing: the drift snap (a third of opposite lock in
+  0.33 to 0.35 s light rim, 0.48 to 0.50 s heavy; limit 0.6), the figure-8
+  (clipped 1.36 %, toward counter-steer 99.5 to 99.9 % past 20 degrees), the gain helper, and the
+  parked-car and pull-away hands-off tests.
+
+**Open.**
+
+- A heavy rim (0.05 kg.m2) can still swing on a straight at 25 to 35 m/s
+  (9 of 36 cases). The CSL Elite's rim inertia is not published; 0.02 is
+  the D-089 estimate.
+- Kerbs come through harder than before.
+- None of this has been felt on the real wheel. An F5 log of a real
+  hands-off release would check it.

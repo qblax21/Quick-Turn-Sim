@@ -264,10 +264,13 @@ pub struct SteeringParams {
     pub torsion_bar_nm_per_rad: f64,
     /// Inertia on the far side of the torsion bar, referred to the column,
     /// kg·m²: the assist motor through its gearing, the rack and the road
-    /// wheels about their kingpins.
+    /// wheels about their kingpins, as the driver feels it, net of the
+    /// electric steering's inertia compensation (D-191).
     pub assist_side_inertia_kg_m2: f64,
-    /// Damping of the twist, as a share of critical: the assist motor's
-    /// own damping and the rack's.
+    /// Damping of the rack side as a share of critical against the torsion
+    /// bar and the rack-side inertia: the assist motor's own damping and the
+    /// rack's. Since D-191 it damps the rack side's own motion, so the
+    /// driver feels it (through the assist) when turning the wheel.
     pub torsion_damping_ratio: f64,
 }
 
@@ -305,6 +308,28 @@ impl SteeringParams {
         }
         let k = self.assist_gain_at(speed_m_s);
         ((magnitude + k * t0) / (1.0 + k)).copysign(load_nm)
+    }
+
+    /// What the rack side is driven with when the driver puts `bar_nm`
+    /// through the torsion bar: the driver's torque plus the assist's
+    /// (D-191). The inverse of [`Self::driver_torque`], so a steady load
+    /// is held by the same felt torque.
+    pub fn rack_drive(&self, bar_nm: f64, speed_m_s: f64) -> f64 {
+        let t0 = self.assist_threshold_nm;
+        let magnitude = bar_nm.abs();
+        if magnitude <= t0 {
+            return bar_nm;
+        }
+        let k = self.assist_gain_at(speed_m_s);
+        (magnitude * (1.0 + k) - k * t0).copysign(bar_nm)
+    }
+
+    /// Viscous damping of the rack side, referred to the column, N·m·s/rad
+    /// (D-191): the torsion damping ratio taken against the bar and the
+    /// rack-side inertia, `2 ζ √(k J)`.
+    pub fn rack_damping_nm_s_per_rad(&self) -> f64 {
+        2.0 * self.torsion_damping_ratio
+            * (self.torsion_bar_nm_per_rad * self.assist_side_inertia_kg_m2).sqrt()
     }
 }
 
