@@ -6192,8 +6192,11 @@ the load waiting for frames. Now:
 
 - **4 ms slices only in a headset.** On a screen a slice is 25 ms
   (`LOAD_SLICE_FLAT_US`): a 25 ms frame there passes unseen during a load,
-  and the load is as quick as before (Ridgeline, Medium: car on track
-  1.2 s after the menu). Headless, no slices at all. `--vr-slices` uses
+  and the load is about as quick as before: Ridgeline, Medium, car on
+  track 1.2 s after the menu here; on CI's software renderer warm launch
+  to driving 3.0 to 3.4 s against 2.3 to 2.6 before, inside the 4.0 s gate
+  (the startup line had also moved after the frame-gap report, adding 2 s
+  to every run; it prints when the car is on track again). Headless, no slices at all. `--vr-slices` uses
   the headset's slices on a screen, for measuring.
 - **The bench starts at once again** (the gate's measure). With
   `--vr-slices` it starts as a player would, a second after the menu

@@ -54,8 +54,8 @@ Open bugs and notes:
 - **Loading no longer freezes VR (D-195).** Starting a drive held one
   frame for about a second (91 to 95 frames missed at 90 Hz). The load is
   now built in 4 ms slices on the main thread in a headset (the core cannot
-  be called from another thread; 25 ms slices on a screen, so the load is
-  as quick as before); longest gap 32 ms on Ridgeline (3 to 9 frames
+  be called from another thread; 25 ms slices on a screen; CI's warm launch
+  3.0 to 3.4 s, was 2.3 to 2.6); longest gap 32 ms on Ridgeline (3 to 9 frames
   missed), 50 to 55 ms on Harrow in the exported demo. Open: the menu
   backdrop at launch still takes one long frame, a drive started the
   instant the menu shows one of about 200 ms; no headset tested.
