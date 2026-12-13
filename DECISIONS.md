@@ -6183,3 +6183,22 @@ The core's height and surface queries also go in chunks of 1024 points
   track while the player can already press Drive. No headset was tested:
   these are main-thread gaps, the same on every runtime, but not the
   compositor's own frame timing.
+
+**Follow-up: CI's startup gate failed** (warm Very Low launch to driving
+7.0 to 7.3 s against 4.0; 2.3 to 2.6 s before). Two causes: the startup
+bench had started waiting a second on the menu, and 4 ms slices on CI's
+software renderer, where a frame takes tens of ms to draw, spent most of
+the load waiting for frames. Now:
+
+- **4 ms slices only in a headset.** On a screen a slice is 25 ms
+  (`LOAD_SLICE_FLAT_US`): a 25 ms frame there passes unseen during a load,
+  and the load is as quick as before (Ridgeline, Medium: car on track
+  1.2 s after the menu). Headless, no slices at all. `--vr-slices` uses
+  the headset's slices on a screen, for measuring.
+- **The bench starts at once again** (the gate's measure). With
+  `--vr-slices` it starts as a player would, a second after the menu
+  backdrop is up. Measured that way, again: longest gap 31.5 to 32.1 ms,
+  3 to 9 frames missed at 90 Hz (3 runs).
+- **Open, added:** a drive started the instant the menu appears, before
+  the backdrop has made the ground textures, makes them in the load: one
+  frame of about 200 ms (236 ms on a screen, measured).

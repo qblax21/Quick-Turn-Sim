@@ -934,13 +934,18 @@ func _startup_bench(preset: String) -> void:
 	var preset_id: String = settings.get_value("menu/ffb_preset")
 	if preset_id == "":
 		preset_id = sim.list_ids("ffb")[0]
-	# Frame gaps (D-195): a second of the menu first, then the load, then two
-	# seconds of driving. (The menu redraws only when something changes, so
-	# its "frames" are few; the load and the driving are what count.)
+	# Measuring headset slices: start as a player would, after the menu
+	# backdrop is up (its ground textures are then made; a drive started the
+	# instant the menu shows makes them in the load, about 200 ms).
+	if "--vr-slices" in OS.get_cmdline_user_args():
+		var waited := 0
+		while scenery == null and waited < 600:
+			await get_tree().process_frame
+			waited += 1
+		await get_tree().create_timer(1.0).timeout
+	# Frame gaps (D-195): the load, then two seconds of driving.
 	load_log = FrameLog.new()
 	load_log.start()
-	var menu_from := Time.get_ticks_usec()
-	await get_tree().create_timer(1.0).timeout
 	var load_from := Time.get_ticks_usec()
 	await _start_driving("hatch_tern_gt", _home_track(), true, true, preset_id, "", false)
 	if not sim.is_running():
@@ -960,7 +965,6 @@ func _startup_bench(preset: String) -> void:
 	var drive_from := Time.get_ticks_usec()
 	await get_tree().create_timer(2.0).timeout
 	load_log.stop()
-	print("startup bench %s frames, menu: %s" % [preset, load_log.summary_between(menu_from, load_from)])
 	print("startup bench %s frames, loading: %s" % [preset, load_log.summary_between(load_from, drive_from)])
 	print("startup bench %s frames, driving: %s" % [preset, load_log.summary_between(drive_from, 0)])
 	for g in load_log.long_gaps(1000.0 / 90.0 * 1.5):
@@ -1727,7 +1731,7 @@ func _start_driving(car_id: String, track_id: String, auto_clutch: bool, auto_sh
 	_load_mark("session")
 	world = World.new()
 	world.visible = false
-	world.pace_us = LOAD_SLICE_US
+	world.pace_us = _load_slice_us()
 	if load_log != null:
 		world.pace_mark = _load_mark
 	add_child(world)
@@ -1809,7 +1813,20 @@ func _start_driving(car_id: String, track_id: String, auto_clutch: bool, auto_sh
 const WARM_UP_FRAMES := 30
 # A session loads in slices of about this much main-thread time a frame
 # (D-195): at 90 Hz a frame is 11.1 ms, and drawing takes some of it.
+# In a headset only; on a screen a slice is LOAD_SLICE_FLAT_US, as a 25 ms
+# frame there passes unseen and 4 ms slices made a load on a slow renderer
+# three times as long (CI's startup gate). --vr-slices uses the headset's
+# slices on a screen, to measure them.
 const LOAD_SLICE_US := 4000
+const LOAD_SLICE_FLAT_US := 25000
+
+
+func _load_slice_us() -> int:
+	if DisplayServer.get_name() == "headless":
+		return 0
+	if vr or "--vr-slices" in OS.get_cmdline_user_args():
+		return LOAD_SLICE_US
+	return LOAD_SLICE_FLAT_US
 var loading := false
 var load_id := 0
 
@@ -1817,8 +1834,16 @@ var load_id := 0
 # Gives the frame back; false if another load (or the end of the session)
 # came meanwhile.
 func _load_slice(this_load: int) -> bool:
-	await get_tree().process_frame
+	# Every step its own frame in a headset; on a screen, only once the
+	# slice is used up.
+	var budget := _load_slice_us()
+	if budget == LOAD_SLICE_US or (budget > 0 and Time.get_ticks_usec() - _slice_since > budget):
+		await get_tree().process_frame
+		_slice_since = Time.get_ticks_usec()
 	return this_load == load_id
+
+
+var _slice_since := 0
 
 
 # Frame gaps while a session loads (D-195), kept only by --startup-bench.

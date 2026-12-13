@@ -53,10 +53,12 @@ Open bugs and notes:
   hit it. `bench_check.ps1` saves a stalled run's stacks and repeats it.
 - **Loading no longer freezes VR (D-195).** Starting a drive held one
   frame for about a second (91 to 95 frames missed at 90 Hz). The load is
-  now built in 4 ms slices on the main thread (the core cannot be called
-  from another thread); longest gap 33 ms on Ridgeline (4 to 7 frames
+  now built in 4 ms slices on the main thread in a headset (the core cannot
+  be called from another thread; 25 ms slices on a screen, so the load is
+  as quick as before); longest gap 32 ms on Ridgeline (3 to 9 frames
   missed), 50 to 55 ms on Harrow in the exported demo. Open: the menu
-  backdrop at launch still takes one long frame; no headset tested.
+  backdrop at launch still takes one long frame, a drive started the
+  instant the menu shows one of about 200 ms; no headset tested.
 - **Tyre transients tested (D-194).** `tests/tyre_transient.rs` checks
   every tyre's relaxation length (0.41 to 0.44 m, about 1.3 wheel radii),
   its change with load and pressure against a measured 225/50 R17, load
