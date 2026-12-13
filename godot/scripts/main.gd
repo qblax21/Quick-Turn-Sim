@@ -963,6 +963,18 @@ func _startup_bench(preset: String) -> void:
 		await RenderingServer.frame_post_draw
 	var ready_ms := Time.get_ticks_msec()
 	var drive_from := Time.get_ticks_usec()
+	var pm: Dictionary = sim.process_memory()
+	settings.values = kept
+	settings.save()
+	# Godot's own count of video memory (D-160): with a software renderer it
+	# sits in the process's RAM, so the check can take it out, as D-128's.
+	var video_mb := float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)) / 1048576.0
+	# Printed the moment the car is on track: the startup check (D-160) takes
+	# the unix time in this line as the end of the launch.
+	print("startup bench %s: menu at %d ms, car on track at %d ms after engine start, unix %.3f, video %.0f MB, RAM peak %.0f MB, disk read %.1f MB, %s" % [
+		preset, menu_ms, ready_ms, Time.get_unix_time_from_system(), video_mb,
+		float(pm.get("peak_working_set", 0)) / 1048576.0, float(pm.get("disk_read", 0)) / 1048576.0, warm_up_report])
+	# Then the frame gaps (D-195), after two seconds of driving.
 	await get_tree().create_timer(2.0).timeout
 	load_log.stop()
 	print("startup bench %s frames, loading: %s" % [preset, load_log.summary_between(load_from, drive_from)])
@@ -970,16 +982,7 @@ func _startup_bench(preset: String) -> void:
 	for g in load_log.long_gaps(1000.0 / 90.0 * 1.5):
 		print("startup bench %s long frame: %s" % [preset, g])
 	load_log = null
-	var pm: Dictionary = sim.process_memory()
-	settings.values = kept
-	settings.save()
-	# Godot's own count of video memory (D-160): with a software renderer it
-	# sits in the process's RAM, so the check can take it out, as D-128's.
-	var video_mb := float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)) / 1048576.0
-	print("startup bench %s: menu at %d ms, car on track at %d ms after engine start, unix %.3f, video %.0f MB, RAM peak %.0f MB, disk read %.1f MB, %s" % [
-		preset, menu_ms, ready_ms, Time.get_unix_time_from_system(), video_mb,
-		float(pm.get("peak_working_set", 0)) / 1048576.0, float(pm.get("disk_read", 0)) / 1048576.0, warm_up_report])
-	await get_tree().create_timer(3.0).timeout
+	await get_tree().create_timer(1.0).timeout
 	get_tree().quit(0)
 
 
