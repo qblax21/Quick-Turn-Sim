@@ -6048,3 +6048,44 @@ after.
 - **Stall rate, before and after:** uncapped benches, about one in ten
   (2026-12-08) and about half of today's full laps: not fixed. With vsync,
   0 of 8. Benches now save the stacks of a stalled run and repeat it.
+
+## D-194 Transient tyre tests against published measurements, and a physics notes page for players
+
+**What was asked:** tests for how fast the tyre force builds up (relaxation
+length), combined slip and load sensitivity, each compared with published
+data with the source cited or marked as an assumption; then a
+plain-language physics notes page for players and the store page.
+
+**The tests** (`crates/qts-sim/tests/tyre_transient.rs`, 7 tests, every
+file in `data/tires`, each tyre at its reference temperature so the heat
+terms are neutral). Sources: `docs/VALIDATION_SOURCES.md`, "Tyre
+transients". The measured tyres are not ours, so the tests compare trends
+(the change when load or pressure changes) more than absolute values.
+
+| Test | Ours (5 tyres) | Published | Bound | Source of the bound |
+| --- | --- | --- | --- | --- |
+| Distance to 63 % of the force after a 1 degree step, nominal load | 0.41 to 0.44 m; radius 0.31 to 0.34 m | "order of the wheel radius"; 0.12 to 0.45 m (motorcycle); 0.36 to 0.89 m (225/50 R17) | 0.12 to 0.89 m and 0.5 to 2 radii | Pacejka 2006 p. 22, Cossalter 2006 p. 58 (both quoted, not read first-hand), op het Veld 2008; the radius band is an ASSUMPTION |
+| Growth with load (0.6 to 1.4 x nominal) | load^0.62 to 0.64 | load^0.66 to 0.85 (3 to 7 kN, 1.9 to 3.0 bar) | measured span widened 0.1 each side | op het Veld 2008, Table 4.5; widening an ASSUMPTION |
+| Shortening with pressure (0.8 to 1.2 x nominal) | pressure^-0.57 to -0.64 | pressure^-0.40 to -0.76; "about 12 % per 0.5 bar" | measured span widened 0.15 each side | same |
+| Distance, not time | 63 % after 0.408 to 0.440 m at 8 m/s, 0.416 to 0.448 m at 32 m/s | a length by definition | within 8 % | definition |
+| Shorter at large slip | 0.41 to 0.44 m at 1 degree, 0.17 to 0.18 m at 8 degrees | not found | shorter | ASSUMPTION |
+| Grip falls with load (doubling) | peak Fy/Fz to 0.907 to 0.909 of itself; peak angle x1.17 to 1.18 | 0.88 and x1.20 | 0.80 to 0.96 and x1.05 to 1.40 | Milliken 1995 fig. 2.9 (via Wikipedia, tyre not named); widening an ASSUMPTION |
+| Braking or driving takes cornering force (4 degrees) | 0.59 to 0.61 of Fy left at the longitudinal peak (slip ratio 0.15 to 0.155), 0.11 locked | no measured passenger-tyre curve found | under 0.8 at the peak, under 0.4 locked, falling steadily | ASSUMPTION from the friction ellipse |
+
+- **Where ours sits:** the relaxation length grows a little less with load
+  than the one measured tyre (0.62 to 0.64 against 0.66 to 0.85). It is
+  inside the widened band, and left as it is: one tyre is not enough to
+  retune all five, and the model's carcass stiffness is itself a GUESS in
+  each tyre file. Load sensitivity is slightly weaker than Milliken's tyre
+  (0.91 against 0.88).
+- **Not found:** a measured combined-slip curve for a passenger tyre, and a
+  measurement of the relaxation length at large slip. Those two tests guard
+  the shape only, with bounds marked ASSUMPTION.
+
+**The physics notes page** (`docs/PHYSICS_NOTES.md`, CC-BY-4.0): what the
+simulation does, in plain words, for players. It lists what was checked
+against real tyres (the table above, in plain numbers), what is still a
+guess, how the steering and force feedback work (including the open heavy
+rim case from D-191), the surfaces, and a short blurb for the store page.
+The store page's tyre line now points at these tests and the notes, marked
+[measured: D-194]; the README links the notes.

@@ -476,3 +476,21 @@ internal damping, which is not published. The preset's damping is left for
 the F5 force-feedback logs, along with the gain.
 
 - ISO 17288-1 (steering release): https://knowledge.bsigroup.com/products/passenger-cars-free-steer-behaviour-steering-release-open-loop-test-method
+
+## Tyre transients (D-194)
+
+`crates/qts-sim/tests/tyre_transient.rs` compares every tyre file with
+these. The measured tyres are not ours, so the tests compare trends (the
+change with load or pressure) more than absolute values.
+
+| Figure | Source |
+| --- | --- |
+| Lateral relaxation length of a 225/50 R17 production passenger tyre, Flatplank tester, 63 % of the steady force after a 1 degree slip step: 0.36 to 0.51 m at 3 kN, 0.58 to 0.78 m at 5 kN, 0.74 to 0.89 m at 7 kN, from 3.0 to 1.9 bar; "a change of 0.5 bar in inflation pressure leads to a change of approximately 12 percent" | I.B.A. op het Veld, "Enhancing the MF-Swift tyre model for inflation pressure changes", master's thesis, Eindhoven University of Technology, 2008, section 4.1 and Table 4.5 ([pure.tue.nl](https://pure.tue.nl/ws/files/46975582/674114-1.pdf)), read 2026-12-12 |
+| Relaxation length "of the order of magnitude of the wheel radius" at nominal load | Pacejka, Tyre and Vehicle Dynamics, 2nd ed., SAE, 2006, p. 22, as quoted by [Wikipedia, "Relaxation length"](https://en.wikipedia.org/wiki/Relaxation_length) (the book was not read first-hand) |
+| Measured relaxation lengths 0.12 to 0.45 m, longer at higher speed and load | Cossalter, Motorcycle Dynamics, 2nd ed., 2006, p. 58, as quoted by the same article (motorcycle tyres; not read first-hand) |
+| Peak Fy/Fz 1.10, 1.08, 0.97 at 900, 1350, 1800 lbf, peak at 5.6, 6.0, 6.7 degrees | Milliken and Milliken, Race Car Vehicle Dynamics, SAE, 1995, figure 2.9, as given in [Wikipedia, "Tire load sensitivity"](https://en.wikipedia.org/wiki/Tire_load_sensitivity) (the tyre is not named) |
+
+Not found: a measured combined-slip curve (lateral force against slip
+ratio at a fixed slip angle) for a passenger tyre, and a measurement of how
+the relaxation length shrinks at large slip. Those two tests use bounds
+marked ASSUMPTION in the test file.

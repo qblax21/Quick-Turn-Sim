@@ -118,7 +118,8 @@ powershell -ExecutionPolicy Bypass -File tools\package.ps1 -Ship -Template out\g
 
 The Steam Coming Soon kit (five 1920x1080 screenshots and a 1080p60
 trailer from in-game replays, D-129) comes from one command; it needs Godot
-and ffmpeg. The draft store text is in `docs/STORE_PAGE.md`.
+and ffmpeg. The draft store text is in `docs/STORE_PAGE.md`; the
+plain-language physics notes for players are in `docs/PHYSICS_NOTES.md`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\steam_kit.ps1

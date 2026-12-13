@@ -33,7 +33,11 @@ donation link; it unlocks nothing.
 - The simulation runs at a fixed 1000 steps a second on its own thread
   **[measured: D-001, physics tick 44 to 46 us mean on an RTX 3060 machine,
   D-126]**.
-- Tyres use a Magic Formula model with temperature and pressure.
+- Tyres use a Magic Formula model with temperature and pressure. How the
+  tyre force builds up, how it changes with load and pressure, and how
+  braking takes away cornering grip are tested on every build against
+  published tyre measurements **[measured: D-194, `tests/tyre_transient.rs`;
+  what matches and what is still a guess: `docs/PHYSICS_NOTES.md`]**.
 - Every replay re-simulates exactly from your inputs **[measured: replay
   checks report EXACT]**.
 

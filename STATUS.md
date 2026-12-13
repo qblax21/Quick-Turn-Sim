@@ -51,6 +51,12 @@ Open bugs and notes:
   the players' default. Not NVIDIA's present layer, not OBS's hook, not the
   game's code. A newer driver is untried. Players who turn vsync off can
   hit it. `bench_check.ps1` saves a stalled run's stacks and repeats it.
+- **Tyre transients tested (D-194).** `tests/tyre_transient.rs` checks
+  every tyre's relaxation length (0.41 to 0.44 m, about 1.3 wheel radii),
+  its change with load and pressure against a measured 225/50 R17, load
+  sensitivity against Milliken and combined slip; two bounds are marked
+  ASSUMPTION (no published data found). Players' notes:
+  `docs/PHYSICS_NOTES.md`.
 - **Shaders baked (D-193).** Exports carry compiled shaders: a fully cold
   first launch of the demo 5.72 to 6.19 s before, 5.41 to 5.55 s after
   (warm 3.35 to 3.57 s; D-190's 7.5 s was an editor run). The demo download
