@@ -6112,3 +6112,74 @@ guess, how the steering and force feedback work (including the open heavy
 rim case from D-191), the surfaces, and a short blurb for the store page.
 The store page's tyre line now points at these tests and the notes, marked
 [measured: D-194]; the README links the notes.
+
+## D-195 VR loading measured: one frame held for a second; now built in slices, longest gap 33 ms
+
+**What was asked:** check whether VR loading drops frames. Measure first;
+only if it does, move loading off the main thread and measure again;
+report either way.
+
+**How it was measured.** No headset is connected here. In VR the main
+thread must hand the runtime a frame every 11.1 ms (90 Hz); a longer gap
+is a dropped frame whatever the headset, so the measure is the gap between
+drawn frames on the main thread. `--startup-bench=PRESET` now records
+those gaps (`godot/scripts/frame_log.gd`) for a second of menu, the load
+and two seconds of driving, and prints the frames a 90 Hz headset would
+have missed and each frame over 16.7 ms with the load steps inside it.
+Desktop at 60 Hz with vsync, Medium, Ridgeline from the source tree unless
+marked.
+
+**Before: yes, it drops frames.** Starting a drive held one frame for 1.02
+to 1.08 s: the world 512 to 524 ms, the cars 41 to 71, audio and effects 80
+to 89, the first warm-up frame 360. That is 91 to 95 frames missed at
+90 Hz, a frozen headset image for a second.
+
+**Why the work stays on the main thread.** The core is a godot-rust object
+with single-threaded storage: calling it from a worker thread would be a
+data race, and Godot's scene tree is not thread-safe either. So the load
+is cut into slices instead: about 4 ms of building per frame
+(`LOAD_SLICE_US`), then a yield. The session is held and keys ignored
+while it loads; a newer load cancels an older one. The one piece of pure
+arithmetic, synthesising the engine-sound loops (about 60 ms), runs on a
+worker thread (`audio.start_paced`): it touches only its own objects until
+it is done.
+
+**Two stalls that were not our code.** Marking the parts of each frame
+(the process signal, the deferred-call flush, the first `_process`, the
+draw) found 160 to 210 ms spent in Godot's deferred calls, twice per load:
+
+- `NoiseTexture2D` makes its first image on the main thread. The ground
+  textures were cached per World, so the drive's world made again every
+  texture the menu backdrop had made. They are now static, shared by every
+  World.
+- The menu backdrop was freed at the start of a load, which freed shaders
+  the new world then compiled again (the 40 ms kerb frames). It is now
+  hidden, and freed in its own slice once the new world is built.
+
+The core's height and surface queries also go in chunks of 1024 points
+(a single call for the terrain grid took about 180 ms on its own).
+
+**After** (3 runs each):
+
+| | longest gap | frames missed at 90 Hz | car on track after engine start |
+| --- | --- | --- | --- |
+| Ridgeline, before | 1020 to 1080 ms | 91 to 95 | 4.4 to 6.2 s |
+| Ridgeline, after | 32.3 to 33.2 ms | 4 to 7 | 6.2 to 6.8 s |
+| Harrow, exported demo (slimmed runtime, baked), after | 49.8 to 54.7 ms | 12 to 14 | 5.5 to 6.2 s |
+| Driving, 2 s after the load | 17.5 to 18.2 ms | 0 | |
+
+- **What it costs:** the load takes about a second longer at 60 Hz, as
+  each slice waits for the next frame. At 90 Hz the frames come sooner, so
+  it should be shorter in a headset (not measured).
+- **What is left:** a few single steps of 25 to 35 ms that are Godot's
+  own work inside one call (making the tree mesh, the first tyre chunk;
+  the frame the finished world turns visible, about 30 ms on Harrow);
+  slicing our loops further does not reach them. That is 1 to 2 frames
+  missed each, which a headset's runtime covers by reprojecting the last
+  frame.
+- **Open:** the menu backdrop is still built in one go about 0.6 s after
+  launch (a 0.8 to 1.0 s frame at engine start), before any drive is
+  loaded. Slicing it needs care, because the core is loading the backdrop
+  track while the player can already press Drive. No headset was tested:
+  these are main-thread gaps, the same on every runtime, but not the
+  compositor's own frame timing.

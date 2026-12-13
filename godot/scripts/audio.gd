@@ -60,7 +60,35 @@ func set_engine(sound: Dictionary, redline_rpm: float) -> void:
 			players[key].play()
 
 
-func _add(key: String, samples: PackedFloat32Array) -> void:
+# The car's engine loops made on a worker thread (D-195: about 60 ms of
+# arithmetic, which froze a VR headset as one frame), then the rest of
+# start() here. Pure arithmetic on its own objects: nothing it touches is
+# shared until the task is done.
+func start_paced(car_info: Dictionary, track_info: Dictionary) -> void:
+	var made = EngineSound.new()
+	var encoded := {}
+	var sound: Dictionary = car_info.get("sound", {})
+	var redline: float = car_info.get("redline_rpm", 7000.0)
+	var task := WorkerThreadPool.add_task(func():
+		made.build(sound, redline)
+		for k in EngineSound.LAYERS:
+			encoded[k] = _encode(made.loops[k]))
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	engine = made
+	for k in EngineSound.LAYERS:
+		var key: String = "eng_" + k
+		if players.has(key):
+			players[key].queue_free()
+			players.erase(key)
+		_add_bytes(key, encoded[k])
+		levels[key] = 0.0
+	electric = car_info.get("electric", false)
+	_start_rest(track_info)
+
+
+static func _encode(samples: PackedFloat32Array) -> PackedByteArray:
 	var peak := 0.0001
 	for v in samples:
 		peak = maxf(peak, absf(v))
@@ -68,6 +96,14 @@ func _add(key: String, samples: PackedFloat32Array) -> void:
 	bytes.resize(samples.size() * 2)
 	for i in range(samples.size()):
 		bytes.encode_s16(i * 2, int(samples[i] / peak * 0.9 * 32767.0))
+	return bytes
+
+
+func _add(key: String, samples: PackedFloat32Array) -> void:
+	_add_bytes(key, _encode(samples))
+
+
+func _add_bytes(key: String, bytes: PackedByteArray) -> void:
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = RATE
@@ -75,7 +111,7 @@ func _add(key: String, samples: PackedFloat32Array) -> void:
 	stream.data = bytes
 	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	stream.loop_begin = 0
-	stream.loop_end = samples.size()
+	stream.loop_end = bytes.size() / 2
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
 	player.volume_db = -80.0
@@ -110,6 +146,10 @@ func _add_thump(rng: RandomNumberGenerator) -> void:
 func start(car_info: Dictionary, track_info: Dictionary) -> void:
 	electric = car_info.get("electric", false)
 	set_engine(car_info.get("sound", {}), car_info.get("redline_rpm", 7000.0))
+	_start_rest(track_info)
+
+
+func _start_rest(track_info: Dictionary) -> void:
 	loose = PackedByteArray()
 	for id in track_info.get("surface_ids", PackedStringArray()):
 		loose.append(1 if id in LOOSE_SURFACES else 0)

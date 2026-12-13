@@ -38,10 +38,10 @@ func build(paths: Dictionary, extent: float, base_y: float) -> void:
 	noise.seed = 172
 	noise.frequency = 0.0021
 	noise.fractal_octaves = 3
-	atlas = _paint_atlas()
+	atlas = await _paint_atlas()
 	var road := _road_samples(paths)
-	var land := _build_land(road, extent, base_y)
-	_build_forest(land, extent, base_y)
+	var land := await _build_land(road, extent, base_y)
+	await _build_forest(land, extent, base_y)
 	print_verbose("scenery: built in %d ms, %d nodes" % [Time.get_ticks_msec() - t0, get_child_count()])
 
 
@@ -88,6 +88,7 @@ func _build_land(road: PackedVector2Array, extent: float, base_y: float) -> Dict
 			dist[j * n + i] = 0.0
 	var diag := STEP * sqrt(2.0)
 	for j in range(n):
+		await get_parent()._tick("scenery")
 		for i in range(n):
 			var k := j * n + i
 			var d := dist[k]
@@ -98,6 +99,7 @@ func _build_land(road: PackedVector2Array, extent: float, base_y: float) -> Dict
 				if i < n - 1: d = minf(d, dist[k - n + 1] + diag)
 			dist[k] = d
 	for j in range(n - 1, -1, -1):
+		await get_parent()._tick("scenery")
 		for i in range(n - 1, -1, -1):
 			var k := j * n + i
 			var d := dist[k]
@@ -110,6 +112,7 @@ func _build_land(road: PackedVector2Array, extent: float, base_y: float) -> Dict
 	var points := PackedVector3Array()
 	points.resize(n * n)
 	for j in range(n):
+		await get_parent()._tick("scenery")
 		for i in range(n):
 			var k := j * n + i
 			var x := -REACH + i * STEP
@@ -122,6 +125,7 @@ func _build_land(road: PackedVector2Array, extent: float, base_y: float) -> Dict
 	colors.resize(n * n)
 	var indices := PackedInt32Array()
 	for j in range(n):
+		await get_parent()._tick("scenery")
 		for i in range(n):
 			var k := j * n + i
 			var w := points[k - 1].y if i > 0 else points[k].y
@@ -168,6 +172,7 @@ func _build_forest(land: Dictionary, extent: float, base_y: float) -> void:
 	var pts: PackedVector3Array = land.points
 	var dist: PackedFloat32Array = land.dist
 	for j in range(n - 1):
+		await get_parent()._tick("scenery")
 		for i in range(n - 1):
 			var k := j * n + i
 			var p := pts[k]
@@ -209,16 +214,16 @@ func _build_forest(land: Dictionary, extent: float, base_y: float) -> void:
 	for key in chunks:
 		all_trees.append_array(chunks[key][0])
 	if all_trees.size() > 0:
-		_multi(card_mesh, card_mat, all_trees, 0.0, 0.0)
+		await _multi(card_mesh, card_mat, all_trees, 0.0, 0.0)
 	# Rocks in one piece too: a few triangles each.
 	var all_rocks: Array = []
 	for key in chunks:
 		all_rocks.append_array(chunks[key][1])
 		var trees: Array = chunks[key][0]
 		if trees.size() > 0:
-			_multi(tree_mesh, tree_mat, trees, 0.0, TREE_NEAR + 40.0)
+			await _multi(tree_mesh, tree_mat, trees, 0.0, TREE_NEAR + 40.0)
 	if all_rocks.size() > 0:
-		_multi(rock_mesh, rock_mat, all_rocks, 0.0, 0.0)
+		await _multi(rock_mesh, rock_mat, all_rocks, 0.0, 0.0)
 
 
 func _multi(mesh: Mesh, mat: Material, xforms: Array, begin: float, end: float) -> void:
@@ -227,6 +232,8 @@ func _multi(mesh: Mesh, mat: Material, xforms: Array, begin: float, end: float) 
 	mm.mesh = mesh
 	mm.instance_count = xforms.size()
 	for i in range(xforms.size()):
+		if (i & 63) == 0:
+			await get_parent()._tick("scenery")
 		mm.set_instance_transform(i, xforms[i])
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = mm
@@ -258,6 +265,7 @@ func _paint_atlas() -> ImageTexture:
 	grain.seed = 7
 	grain.frequency = 0.05
 	for y in range(ATLAS):
+		await get_parent()._tick("scenery")
 		for x in range(ATLAS):
 			var g := 0.5 + 0.5 * grain.get_noise_2d(x * 0.4, y * 3.0)
 			img.set_pixel(x, y, Color(0.30, 0.21, 0.13).lerp(Color(0.20, 0.14, 0.09), g))

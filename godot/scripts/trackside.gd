@@ -48,6 +48,7 @@ func build(owner_world, paths: Dictionary, info: Dictionary) -> void:
 	for path in paths.values():
 		var pts: PackedVector3Array = world._sample_path(path, SAMPLE_M)
 		var n := pts.size()
+		await world._tick("trackside paths")
 		for i in range(n):
 			var before: Vector3 = pts[i] - pts[maxi(i - 1, 0)]
 			var after: Vector3 = pts[mini(i + 1, n - 1)] - pts[i]
@@ -60,11 +61,15 @@ func build(owner_world, paths: Dictionary, info: Dictionary) -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--ts-skip="):
 			skip = arg
+	await world._pace("trackside paths")
 	var grid: Dictionary = sim.relief_grid()
 	if not grid.is_empty() and not info.get("has_terrain", false):
-		if not "ground" in skip: _build_ground(grid, info)
-		if not "tufts" in skip: _build_tufts(grid, info)
-	if not "barrier" in skip: _build_barrier_dressing()
+		if not "ground" in skip: await _build_ground(grid, info)
+		await world._pace("trackside ground")
+		if not "tufts" in skip: await _build_tufts(grid, info)
+		await world._pace("trackside tufts")
+	if not "barrier" in skip: await _build_barrier_dressing()
+	await world._pace("trackside barriers")
 
 
 # Index of the nearest sample to a point.
@@ -104,6 +109,7 @@ func _build_ground(grid: Dictionary, info: Dictionary) -> void:
 	normals.resize(cells * cells)
 	colors.resize(cells * cells)
 	for i in range(cells):
+		await world._tick("trackside ground")
 		for j in range(cells):
 			var k := i * cells + j
 			# Simulation (x, y) is Godot (-z, -x).
@@ -120,6 +126,7 @@ func _build_ground(grid: Dictionary, info: Dictionary) -> void:
 	indices.resize((cells - 1) * (cells - 1) * 6)
 	var w := 0
 	for i in range(cells - 1):
+		await world._tick("trackside")
 		for j in range(cells - 1):
 			var a := i * cells + j
 			indices[w] = a
@@ -196,6 +203,8 @@ func _build_tufts(grid: Dictionary, info: Dictionary) -> void:
 	var grass := -1
 	var ids: Array = info.get("surface_ids", [])
 	for k in range(ids.size()):
+		if (k & 63) == 0:
+			await world._tick("trackside")
 		if ids[k] == "grass":
 			grass = k
 	if grass < 0:
@@ -209,6 +218,7 @@ func _build_tufts(grid: Dictionary, info: Dictionary) -> void:
 	rng.seed = 181
 	var spots := PackedVector3Array()
 	for i in range(cells - 1):
+		await world._tick("trackside")
 		for j in range(cells - 1):
 			var d: float = distance[i * cells + j]
 			if d < 8.0 or d > 36.0:
@@ -221,9 +231,19 @@ func _build_tufts(grid: Dictionary, info: Dictionary) -> void:
 				spots.append(Vector3(-sy, float(height[i * cells + j]), -sx))
 	if spots.is_empty():
 		return
-	var surfaces: PackedInt32Array = sim.surface_indices(spots)
+	# In chunks with a tick between (D-195): one call took 70 ms on Harrow.
+	# Each spot's surface is its own, so the result is the same.
+	var surfaces := PackedInt32Array()
+	var at := 0
+	while at < spots.size():
+		var part: PackedInt32Array = sim.surface_indices(spots.slice(at, at + 1024))
+		surfaces.append_array(part)
+		at += 1024
+		await world._tick("trackside surfaces")
 	var chunks := {}
 	for k in range(spots.size()):
+		if (k & 63) == 0:
+			await world._tick("trackside tufts")
 		if surfaces[k] != grass:
 			continue
 		var p := spots[k]
@@ -233,7 +253,7 @@ func _build_tufts(grid: Dictionary, info: Dictionary) -> void:
 		chunks[key].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.4)), p))
 	var mesh := _tuft_mesh()
 	for key in chunks:
-		_chunk(mesh, chunks[key], TUFT_RANGE_M)
+		await _chunk(mesh, chunks[key], TUFT_RANGE_M)
 
 
 # One MultiMesh of `xforms`, drawn within `range_m` of the camera.
@@ -243,6 +263,8 @@ func _chunk(mesh: Mesh, xforms: Array, range_m: float) -> void:
 	multi.mesh = mesh
 	multi.instance_count = xforms.size()
 	for k in range(xforms.size()):
+		if (k & 255) == 0:
+			await world._tick("trackside chunk")
 		multi.set_instance_transform(k, xforms[k])
 	var instance := MultiMeshInstance3D.new()
 	instance.multimesh = multi
@@ -286,6 +308,8 @@ func _build_barrier_dressing() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 182
 	for i in range(0, ends.size() - 1, 2):
+		if (i & 63) == 0:
+			await world._tick("trackside barriers")
 		var a := ends[i]
 		var b := ends[i + 1]
 		var length := a.distance_to(b)
@@ -326,16 +350,19 @@ func _build_barrier_dressing() -> void:
 		corner_runs.append(run)
 	var mesh := _tyre_mesh(Color(0.07, 0.07, 0.075))
 	for key in tyre_chunks:
-		_chunk(mesh, tyre_chunks[key], TYRE_RANGE_M)
+		await world._tick("trackside tyres")
+		await _chunk(mesh, tyre_chunks[key], TYRE_RANGE_M)
 	var white := _tyre_mesh(Color(0.85, 0.85, 0.83))
 	for key in white_chunks:
-		_chunk(white, white_chunks[key], TYRE_RANGE_M)
+		await world._tick("trackside tyres")
+		await _chunk(white, white_chunks[key], TYRE_RANGE_M)
 	# Posts numbered in the order the corners come along the path.
 	corner_runs.sort_custom(func(x, y): return x[0][2] < y[0][2])
 	var number := 1
 	for r in corner_runs:
 		if r.size() < 4:
 			continue
+		await world._tick("trackside posts")
 		var middle: Array = r[r.size() / 2]
 		_marshal_post(middle[0] + middle[1] * 2.6, middle[1], number)
 		number += 1

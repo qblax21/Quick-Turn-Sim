@@ -28,14 +28,17 @@ const TERRAIN_DROP := 0.08
 # Kerbs are drawn this far above the surface the core gives them, so they
 # never sink into the road or terrain beneath.
 const KERB_LIFT := 0.006
-var grain: NoiseTexture2D
+# Generated textures are shared by every World (static, D-195): a
+# NoiseTexture2D makes its first image on the main thread, 20-200 ms each,
+# and the drive's world used to make again what the menu backdrop had.
+static var grain: NoiseTexture2D
 # Barrier pieces (by index into track_walls) the trackside detail drew as
 # tyre walls (D-181).
 var tyre_pieces := {}
 var ground_plane: MeshInstance3D
 const GROUND_SHADER := preload("res://shaders/ground.gdshader")
-var ground_textures := {}
-var macro_texture: NoiseTexture2D
+static var ground_textures := {}
+static var macro_texture: NoiseTexture2D
 # How each surface looks up close (D-180): the noise for its detail texture,
 # the texture's light and dark (multiplied by the surface colour; 0 to 1), metres per
 # repeat as detail_scale's inverse, and how bumpy and shiny it is. Looks
@@ -180,7 +183,55 @@ func _surface_color(id: String) -> Color:
 	return SURFACE_COLORS.get(id, Color(0.5, 0.5, 0.5))
 
 
+# Loading in slices (D-195): with pace_us set, build() gives the frame back
+# whenever it has run that long, so a VR headset keeps getting frames while
+# the track is made. 0 builds it in one go. pace_mark, if set, is told each
+# step's name (the startup bench's frame log).
+var pace_us := 0
+var pace_mark: Callable
+var _pace_since := 0
+
+
+func _pace(label: String) -> void:
+	if pace_mark.is_valid():
+		pace_mark.call(label)
+	if pace_us > 0 and Time.get_ticks_usec() - _pace_since > pace_us:
+		await get_tree().process_frame
+		_pace_since = Time.get_ticks_usec()
+
+
+# The same inside long loops: yields only when the slice is used up, and
+# names the step only then.
+func _tick(label: String) -> void:
+	if pace_us > 0 and Time.get_ticks_usec() - _pace_since > pace_us:
+		if pace_mark.is_valid():
+			pace_mark.call("%s [script %.0f ms]" % [label, (Time.get_ticks_usec() - _pace_since) / 1000.0])
+		await get_tree().process_frame
+		_pace_since = Time.get_ticks_usec()
+
+
+# Heights from the core in chunks, a tick between them (D-195): one call
+# for the whole terrain grid took about 180 ms. Each point's height is its
+# own, so the result is the same.
+func _heights(points: PackedVector3Array, label: String, surface := false) -> PackedVector3Array:
+	if pace_us <= 0:
+		return sim_ref.surface_heights(points) if surface else sim_ref.ground_heights(points)
+	var out := PackedVector3Array()
+	out.resize(points.size())
+	var k := 0
+	while k < points.size():
+		var n := mini(1024, points.size() - k)
+		var part := points.slice(k, k + n)
+		part = sim_ref.surface_heights(part) if surface else sim_ref.ground_heights(part)
+		for q in range(n):
+			out[k + q] = part[q]
+		k += n
+		await _tick(label)
+	return out
+
+
 func build(sim) -> void:
+	_pace_since = Time.get_ticks_usec()
 	var info: Dictionary = sim.track_info()
 	var extent: float = info.get("ground_half_extent", 200.0)
 
@@ -207,12 +258,16 @@ func build(sim) -> void:
 	for path in sim.track_paths():
 		paths[path.id] = path
 	if has_terrain:
-		surround.position.y = _build_terrain(paths, _surface_color(info.get("default_surface", "tarmac")))
+		await _pace("track data")
+		surround.position.y = await _build_terrain(paths, _surface_color(info.get("default_surface", "tarmac")))
+		await _pace("terrain")
 	elif Scenery.wants(info):
 		# D-174: land and forest beyond the drivable square, for screenshots.
 		var scenery := Scenery.new()
 		add_child(scenery)
-		scenery.build(paths, extent, surround.position.y - 0.02)
+		await _pace("track data")
+		await scenery.build(paths, extent, surround.position.y - 0.02)
+		await _pace("scenery")
 
 	# Regions are stacked slightly above the ground in the order the core
 	# applies them, so later ones draw on top.
@@ -248,12 +303,13 @@ func build(sim) -> void:
 						strip.material_override = _ground_material(color, region.surface)
 						add_child(strip)
 					if has_terrain and region.surface == "tarmac" and region.to - region.from > 150.0:
-						_build_runoff(paths[region.path], region, 7.0, 0.002)
+						await _build_runoff(paths[region.path], region, 7.0, 0.002)
 			"kerb":
 				if paths.has(region.path):
-					_build_kerb(paths[region.path], region)
+					await _build_kerb(paths[region.path], region)
 		layer += 0.004
-	_build_trackside(info, paths, sim.track_regions(), layer + 0.016)
+		await _pace("region " + str(region.kind))
+	await _build_trackside(info, paths, sim.track_regions(), layer + 0.016)
 
 	# Cones.
 	var cone_mesh := CylinderMesh.new()
@@ -286,6 +342,7 @@ func build(sim) -> void:
 		add_child(cone)
 		cone_nodes.append(cone)
 	cone_was_down.resize(cone_nodes.size())
+	await _pace("cones")
 
 	# Timing gates: two posts and a strip on the ground.
 	for gate in sim.track_gates():
@@ -340,15 +397,18 @@ func _build_terrain(paths: Dictionary, color: Color) -> float:
 	var points := PackedVector3Array()
 	points.resize(nx * nz)
 	for j in range(nz):
+		await _tick("terrain")
 		for i in range(nx):
 			points[j * nx + i] = Vector3(lo.x + i * step, 0.0, lo.y + j * step)
-	points = sim_ref.ground_heights(points)
+	points = await _heights(points, "terrain")
 	# Level the edge of the grid out to a plain just below the lowest point.
 	var far := INF
 	for p in points:
 		far = minf(far, p.y)
 	far -= 1.0
 	for k in range(points.size()):
+		if (k & 63) == 0:
+			await _tick("terrain")
 		var p := points[k]
 		var edge := minf(minf(p.x - lo.x, hi.x - p.x), minf(p.z - lo.y, hi.y - p.z))
 		var t := clampf(edge / (margin * 0.6), 0.0, 1.0)
@@ -359,6 +419,7 @@ func _build_terrain(paths: Dictionary, color: Color) -> float:
 	normals.resize(nx * nz)
 	var indices := PackedInt32Array()
 	for j in range(nz):
+		await _tick("terrain")
 		for i in range(nx):
 			var k := j * nx + i
 			var west := points[k - 1].y if i > 0 else points[k].y
@@ -382,6 +443,8 @@ func _build_terrain(paths: Dictionary, color: Color) -> float:
 	var colors := PackedColorArray()
 	colors.resize(points.size())
 	for k in range(points.size()):
+		if (k & 63) == 0:
+			await _tick("terrain")
 		var p := points[k]
 		var slope := 1.0 - normals[k].y
 		colors[k] = _terrain_color(color, p.y, low + 1.0, high, slope * 4.0, patches.get_noise_2d(p.x, p.z) + 0.2)
@@ -515,17 +578,22 @@ func _build_trackside(info: Dictionary, paths: Dictionary, regions: Array, heigh
 			if line:
 				line.material_override = paint
 				add_child(line)
-		_build_boards(paths[region.path], region)
-		_build_rubber(paths[region.path], region, height - 0.006)
-	_build_trees()
+		await _build_boards(paths[region.path], region)
+		await _pace("boards")
+		await _build_rubber(paths[region.path], region, height - 0.006)
+		await _pace("rubber")
+	await _build_trees()
+	await _pace("trees")
 	if Trackside.wanted():
 		var detail := Trackside.new()
 		add_child(detail)
-		detail.build(self, paths, info)
+		await detail.build(self, paths, info)
+		await _pace("trackside detail")
 		# The detail's ground mesh, over the relief, replaces the level plane.
 		if info.get("has_relief", false) and not has_terrain:
 			ground_plane.visible = false
 	_build_walls()
+	await _pace("walls")
 
 
 func _wrap_index(k: int, n: int, closed: bool) -> int:
@@ -571,6 +639,7 @@ func _build_boards(path: Dictionary, region: Dictionary) -> void:
 		if absf(total) < 0.5:
 			continue
 		for distance in [150, 100, 50]:
+			await _tick("boards")
 			if distance > straight_m - 20.0:
 				continue
 			var at := _wrap_index(j - int(distance / step), n, closed)
@@ -656,6 +725,8 @@ func _build_trees() -> void:
 	multi.mesh = _tree_mesh()
 	multi.instance_count = spots.size()
 	for i in range(spots.size()):
+		if (i & 255) == 0:
+			await _tick("trees")
 		var size: float = sizes[i]
 		var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(size, size, size))
 		multi.set_instance_transform(i, Transform3D(basis, spots[i] - Vector3(0.0, 0.3, 0.0)))
@@ -698,6 +769,7 @@ func _relax(q: PackedVector2Array, side: PackedVector2Array, d: PackedFloat32Arr
 	if n < 6:
 		return
 	for pass_index in range(passes):
+		await _tick("rubber line")
 		for i in range(n):
 			if not closed and (i < 2 or i > n - 3):
 				continue
@@ -725,6 +797,8 @@ func _build_rubber(path: Dictionary, region: Dictionary, height: float) -> void:
 	var q := PackedVector2Array()
 	var side := PackedVector2Array()
 	for i in range(n):
+		if (i & 63) == 0:
+			await _tick("rubber")
 		q.append(Vector2(pts[i].x, pts[i].z))
 		var ahead: Vector3 = pts[_wrap_index(i + 1, n, closed)] - pts[_wrap_index(i - 1, n, closed)]
 		side.append(Vector2(-ahead.z, ahead.x).normalized())
@@ -741,6 +815,8 @@ func _build_rubber(path: Dictionary, region: Dictionary, height: float) -> void:
 		var level_d := PackedFloat32Array()
 		level_d.resize(m)
 		for j in range(m):
+			if (j & 63) == 0:
+				await _tick("rubber")
 			if d.is_empty():
 				level_d[j] = 0.0
 			elif j % 2 == 0:
@@ -748,15 +824,19 @@ func _build_rubber(path: Dictionary, region: Dictionary, height: float) -> void:
 			else:
 				var next := posmod(j / 2 + 1, d.size()) if closed else mini(j / 2 + 1, d.size() - 1)
 				level_d[j] = (d[j / 2] + d[next]) * 0.5
-		_relax(level_q, level_side, level_d, limit, closed, 400 / stride)
+		await _relax(level_q, level_side, level_d, limit, closed, 400 / stride)
 		d = level_d
 	# The line, the direction across it and how hard it turns at each point.
 	var line := PackedVector2Array()
 	var across := PackedVector2Array()
 	var bend := PackedFloat32Array()
 	for i in range(n):
+		if (i & 63) == 0:
+			await _tick("rubber")
 		line.append(q[i] + side[i] * d[i])
 	for i in range(n):
+		if (i & 63) == 0:
+			await _tick("rubber")
 		var before := line[i] - line[_wrap_index(i - 1, n, closed)]
 		var after := line[_wrap_index(i + 1, n, closed)] - line[i]
 		var turning := before.length() > 0.1 and after.length() > 0.1
@@ -780,6 +860,8 @@ func _build_rubber(path: Dictionary, region: Dictionary, height: float) -> void:
 	var band_weights := [0.0, 1.0, 0.7, 0.7, 1.0, 0.0]
 	var columns := band_offsets.size()
 	for i in range(first, last + 1):
+		if (i & 63) == 0:
+			await _tick("rubber")
 		# Darker with the trackside detail (D-181): a rubbered-in line.
 		var wear := (0.20 + 0.20 * bend[i]) * rng.randf_range(0.75, 1.0)
 		if Trackside.wanted():
@@ -790,6 +872,8 @@ func _build_rubber(path: Dictionary, region: Dictionary, height: float) -> void:
 			colors.append(Color(0.03, 0.03, 0.03, wear * band_weights[c]))
 	var joins := rows if whole_lap else rows - 1
 	for r in range(joins):
+		if (r & 63) == 0:
+			await _tick("rubber")
 		var a := r * columns
 		var b := ((r + 1) % rows) * columns
 		for c in range(columns - 1):
@@ -798,6 +882,7 @@ func _build_rubber(path: Dictionary, region: Dictionary, height: float) -> void:
 	# and a little off the line, most of them in the corners.
 	var streaks := int(rows * 0.6)
 	for k in range(streaks):
+		await _tick("rubber")
 		var start := rng.randi_range(first, last)
 		if rng.randf() > 0.2 + 0.8 * bend[start]:
 			continue
@@ -821,11 +906,15 @@ func _build_rubber(path: Dictionary, region: Dictionary, height: float) -> void:
 				colors.append(Color(0.02, 0.02, 0.02, dark * fade))
 			made += 1
 		for r in range(made - 1):
+			if (r & 63) == 0:
+				await _tick("rubber")
 			var a := base + r * 2
 			indices.append_array(PackedInt32Array([a, a + 2, a + 1, a + 1, a + 2, a + 3]))
 	if has_terrain:
-		vertices = sim_ref.ground_heights(vertices)
+		vertices = await _heights(vertices, "rubber")
 	for k in range(vertices.size()):
+		if (k & 63) == 0:
+			await _tick("rubber")
 		var v := vertices[k]
 		v.y += height
 		vertices[k] = v
@@ -866,6 +955,7 @@ func _build_kerb(path: Dictionary, region: Dictionary) -> void:
 	var across := [0.0, 0.3, 0.85, 1.0]
 	var points := PackedVector3Array()
 	for i in range(first, last + 1):
+		await _tick("kerb")
 		var ahead: Vector3 = pts[mini(i + 1, n - 1)] - pts[maxi(i - 1, 0)]
 		ahead.y = 0.0
 		ahead = ahead.normalized()
@@ -873,7 +963,7 @@ func _build_kerb(path: Dictionary, region: Dictionary) -> void:
 		var left := Vector3(ahead.z, 0.0, -ahead.x)
 		for f in across:
 			points.append(pts[i] + left * side * (inner + width * f))
-	points = sim_ref.surface_heights(points)
+	points = await _heights(points, "kerb", true)
 	var columns := across.size()
 	var rows := last - first + 1
 	var vertices := PackedVector3Array()
@@ -888,6 +978,7 @@ func _build_kerb(path: Dictionary, region: Dictionary) -> void:
 	wear.frequency = 0.15
 	var plain := painted or "--no-trackside" in OS.get_cmdline_user_args()
 	for r in range(rows - 1):
+		await _tick("kerb")
 		# Blocks two metres long.
 		# A painted line (D-156) is all white; a kerb in two-metre blocks.
 		var color := white if painted or ((first + r) / 2) % 2 != 0 else red
@@ -936,6 +1027,8 @@ func _build_runoff(path: Dictionary, region: Dictionary, reach: float, height: f
 	var points := PackedVector3Array()
 	var rows := 0
 	for i in range(n):
+		if (i & 63) == 0:
+			await _tick("run-off")
 		var s := i * step
 		if s < region.from or s > region.to:
 			continue
@@ -949,12 +1042,14 @@ func _build_runoff(path: Dictionary, region: Dictionary, reach: float, height: f
 	if rows < 2:
 		return
 	if has_terrain:
-		points = sim_ref.ground_heights(points)
+		points = await _heights(points, "run-off")
 	var vertices := PackedVector3Array()
 	var colors := PackedColorArray()
 	var light := Color(0.35, 0.49, 0.24)
 	var dark := Color(0.31, 0.45, 0.21)
 	for r in range(rows - 1):
+		if (r & 63) == 0:
+			await _tick("run-off")
 		# Bands six metres long.
 		var color := light if (r * int(step) / 6) % 2 == 0 else dark
 		for pair in [[0, 1], [2, 3]]:

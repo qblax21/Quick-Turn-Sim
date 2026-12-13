@@ -283,7 +283,7 @@ func _ready() -> void:
 # picture after 40 s, then quit (D-123: checks the meter's layout).
 func _ffb_meter_shot(path: String) -> void:
 	self_testing = true
-	_start_driving("hatch_tern_gt", "ridgeline_circuit", false, false, "fanatec_csl_elite", "", false)
+	await _start_driving("hatch_tern_gt", "ridgeline_circuit", false, false, "fanatec_csl_elite", "", false)
 	sim.set_ai_driver("grip", 0.8)
 	hud.toggle_ffb_meter()
 	await get_tree().create_timer(40.0).timeout
@@ -310,7 +310,7 @@ func _drift_school_shot(path: String) -> void:
 # after 25 s, then quit. No wheel is opened.
 func _tyre_page_shot(path: String) -> void:
 	self_testing = true
-	_start_driving("hatch_tern_gt", "ridgeline_circuit", false, false, "fanatec_csl_elite", "", false)
+	await _start_driving("hatch_tern_gt", "ridgeline_circuit", false, false, "fanatec_csl_elite", "", false)
 	sim.set_ai_driver("grip", 0.9)
 	_toggle_tyre_page()
 	await get_tree().create_timer(25.0).timeout
@@ -423,7 +423,7 @@ func _self_test() -> void:
 		return
 	print("self-test: model %s loaded" % model)
 	self_testing = true
-	_start_driving(cars[0], tracks[0], true, true, presets[0], "", false)
+	await _start_driving(cars[0], tracks[0], true, true, presets[0], "", false)
 	if not sim.is_running():
 		printerr("self-test: session did not start: " + sim.last_error())
 		get_tree().quit(1)
@@ -512,7 +512,7 @@ func _bench_one(preset: String, low_end: bool, limit: float) -> Dictionary:
 	# The computer drives a real drift lap of Harrow (D-122), with no assists,
 	# as a player would have to.
 	settings.values["menu/traction_control"] = false
-	_start_driving("coupe_kestrel_rc", _bench_track(), false, false, sim.list_ids("ffb")[0], "", false)
+	await _start_driving("coupe_kestrel_rc", _bench_track(), false, false, sim.list_ids("ffb")[0], "", false)
 	if not sim.is_running():
 		printerr("render bench: session did not start: " + sim.last_error())
 		return {}
@@ -934,7 +934,15 @@ func _startup_bench(preset: String) -> void:
 	var preset_id: String = settings.get_value("menu/ffb_preset")
 	if preset_id == "":
 		preset_id = sim.list_ids("ffb")[0]
-	_start_driving("hatch_tern_gt", _home_track(), true, true, preset_id, "", false)
+	# Frame gaps (D-195): a second of the menu first, then the load, then two
+	# seconds of driving. (The menu redraws only when something changes, so
+	# its "frames" are few; the load and the driving are what count.)
+	load_log = FrameLog.new()
+	load_log.start()
+	var menu_from := Time.get_ticks_usec()
+	await get_tree().create_timer(1.0).timeout
+	var load_from := Time.get_ticks_usec()
+	await _start_driving("hatch_tern_gt", _home_track(), true, true, preset_id, "", false)
 	if not sim.is_running():
 		printerr("startup bench: session did not start: " + sim.last_error())
 		get_tree().quit(1)
@@ -949,6 +957,15 @@ func _startup_bench(preset: String) -> void:
 	else:
 		await RenderingServer.frame_post_draw
 	var ready_ms := Time.get_ticks_msec()
+	var drive_from := Time.get_ticks_usec()
+	await get_tree().create_timer(2.0).timeout
+	load_log.stop()
+	print("startup bench %s frames, menu: %s" % [preset, load_log.summary_between(menu_from, load_from)])
+	print("startup bench %s frames, loading: %s" % [preset, load_log.summary_between(load_from, drive_from)])
+	print("startup bench %s frames, driving: %s" % [preset, load_log.summary_between(drive_from, 0)])
+	for g in load_log.long_gaps(1000.0 / 90.0 * 1.5):
+		print("startup bench %s long frame: %s" % [preset, g])
+	load_log = null
 	var pm: Dictionary = sim.process_memory()
 	settings.values = kept
 	settings.save()
@@ -968,7 +985,7 @@ func _startup_bench(preset: String) -> void:
 func _track_look(track_id: String) -> void:
 	self_testing = true
 	_close_overlays()
-	_start_driving("coupe_kestrel_rc", track_id, false, false, settings.get_value("menu/ffb_preset"), "", false)
+	await _start_driving("coupe_kestrel_rc", track_id, false, false, settings.get_value("menu/ffb_preset"), "", false)
 	sim.set_ai_driver("drift", 0.9)
 	cockpit_view = false
 	DirAccess.make_dir_recursive_absolute("user://bench")
@@ -990,7 +1007,7 @@ func _battle_check() -> void:
 	settings.set_value("menu/computer_car", 3)
 	sim.battle_reset()
 	_close_overlays()
-	_start_driving("coupe_kestrel_rc", "harrow_drift_park", false, false, settings.get_value("menu/ffb_preset"), "", false)
+	await _start_driving("coupe_kestrel_rc", "harrow_drift_park", false, false, settings.get_value("menu/ffb_preset"), "", false)
 	sim.set_ai_driver("drift", 0.9)
 	var began := Time.get_ticks_msec()
 	var shown := ""
@@ -1022,7 +1039,7 @@ func _battle_check() -> void:
 func _wheel_loss_check() -> void:
 	self_testing = true
 	_close_overlays()
-	_start_driving("hatch_tern_gt", "test_track", true, true, settings.get_value("menu/ffb_preset"), "null", false)
+	await _start_driving("hatch_tern_gt", "test_track", true, true, settings.get_value("menu/ffb_preset"), "null", false)
 	sim.set_ai_driver("grip", 0.8)
 	var ok := true
 	await get_tree().create_timer(4.0).timeout
@@ -1233,7 +1250,7 @@ func _start_championship_event(index: int, car_id: String, pace: float, note: St
 	champ_kind = event.kind
 	champ_pace = pace
 	champ_note = note
-	_start_driving(car_id, event.track, settings.get_value("menu/auto_clutch"), settings.get_value("menu/auto_shift"), settings.get_value("menu/ffb_preset"), device, false)
+	await _start_driving(car_id, event.track, settings.get_value("menu/auto_clutch"), settings.get_value("menu/auto_shift"), settings.get_value("menu/ffb_preset"), device, false)
 
 
 # Ends the championship event once the core has a result: the race is
@@ -1369,6 +1386,28 @@ func _hide_scenery() -> void:
 	if scenery:
 		scenery.queue_free()
 		scenery = null
+	_drop_retired_scenery()
+
+
+# Loading a drive (D-195): the menu backdrop is hidden, not freed, until the
+# new world is built. Freeing it first freed its materials' shaders too, and
+# the new world, made of the same materials, compiled them again: 170-210 ms
+# frames, two of them, at the start of every load.
+var retired_scenery = null
+
+
+func _retire_scenery() -> void:
+	if scenery:
+		scenery.visible = false
+		_drop_retired_scenery()
+		retired_scenery = scenery
+		scenery = null
+
+
+func _drop_retired_scenery() -> void:
+	if retired_scenery:
+		retired_scenery.queue_free()
+		retired_scenery = null
 
 
 # The title camera flies along the track 30 m up and to the side, looking
@@ -1458,7 +1497,7 @@ func _wizard_test_drive(device_id: String, wizard) -> void:
 	if not car in sim.list_ids("cars"):
 		car = sim.list_ids("cars")[0]
 	var preset: String = sim.ffb_config().get("id", sim.list_ids("ffb")[0])
-	_start_driving(car, _home_track(), true, true, preset, device_id, false)
+	await _start_driving(car, _home_track(), true, true, preset, device_id, false)
 	if not sim.is_running():
 		_end_test_drive(true)
 		return
@@ -1621,9 +1660,15 @@ func _clear_session() -> void:
 	telemetry_on = false
 	replay_on = false
 	paused = false
+	# A load still under way stops at its next slice (D-195).
+	load_id += 1
+	if loading:
+		warming = false
+	loading = false
 
 
 func _start_driving(car_id: String, track_id: String, auto_clutch: bool, auto_shift: bool, ffb_preset: String, device_id: String, direct_steering: bool) -> void:
+	_load_mark("start")
 	device_watch.reset()
 	if reader and reader.has_method("reset_session"):
 		reader.reset_session()
@@ -1643,7 +1688,8 @@ func _start_driving(car_id: String, track_id: String, auto_clutch: bool, auto_sh
 		sim.set_engine_damage(settings.get_value("menu/engine_damage"))
 	if sim.has_method("set_alignment_damage"):
 		sim.set_alignment_damage(settings.get_value("menu/alignment_damage"))
-	_hide_scenery()
+	_retire_scenery()
+	_load_mark("cleared")
 	if not sim.start_session(car_id, track_id, auto_clutch, auto_shift, ffb_preset):
 		if menu:
 			menu.show_error(sim.last_error())
@@ -1652,6 +1698,14 @@ func _start_driving(car_id: String, track_id: String, auto_clutch: bool, auto_sh
 			_show_menu()
 		return
 	last_drive = [car_id, track_id, auto_clutch, auto_shift, ffb_preset, device_id, direct_steering]
+	# Loaded in slices from here (D-195): the session is held, and the frames
+	# keep coming while the track and cars are made, so a VR headset does not
+	# freeze for a second. Each await may find a newer load started.
+	load_id += 1
+	var this_load := load_id
+	loading = true
+	warming = true
+	sim.set_paused(true)
 	session_laps = []
 	session_runs_seen = 0
 	session_started_ms = Time.get_ticks_msec()
@@ -1670,9 +1724,24 @@ func _start_driving(car_id: String, track_id: String, auto_clutch: bool, auto_sh
 	cockpit_view = settings.get_value("driving/seat_view")
 	show_ghost = settings.get_value("driving/ghost")
 	map_mode = clampi(settings.get_value("driving/map_mode"), 0, 3)
+	_load_mark("session")
 	world = World.new()
+	world.visible = false
+	world.pace_us = LOAD_SLICE_US
+	if load_log != null:
+		world.pace_mark = _load_mark
 	add_child(world)
-	world.build(sim)
+	await world.build(sim)
+	if this_load != load_id:
+		return
+	world.visible = true
+	_load_mark("world")
+	if not await _load_slice(this_load):
+		return
+	_drop_retired_scenery()
+	_load_mark("backdrop freed")
+	if not await _load_slice(this_load):
+		return
 	var info: Dictionary = sim.car_info()
 	# Gamepad steering limited by speed for this car (D-159).
 	reader.pad_car = info
@@ -1680,18 +1749,35 @@ func _start_driving(car_id: String, track_id: String, auto_clutch: bool, auto_sh
 	car_view = CarView.new()
 	add_child(car_view)
 	car_view.build(info)
+	_load_mark("car")
+	if not await _load_slice(this_load):
+		return
 	ghost_view = CarView.new()
 	add_child(ghost_view)
 	ghost_view.build(info)
 	ghost_view.make_ghost()
+	_load_mark("ghost car")
+	if not await _load_slice(this_load):
+		return
 	_add_computer_car(info)
-	audio.start(info, sim.track_info())
+	_load_mark("cars")
+	if not await _load_slice(this_load):
+		return
+	await audio.start_paced(info, sim.track_info())
+	if this_load != load_id:
+		return
+	_load_mark("audio")
+	if not await _load_slice(this_load):
+		return
 	skid_marks = SkidMarks.new()
 	add_child(skid_marks)
 	skid_marks.setup(info)
 	tyre_smoke = TyreSmoke.new()
 	add_child(tyre_smoke)
 	tyre_smoke.setup(info, settings.get_value("display/smoke"))
+	_load_mark("effects")
+	if not await _load_slice(this_load):
+		return
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(sim)
@@ -1709,6 +1795,8 @@ func _start_driving(car_id: String, track_id: String, auto_clutch: bool, auto_sh
 		if not sim.set_direct_inputs(direct_map):
 			hud.flash(sim.last_error())
 	_check_shifter(auto_clutch)
+	_load_mark("hud, inputs")
+	loading = false
 	_warm_up()
 
 
@@ -1719,6 +1807,30 @@ func _start_driving(car_id: String, track_id: String, auto_clutch: bool, auto_sh
 # compiles nothing new (or WARM_UP_FRAMES), then let go unless the driver
 # paused meanwhile.
 const WARM_UP_FRAMES := 30
+# A session loads in slices of about this much main-thread time a frame
+# (D-195): at 90 Hz a frame is 11.1 ms, and drawing takes some of it.
+const LOAD_SLICE_US := 4000
+var loading := false
+var load_id := 0
+
+
+# Gives the frame back; false if another load (or the end of the session)
+# came meanwhile.
+func _load_slice(this_load: int) -> bool:
+	await get_tree().process_frame
+	return this_load == load_id
+
+
+# Frame gaps while a session loads (D-195), kept only by --startup-bench.
+const FrameLog := preload("res://scripts/frame_log.gd")
+var load_log = null
+
+
+func _load_mark(label: String) -> void:
+	if load_log != null:
+		load_log.mark(label)
+
+
 var warming := false
 var warm_up_report := ""
 
@@ -1733,6 +1845,7 @@ func _warm_up() -> void:
 	for i in WARM_UP_FRAMES:
 		await get_tree().process_frame
 		frames += 1
+		_load_mark("warm-up frame %d" % frames)
 		var now := _pipeline_compiles()
 		if i >= 2 and now == last:
 			break
@@ -1776,6 +1889,8 @@ func _process(delta: float) -> void:
 
 
 func _process_session(delta: float) -> void:
+	if loading:
+		return
 	_update_test_drive()
 	if scenery and not sim.is_running():
 		_fly_scenery(delta)
@@ -1900,7 +2015,7 @@ func _update_camera(car_xform: Transform3D, delta: float) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not event.pressed or event.echo or sim == null or not sim.is_running() or photo_mode:
+	if not event.pressed or event.echo or sim == null or not sim.is_running() or photo_mode or loading:
 		return
 	match event.physical_keycode:
 		KEY_ESCAPE:
@@ -2006,7 +2121,7 @@ var school_panel = null
 
 func _start_drift_school(car_id: String, ffb_preset: String, device_id: String, direct_steering: bool) -> void:
 	sim.battle_reset()
-	_start_driving(car_id, "test_track", false, true, ffb_preset, device_id, direct_steering)
+	await _start_driving(car_id, "test_track", false, true, ffb_preset, device_id, direct_steering)
 	if not sim.is_running():
 		return
 	school_panel = DriftSchool.new()

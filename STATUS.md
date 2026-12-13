@@ -51,6 +51,12 @@ Open bugs and notes:
   the players' default. Not NVIDIA's present layer, not OBS's hook, not the
   game's code. A newer driver is untried. Players who turn vsync off can
   hit it. `bench_check.ps1` saves a stalled run's stacks and repeats it.
+- **Loading no longer freezes VR (D-195).** Starting a drive held one
+  frame for about a second (91 to 95 frames missed at 90 Hz). The load is
+  now built in 4 ms slices on the main thread (the core cannot be called
+  from another thread); longest gap 33 ms on Ridgeline (4 to 7 frames
+  missed), 50 to 55 ms on Harrow in the exported demo. Open: the menu
+  backdrop at launch still takes one long frame; no headset tested.
 - **Tyre transients tested (D-194).** `tests/tyre_transient.rs` checks
   every tyre's relaxation length (0.41 to 0.44 m, about 1.3 wheel radii),
   its change with load and pressure against a measured 225/50 R17, load
