@@ -6205,3 +6205,62 @@ the load waiting for frames. Now:
 - **Open, added:** a drive started the instant the menu appears, before
   the backdrop has made the ground textures, makes them in the load: one
   frame of about 200 ms (236 ms on a screen, measured).
+
+## D-196 Surface texture through the force feedback: kerb rumble, loose ground, smooth tarmac, one Road feel knob
+
+Players' most common complaint about force feedback is that it says
+nothing about the surface. QTS already had three texture channels: road
+detail (the high-passed difference in front tyre load, D-158), extra gain
+on that while on a kerb (D-158) and a rumble on loose ground by surface
+(D-170). The kerb's ridges and its profile did not reach the wheel as
+such, and nothing kept the texture out of the soft clip.
+
+- **Kerb rumble.** A tone at the rate the kerb's ridges pass under the
+  front tyres: speed over a 0.3 m rib pitch (the kerb surface's texture
+  wavelength; judgement), held between 8 and 60 Hz. Below 8 Hz the ridges
+  are single knocks the road detail already carries; above 60 Hz the
+  presets' low-pass and a belt drive pass little. Its strength follows the
+  kerb's profile under each front tyre (`Track::kerb_ridge`: the ramp, the
+  flat top and the end tapers), full at 40 mm (the top of the tracks'
+  club kerbs), with 30 % on a flat painted kerb, and fades in by 10 m/s.
+  `kerb_rumble_nm` 0.35 N.m on the CSL Elite presets, 0.25 on the generic
+  one. Judgement, not tried on a wheel.
+- **Loose ground** keeps D-170's rumble (gravel 1.0, dirt 0.6, grass 0.35
+  of `surface_rumble_nm`). **Tarmac** carries only the road detail from its
+  0.3 mm texture: measured over a Ridgeline lap 0.06 N.m rms against 0.78
+  on the kerbs and 0.16 on the gravel stage.
+- **Road feel** (`road_feel`, 0 to 2, 1 as written): one multiplier on road
+  detail, kerb detail and both rumbles, on the Controls screen and the
+  pause menu's force-feedback page, saved per preset. The drivetrain cues
+  (clutch shudder, gear grind) keep their own sliders. The kerb and
+  loose-surface rumble strengths got sliders of their own too.
+- **Inside the clipping budget.** All texture now lives in the room left
+  under the soft-clip knee: it is limited to the knee less the steering,
+  effects and drift torque, and to the 1 N.m detail ceiling. It can never
+  take the request into the soft clip, so at any road feel it adds no
+  clipping; where the steering is already past the knee there is no
+  texture. The D-191 settling fix is untouched: texture is added after the
+  steering model and the filter, and changes no damping.
+
+**Test.** `tests/ffb_surface_texture.rs` drives a timed lap of Ridgeline
+(both CSL Elite presets) and of the gravel stage (CSL Elite) with the
+computer driver at road feel 0, 1 and 2. The lap's clipped share must stay
+under 2 % and the clipped ticks must be the same at every road feel; the
+kerbs and loose ground must carry texture, kerbs at least 3 times tarmac.
+
+| lap | clipped, road feel 0 / 1 / 2 | texture rms at 1: tarmac / kerb / loose |
+| --- | --- | --- |
+| Ridgeline, CSL Elite | 0.02 / 0.02 / 0.02 % | 0.06 / 0.78 / - N.m |
+| Ridgeline, CSL Elite drift | 0.02 / 0.02 / 0.02 % | 0.06 / 0.78 / - N.m |
+| Gravel stage, CSL Elite | 0.07 / 0.07 / 0.07 % | 0.04 / - / 0.16 N.m |
+
+Without the limit under the knee (the old behaviour) the same laps' clipped
+ticks moved with road feel (71 off on the gravel stage, changed at 2; 17
+off on the drift preset, changed at 1), which the test catches. These
+scripted laps clip little at the presets' gain; the guarantee is the
+structure, not the margin.
+
+**Open:** none of the strengths has been felt on the wheel; the 0.3 m rib
+pitch and 40 mm full-strength height are judgement. At road feel 1 the
+kerb texture already nears the 1 N.m ceiling, so 2 adds about 12 % there
+(it doubles on tarmac).

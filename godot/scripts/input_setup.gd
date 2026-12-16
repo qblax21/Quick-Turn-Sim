@@ -48,10 +48,13 @@ const FFB_SLIDERS := [
 	["damping_nm_s_per_rad", "Damping", 0.0, 0.5, 0.005, "Resists the wheel's speed, calming oscillation on the straights."],
 	["friction_nm", "Friction (N·m)", 0.0, 2.0, 0.01, "A steady drag whichever way you turn, like a heavier steering rack."],
 	["inertia_nm_s2_per_rad", "Inertia", 0.0, 0.05, 0.001, "Makes the rim feel heavier to start and stop turning."],
+	["road_feel", "Road feel", 0.0, 2.0, 0.05, "One knob for all surface texture: kerb rumble, gravel and dirt, and the fine grain of tarmac. 1 is the preset; it never pushes the wheel into clipping."],
 	["road_detail_gain_nm_per_n", "Road detail", 0.0, 0.003, 0.0001, "How much of the road surface's small bumps reach your hands."],
 	["kerb_gain_nm_per_n", "Kerb detail", 0.0, 0.01, 0.0001, "How hard kerbs and rumble strips rattle the wheel."],
 	["clutch_shudder_nm", "Clutch shudder (N·m)", 0.0, 1.0, 0.05, "A shake while the clutch slips at pull-away."],
 	["gear_grind_nm", "Gear grind (N·m)", 0.0, 1.0, 0.05, "A buzz when a gear is forced in without the clutch."],
+	["kerb_rumble_nm", "Kerb rumble (N·m)", 0.0, 1.0, 0.05, "The buzz of a kerb's ridges, faster the faster you go and stronger the higher up the kerb you are."],
+	["surface_rumble_nm", "Gravel and dirt rumble (N·m)", 0.0, 1.0, 0.05, "The rattle of stones and rough ground under the front tyres."],
 ]
 
 var sim

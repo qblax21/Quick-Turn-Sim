@@ -42,3 +42,5 @@ limit_lightening = { value = 0.35, source = "D-166: a third lighter past the pea
 limit_slip_start_rad = { value = 0.12, source = "D-166: about 7 degrees, near the peak of the placeholder tyres' lateral force (tyre rig, D-165)", confidence = "placeholder" }
 limit_slip_range_rad = { value = 0.10, source = "D-166: full lightening about 6 degrees further on", confidence = "placeholder" }
 surface_rumble_nm = { value = 0.3, source = "D-170: a loose surface's rumble at full strength, about 5 % of the base; judgement, not tried on a wheel", confidence = "placeholder" }
+kerb_rumble_nm = { value = 0.35, source = "D-196: rumble on top of a raised kerb at full strength, a little above the loose-surface rumble so a kerb reads through gravel-level vibration; judgement, not tried on a wheel", confidence = "placeholder" }
+road_feel = { value = 1.0, source = "D-196: the Road feel slider, 0 to 2; 1 is the preset's texture as written. Texture is held under the soft-clip knee at any setting", confidence = "placeholder" }

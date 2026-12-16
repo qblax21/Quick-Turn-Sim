@@ -1548,6 +1548,12 @@ impl Track {
         self.legacy_kerbs = legacy;
     }
 
+    /// Height of a raised kerb above the road under a point, m: its
+    /// profile across the width and its end tapers (D-196). Zero off a kerb.
+    pub fn kerb_ridge(&self, x: f64, y: f64) -> f64 {
+        self.surface_detail(x, y).1
+    }
+
     /// Surface index, ridge height and the slope of the kerb under a point
     /// (height gradient in world x and y, averaged over a tire's width).
     fn surface_detail(&self, x: f64, y: f64) -> (u16, f64, [f64; 2]) {

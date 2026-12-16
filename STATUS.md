@@ -59,6 +59,13 @@ Open bugs and notes:
   missed), 50 to 55 ms on Harrow in the exported demo. Open: the menu
   backdrop at launch still takes one long frame, a drive started the
   instant the menu shows one of about 200 ms; no headset tested.
+- **Surface texture through the wheel (D-196).** Kerb rumble at the rate
+  the ridges pass, stronger higher up the kerb's profile; rumble on gravel,
+  dirt and grass; tarmac carries only its fine road detail. One Road feel
+  slider (0 to 2) on the CSL Elite presets scales it all. Texture sits
+  under the soft-clip knee, so a lap clips the same at every road feel
+  (0.02 % Ridgeline, 0.07 % gravel stage; `tests/ffb_surface_texture.rs`).
+  Not felt on the wheel yet.
 - **Tyre transients tested (D-194).** `tests/tyre_transient.rs` checks
   every tyre's relaxation length (0.41 to 0.44 m, about 1.3 wheel radii),
   its change with load and pressure against a measured 225/50 R17, load

@@ -135,6 +135,24 @@ pub struct FfbConfig {
     /// (D-170); each surface's `ffb_rumble` sets its share. Zero is off.
     #[serde(default)]
     pub surface_rumble_nm: f64,
+    /// Kerb rumble at full strength, N·m at the wheel (D-196): a tone at
+    /// the rate the kerb's ribs pass under the tyres, scaled by how high up
+    /// the kerb's profile they are. Zero is off.
+    #[serde(default)]
+    pub kerb_rumble_nm: f64,
+    /// Road feel (D-196): one multiplier on all surface texture (road
+    /// detail, kerb detail, kerb and loose-surface rumble), 0 to
+    /// [`MAX_ROAD_FEEL`]. 1 is the preset as written. The texture is held
+    /// under the soft-clip knee whatever this is, so it never adds clipping.
+    #[serde(default = "default_road_feel")]
+    pub road_feel: f64,
+}
+
+/// Largest road-feel multiplier.
+pub const MAX_ROAD_FEEL: f64 = 2.0;
+
+fn default_road_feel() -> f64 {
+    1.0
 }
 
 fn default_limit_slip() -> f64 {
@@ -159,6 +177,10 @@ pub const GRIND_HZ: [f64; 2] = [37.0, 53.0];
 /// The surface rumble's two tones, Hz (D-170): stones under the tyres,
 /// felt as a coarse buzz; judgement, not measured.
 pub const RUMBLE_HZ: [f64; 2] = [23.0, 41.0];
+/// Range of the kerb rumble's tone, Hz (D-196): below it the ribs are
+/// single knocks the road detail already carries; above it a belt-driven
+/// base passes little and the 60 Hz low-pass of the presets would sit.
+pub const KERB_RUMBLE_HZ: (f64, f64) = (8.0, 60.0);
 
 impl FfbConfig {
     /// Checks that values are inside the ranges the pipeline assumes.
@@ -202,6 +224,14 @@ impl FfbConfig {
         non_negative("detail_limit_nm", self.detail_limit_nm)?;
         non_negative("clutch_shudder_nm", self.clutch_shudder_nm)?;
         non_negative("gear_grind_nm", self.gear_grind_nm)?;
+        non_negative("surface_rumble_nm", self.surface_rumble_nm)?;
+        non_negative("kerb_rumble_nm", self.kerb_rumble_nm)?;
+        if !(0.0..=MAX_ROAD_FEEL).contains(&self.road_feel) {
+            return Err(format!(
+                "road_feel must be between 0 and {MAX_ROAD_FEEL}, got {}",
+                self.road_feel
+            ));
+        }
         non_negative("soft_lock_full_deg", self.soft_lock_full_deg)?;
         non_negative(
             "soft_lock_damping_nm_s_per_rad",
@@ -246,6 +276,13 @@ pub struct FfbInput {
     /// Rumble of the surface under the front tyres, 0 to 1, already
     /// scaled up from rest with speed (D-170).
     pub surface_rumble: f64,
+    /// Kerb rumble under the front tyres, 0 to 1 (D-196): the share on a
+    /// kerb, weighted by how high up its profile each tyre is, and scaled
+    /// up from rest with speed.
+    pub kerb_rumble: f64,
+    /// Rate the kerb's ribs pass under the tyres, Hz: speed over the
+    /// kerb's rib pitch. Held inside [`KERB_RUMBLE_HZ`].
+    pub kerb_rumble_hz: f64,
 }
 
 /// Every stage of the pipeline for one tick.
@@ -359,6 +396,7 @@ pub struct FfbPipeline {
     detail_hp: f64,
     shudder_phase: f64,
     rumble_phase: [f64; 2],
+    kerb_phase: f64,
     grind_phase: [f64; 2],
 }
 
@@ -380,6 +418,7 @@ impl FfbPipeline {
             detail_hp: 0.0,
             shudder_phase: 0.0,
             rumble_phase: [0.0; 2],
+            kerb_phase: 0.0,
             grind_phase: [0.0; 2],
         })
     }
@@ -409,6 +448,7 @@ impl FfbPipeline {
         self.detail_hp = 0.0;
         self.shudder_phase = 0.0;
         self.rumble_phase = [0.0; 2];
+        self.kerb_phase = 0.0;
         self.grind_phase = [0.0; 2];
     }
 
@@ -513,11 +553,24 @@ impl FfbPipeline {
             * finite01(input.surface_rumble)
             * 0.5
             * ((tau * self.rumble_phase[0]).sin() + (tau * self.rumble_phase[1]).sin());
-        let road = self.detail_hp * c.road_detail_gain_nm_per_n;
-        let kerb =
-            self.detail_hp * (detail_gain - c.road_detail_gain_nm_per_n) + shudder + grind + rumble;
-        let detail = (self.detail_hp * detail_gain + shudder + grind + rumble)
-            .clamp(-c.detail_limit_nm, c.detail_limit_nm);
+        // Kerb rumble (D-196): a tone at the rib rate, by profile height.
+        let kerb_hz = if input.kerb_rumble_hz.is_finite() {
+            input
+                .kerb_rumble_hz
+                .clamp(KERB_RUMBLE_HZ.0, KERB_RUMBLE_HZ.1)
+        } else {
+            KERB_RUMBLE_HZ.0
+        };
+        self.kerb_phase = (self.kerb_phase + kerb_hz * dt).fract();
+        let kerb_tone =
+            c.kerb_rumble_nm * finite01(input.kerb_rumble) * (tau * self.kerb_phase).sin();
+        // Surface texture, by the road-feel multiplier (D-196).
+        let feel = c.road_feel.clamp(0.0, MAX_ROAD_FEEL);
+        let road = self.detail_hp * c.road_detail_gain_nm_per_n * feel;
+        let kerb_texture =
+            (self.detail_hp * (detail_gain - c.road_detail_gain_nm_per_n) + kerb_tone + rumble)
+                * feel;
+        let kerb = kerb_texture + shudder + grind;
 
         // Counter-steer pull in a slide (D-166), ramped in past the start.
         let slip = if input.rear_axle_slip_rad.is_finite() {
@@ -533,6 +586,18 @@ impl FfbPipeline {
         };
         let drift = (c.drift_counter_nm_per_rad * past * ramp).min(c.drift_counter_max_nm.max(0.0))
             * slip.signum();
+
+        // The texture lives in the room left under the soft-clip knee
+        // (D-196): it never takes the request past the knee, so whatever
+        // road feel is set it adds no clipping. Cues from the drivetrain
+        // keep the whole detail ceiling, as before.
+        let base = filtered + effects + drift;
+        let room = (c.soft_clip_knee * c.device_max_torque_nm - base.abs())
+            .max(0.0)
+            .min(c.detail_limit_nm);
+        let texture = (road + kerb_texture).clamp(-room, room);
+        let detail = (texture + shudder + grind).clamp(-c.detail_limit_nm, c.detail_limit_nm);
+
         let requested = (filtered + effects + detail + drift) / c.device_max_torque_nm;
         let clipped_level = soft_clip(requested, c.soft_clip_knee);
         let output = apply_min_force(clipped_level, c.min_force);
@@ -615,6 +680,8 @@ pub fn test_config() -> FfbConfig {
         limit_slip_start_rad: 0.12,
         limit_slip_range_rad: 0.12,
         surface_rumble_nm: 0.0,
+        kerb_rumble_nm: 0.0,
+        road_feel: 1.0,
     }
 }
 
@@ -1013,6 +1080,8 @@ mod tests {
             rear_axle_slip_rad: f64::NAN,
             front_slip_rad: f64::INFINITY,
             surface_rumble: f64::NAN,
+            kerb_rumble: f64::INFINITY,
+            kerb_rumble_hz: f64::NAN,
         });
         assert!(s.output.is_finite() && s.output == 0.0);
         let mut cfg = test_config();

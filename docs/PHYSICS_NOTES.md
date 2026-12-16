@@ -97,6 +97,13 @@ exact values do.
 - **Clipping is shown, not hidden.** When the force asks for more than your
   wheel can give, it is clipped. A meter shows how often that happens,
   and one key sets the gain.
+- **You feel the surface.** Kerbs buzz at the rate their ridges pass
+  under the tyres, so faster as you go faster, and harder the higher up the
+  kerb you ride. Gravel, dirt and grass rattle; tarmac is smooth apart from
+  its fine grain. One Road feel slider turns all of it up or down. It only
+  uses the force your wheel has left before clipping, so turning it up
+  never makes the wheel clip more. The strengths are our judgement and
+  have not yet been tuned on a real wheel.
 
 ## Grip on other surfaces
 

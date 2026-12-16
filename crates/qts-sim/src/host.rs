@@ -651,7 +651,51 @@ pub fn ffb_input(session: &Session, device_angle_rad: Option<f64>) -> FfbInput {
                 })
                 .sum::<f64>()
             * (out.speed / 5.0).clamp(0.0, 1.0),
+        kerb_rumble: kerb_rumble(session),
+        kerb_rumble_hz: out.speed / KERB_RIB_PITCH_M,
     }
+}
+
+/// Spacing of a kerb's ribs, m (D-196): the kerb surface's texture
+/// wavelength. Club kerbs are ridged across at a few tenths of a metre;
+/// judgement, not measured.
+pub const KERB_RIB_PITCH_M: f64 = 0.3;
+
+/// Kerb height at which the rumble is at full strength, m (D-196): the top
+/// of the club-circuit kerbs of the tracks (25 to 50 mm, D-156). A flat
+/// painted kerb still has ridged paint: it rumbles at [`KERB_FLAT_SHARE`].
+pub const KERB_FULL_HEIGHT_M: f64 = 0.04;
+
+/// Share of the kerb rumble on a kerb with no height (D-196); judgement.
+pub const KERB_FLAT_SHARE: f64 = 0.3;
+
+/// Kerb rumble under the front tyres, 0 to 1 (D-196): for each front tyre
+/// on a kerb surface, how high up the kerb's profile it sits, with the
+/// flat share as a floor; averaged over the two, and faded in from rest by
+/// 10 m/s, below which the ribs are single knocks the road detail carries.
+pub fn kerb_rumble(session: &Session) -> f64 {
+    let car = session.car();
+    let out = car.output();
+    let track = session.track();
+    let surfaces = track.surfaces();
+    let st = &car.state;
+    let share = (0..2)
+        .map(|i| {
+            let w = &out.wheels[i];
+            let on_kerb = surfaces
+                .get(usize::from(w.surface_index))
+                .is_some_and(|s| s.id == "kerb");
+            if !on_kerb {
+                return 0.0;
+            }
+            let [x, y, z] = w.center_body;
+            let c = st.pos + st.rot.rotate(qts_core::math::Vec3::new(x, y, z));
+            let up = (track.kerb_ridge(c.x, c.y) / KERB_FULL_HEIGHT_M).clamp(0.0, 1.0);
+            KERB_FLAT_SHARE + (1.0 - KERB_FLAT_SHARE) * up
+        })
+        .sum::<f64>()
+        * 0.5;
+    share * (out.speed / 10.0).clamp(0.0, 1.0)
 }
 
 /// Slip of the rear axle, rad (D-166): the direction its centre moves

@@ -2152,6 +2152,9 @@ impl SimBridge {
             "min_force" => c.min_force,
             "clutch_shudder_nm" => c.clutch_shudder_nm,
             "gear_grind_nm" => c.gear_grind_nm,
+            "surface_rumble_nm" => c.surface_rumble_nm,
+            "kerb_rumble_nm" => c.kerb_rumble_nm,
+            "road_feel" => c.road_feel,
         }
     }
 
@@ -2181,6 +2184,9 @@ impl SimBridge {
             "min_force" => c.min_force = value,
             "clutch_shudder_nm" => c.clutch_shudder_nm = value,
             "gear_grind_nm" => c.gear_grind_nm = value,
+            "surface_rumble_nm" => c.surface_rumble_nm = value,
+            "kerb_rumble_nm" => c.kerb_rumble_nm = value,
+            "road_feel" => c.road_feel = value,
             other => {
                 self.last_error = format!("unknown force-feedback setting `{other}`");
                 return false;
