@@ -6264,3 +6264,62 @@ structure, not the margin.
 pitch and 40 mm full-strength height are judgement. At road feel 1 the
 kerb texture already nears the 1 N.m ceiling, so 2 adds about 12 % there
 (it doubles on tarmac).
+
+## D-197: A drift setup sheet for the Kestrel RC (FC RX-7)
+
+The Kestrel RC (based on the 1987 RX-7 Turbo II, D-111) gets a drift setup
+sheet in the garage ("Drift sheet" button): front and rear camber, caster,
+front and rear toe, Ackermann, differential mode, preload and ramps, tyre
+pressures, springs and dampers, each limited to what real FC drift builds
+run, plus seven presets over the safe drift baseline (D-127). The sheet is
+data, `data/setups/drift_sheet/coupe_kestrel_rc.toml`; every range cites
+its source, and `DriftSheet::check` refuses a range that is outside the
+full garage's, misses the car's own value or has no source. The sources
+and ranges are listed in `docs/SETUP.md` ("Drift setup sheet").
+
+Two settings are new to the garage for this: caster (2 to 9 deg; the
+mechanical trail scales with tan of the caster, so steering weight follows)
+and Ackermann (0 to 100 % of the geometry's). The Ackermann range on the
+sheet, 0 to 60 %, is an **ASSUMPTION** from aftermarket angle kits (Turner
+E36 kit 29 to 60 % of stock; Wisefab's article): no FC kit publishes one.
+Rear dampers' upper limit is an **ASSUMPTION** too (no FC damper figures in
+N.s/m are published; the spring range needs 0.87 to 1.22 times the car's
+damping to keep the same share of critical).
+
+**How "steady drift angle" is measured.** A car in a steady drift on a
+given circle at a given speed is held there by the rear wheels' spin over
+the road (their slip ratio): it is the driver's input in the steady-drift
+equations (Hindiyeh and Gerdes 2014, ASME JDSMC 136(5)), and it grows with
+the angle. A drift at fixed throttle is not steady: open loop the angle
+wandered 10 to 63 deg, which is why drivers, and the computer drift driver,
+work the throttle. So `tests/drift_sheet.rs` holds 25 deg on a 20 m flat
+tarmac circle at 36 km/h (second gear, steering and throttle laws as the
+computer drift driver's, left foot on the brake for the speed) and compares
+the rear slip ratio each preset needs with the baseline's: a preset that
+holds 25 deg on less spin would sit at more angle on the baseline's spin.
+The baseline held at 20 and 30 deg gives the slope (0.033 slip ratio per
+degree; 0.61, 0.76 and 0.94 at 20, 25 and 30 deg).
+
+| preset | expected | steady angle on the baseline's rear spin |
+| --- | --- | --- |
+| Street coilovers 8k/6k (as built) | same | +0.00 deg |
+| Drift coilovers 10k/8k | same | -0.01 deg |
+| Front-biased 12k/5k | less | -0.11 deg |
+| Loose rear: 275 kPa | more | +0.23 deg |
+| Planted rear: 180 kPa | less | -0.25 deg |
+| Clutch-pack 2-way, light | same | +0.01 deg |
+| Rear camber -2.0 | less | -0.11 deg |
+
+Every run held 25.06 to 25.07 deg, 35.9 km/h and a 20.6 m radius. The run
+is deterministic, so a change under 0.05 deg (half the smallest real one)
+counts as none. Two presets first expected "more" and "less" and measured
+none, and the model is right: 10k/8k moves the front's share of spring
+stiffness only from 57 to 56 %, and a clutch-pack 2-way locks under drift
+power just as the locked diff does (it differs on entry and lift-off,
+which a steady drift does not test). Both now expect "same", with the
+reason in their notes.
+
+**Open:** the steady-state effects are small, a quarter of a degree at
+most; a driver notices these changes more in transitions and on entry,
+which this test does not cover. No FC-specific Ackermann or damper figures
+were found.

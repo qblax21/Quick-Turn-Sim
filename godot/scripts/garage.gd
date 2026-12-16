@@ -20,6 +20,10 @@ var saved_names: PackedStringArray
 var status: Label
 var summary: Label
 var sheet_dialog: FileDialog
+# The drift setup sheet (D-197): narrower, sourced ranges and presets, for
+# cars that have one. `drift` shows it in place of the full garage.
+var drift_sheet := {}
+var drift := false
 
 
 func setup(bridge, store, car: String, track: String) -> void:
@@ -31,7 +35,26 @@ func setup(bridge, store, car: String, track: String) -> void:
 
 func _ready() -> void:
 	layer = 20
-	items = sim.setup_items(car_id)
+	drift_sheet = sim.drift_sheet(car_id)
+	_build()
+
+
+# Rebuilds the screen in the other mode, keeping the values being edited.
+func _toggle_drift() -> void:
+	var kept := values.duplicate()
+	drift = not drift
+	for child in get_children():
+		child.queue_free()
+	sliders = {}
+	readouts = {}
+	summary = null
+	_build()
+	_apply_values(kept)
+	status.text = "Drift sheet: every range is what real drift builds of this car's reference model run; the source is under each slider. Presets start from the safe drift baseline." if drift else "Full garage."
+
+
+func _build() -> void:
+	items = drift_sheet["items"] if drift and drift_sheet.has("items") else sim.setup_items(car_id)
 	var shade := ColorRect.new()
 	shade.color = Color(0.03, 0.05, 0.08, 1.0)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -110,6 +133,29 @@ func _ready() -> void:
 		safe.tooltip_text = "A forgiving drift setup to return to; the drift coach compares a spin's setup against it."
 		safe.pressed.connect(_on_safe_baseline)
 		top.add_child(safe)
+	if drift_sheet.has("items"):
+		var sheet_button := Button.new()
+		sheet_button.text = "Full garage" if drift else "Drift sheet"
+		sheet_button.tooltip_text = "The drift setup sheet: camber, caster, toe, Ackermann, differential, pressures, springs and dampers in the ranges real drift builds of this car run, with presets."
+		sheet_button.pressed.connect(_toggle_drift)
+		top.add_child(sheet_button)
+	if drift:
+		# Presets (D-197), each over the safe drift baseline, with which way
+		# it moves the drift angle (checked by tests/drift_sheet.rs).
+		var row := HFlowContainer.new()
+		row.add_theme_constant_override("h_separation", 8)
+		outer.add_child(row)
+		var label := Label.new()
+		label.text = "Drift presets:"
+		row.add_child(label)
+		for preset in drift_sheet.get("presets", []):
+			var b := Button.new()
+			b.text = preset.name
+			b.tooltip_text = "%s: %s. %s" % [preset.group, preset.expect, preset.note]
+			b.pressed.connect(func() -> void:
+				_apply_values(preset["values"])
+				status.text = "%s (%s): %s." % [preset.name, preset.expect, preset.note])
+			row.add_child(b)
 
 	# D-175: the car's base setups, and a setup as a short code to share,
 	# on a row of their own.
@@ -302,6 +348,11 @@ func _apply_values(new_values: Dictionary) -> void:
 		if new_values.has(item.key):
 			values[item.key] = v
 		_show(item.key)
+	# Keys this view does not show (the drift sheet is a part of the
+	# garage) are kept, not dropped.
+	for key in new_values:
+		if not values.has(key) and _item(key).is_empty():
+			values[key] = new_values[key]
 
 
 func _on_pick(index: int) -> void:

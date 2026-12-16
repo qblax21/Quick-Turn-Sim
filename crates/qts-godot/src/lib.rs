@@ -2399,6 +2399,80 @@ impl SimBridge {
         }
     }
 
+    /// The car's drift setup sheet (D-197): `items` (as `setup_items`, with
+    /// the sheet's ranges and the range's source as `effect`) and `presets`
+    /// (`name`, `group`, `expect`, `note` and the full `values`, the preset
+    /// over the safe drift baseline). Empty for a car without a sheet, or
+    /// with `last_error` set if the sheet does not check out.
+    #[func]
+    fn drift_sheet(&mut self, car_id: GString) -> VarDictionary {
+        let car_id = car_id.to_string();
+        let Some(root) = self.root() else {
+            return VarDictionary::new();
+        };
+        let loaded = root.load_car(&car_id).and_then(|c| {
+            let car = c.value;
+            root.load_tire(&car.tire_front).and_then(|f| {
+                root.load_tire(&car.tire_rear)
+                    .map(|r| (car, f.value, r.value))
+            })
+        });
+        let result = loaded
+            .map_err(|e| e.to_string())
+            .and_then(|(car, front, rear)| {
+                let Some(sheet) = qts_sim::drift_sheet::DriftSheet::load(root.path(), &car_id)?
+                else {
+                    return Ok(None);
+                };
+                sheet.check(&car, &front, &rear)?;
+                let base =
+                    qts_sim::setup::safe_drift_baseline(root.path(), &car_id)?.unwrap_or_default();
+                Ok(Some((sheet.garage_items(&car, &front, &rear), sheet, base)))
+            });
+        match result {
+            Ok(Some((items, sheet, base))) => {
+                let mut out_items = Array::<VarDictionary>::new();
+                for (item, source) in items {
+                    out_items.push(&vd! {
+                        "key" => gstr(&item.key),
+                        "group" => gstr(item.group),
+                        "effect" => gstr(&format!(
+                            "{}. Range: {source}",
+                            qts_sim::setup::setup_effect(&item.key)
+                        )),
+                        "label" => gstr(&item.label),
+                        "unit" => gstr(item.unit),
+                        "min" => item.min,
+                        "max" => item.max,
+                        "step" => item.step,
+                        "default" => item.default,
+                    });
+                }
+                let mut presets = Array::<VarDictionary>::new();
+                for p in &sheet.presets {
+                    let mut d = setup_to_dict(&sheet.preset_setup(&base, p));
+                    d.set("group", &gstr(&p.group));
+                    d.set("note", &gstr(&p.note));
+                    d.set(
+                        "expect",
+                        match p.expect {
+                            qts_sim::drift_sheet::Expect::More => "more angle",
+                            qts_sim::drift_sheet::Expect::Less => "less angle",
+                            qts_sim::drift_sheet::Expect::Same => "same angle",
+                        },
+                    );
+                    presets.push(&d);
+                }
+                vd! { "items" => out_items, "presets" => presets }
+            }
+            Ok(None) => VarDictionary::new(),
+            Err(e) => {
+                self.last_error = e;
+                VarDictionary::new()
+            }
+        }
+    }
+
     /// The car's safe drift baseline (D-127) as `name` and `values`, or an
     /// empty dictionary when the car has none.
     #[func]

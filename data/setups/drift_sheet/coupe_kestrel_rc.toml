@@ -1,0 +1,194 @@
+# SPDX-License-Identifier: CC-BY-4.0
+# Drift setup sheet for the Kestrel RC (D-197). The Kestrel is fictional;
+# its reference car is the second-generation rotary coupe (FC, 1986 to 1992)
+# named in docs/VALIDATION_SOURCES.md. Each range is what real FC drift
+# builds, or the parts sold for them, run, with its source; where nothing
+# FC-specific was found the range says ASSUMPTION and why. Every range
+# must sit inside the garage's own (crates/qts-sim/src/setup.rs); the
+# drift sheet is a narrower view, not new physics. Sources in full:
+# docs/SETUP.md, "Drift setup sheet".
+#
+# Toe in mm per side is turned into degrees across the 205/55 R16's
+# 631 mm outside diameter: 1 mm = 0.091 degrees.
+
+car = "coupe_kestrel_rc"
+baseline = "safe_drift"
+
+[[item]]
+key = "front.camber_deg"
+min = -4.0
+max = -1.5
+step = 0.1
+source = "FDF Mantis angle kit for the FC: camber optimised -3 to -6 (fiperformance.com listing), cut at the garage's -4 (strut top mounts); -1.5 front run on an FC street-drift car (Rotary Car Club forum)"
+
+[[item]]
+key = "rear.camber_deg"
+min = -2.0
+max = 0.0
+step = 0.1
+source = "FC factory rear range -2 to -0.3 (HPAcademy's RX-7 worked example); drift advice keeps rear camber near zero for drive grip (MotoIQ, Basic Drift Chassis Setup part 3)"
+
+[[item]]
+key = "front.caster_deg"
+min = 4.0
+max = 7.25
+step = 0.25
+source = "Wisefab's FD RX-7 lock kit is set to 4 +/- 0.3 deg (usa.wisefab.com); HPAcademy's RX-7 example runs 6 to 7.25 deg; an FC driver running about 6 (Rotary Car Club forum)"
+
+[[item]]
+key = "front.toe_deg"
+min = -0.05
+max = 0.10
+step = 0.01
+source = "HPAcademy's RX-7 example: 0.5 mm out to 1.1 mm in per side (-0.05 to +0.10 deg); Wisefab's kit is set at zero"
+
+[[item]]
+key = "rear.toe_deg"
+min = 0.0
+max = 0.13
+step = 0.01
+source = "FC factory rear range up to 1.4 mm in per side, +0.13 deg (HPAcademy); never toe-out at the rear on a drift car (MotoIQ)"
+
+[[item]]
+key = "steering.ackermann_pct"
+min = 0.0
+max = 60.0
+step = 5.0
+source = "ASSUMPTION for the FC: FDF's FC Mantis kit has adjustable Ackermann but publishes no range; Wisefab kits tune toward positive or negative Ackermann (zero = parallel); Turner's E36 angle kit spans 29 to 60 % of stock. Read as share of ideal Ackermann"
+
+[[item]]
+key = "diff.mode"
+min = 1.0
+max = 2.0
+step = 1.0
+source = "drift FCs run a clutch-pack 2-way (Tomei, KAAZ, Cusco list FC units) or a locked (welded or spool) differential; an open differential is not a drift build"
+
+[[item]]
+key = "diff.preload_nm"
+min = 39.0
+max = 177.0
+step = 1.0
+source = "Cusco Type RS 2-way initial torque 4 to 6 kgf.m (Cusco's GR86/BRZ sheet; the car's own 39 N.m, D-107) to Tomei Technical Trax 2-way for the FC3S, 15 to 18 kgf.m (177 N.m; vividracing.com listing)"
+
+[[item]]
+key = "diff.power_ramp_deg"
+min = 30.0
+max = 60.0
+step = 5.0
+source = "Drexler clutch units are sold with 30 to 60 deg ramps (D-107); 2-way drift units lock hard on power"
+
+[[item]]
+key = "diff.coast_ramp_deg"
+min = 30.0
+max = 60.0
+step = 5.0
+source = "as the power ramp: a 2-way locks on coast too (D-107)"
+
+[[item]]
+key = "front.pressure_kpa"
+min = 170.0
+max = 275.0
+step = 5.0
+source = "25 to 40 psi: Tire Rack's starting range for a front-engined rear-drive car's tyres is 30 to 40 psi; drifters start near 27.5 psi (my350z.com drift forum)"
+
+[[item]]
+key = "rear.pressure_kpa"
+min = 170.0
+max = 275.0
+step = 5.0
+source = "as the front; more rear pressure gives the rear away (Tire Rack's handling chart, read the other way round)"
+
+[[item]]
+key = "front.spring_n_per_mm"
+min = 78.5
+max = 117.7
+step = 0.1
+source = "8 to 12 kgf/mm: Silver's NEOMAX FC3S coilovers come with 8k front (urotuning.com listing); 12k front on a 350Z drift setup (SLR Speed)"
+
+[[item]]
+key = "rear.spring_n_per_mm"
+min = 49.0
+max = 78.5
+step = 0.1
+source = "5 to 8 kgf/mm: Silver's FC3S kit 6k rear; 5k on a 350Z and 8k on an E36 drift setup (SLR Speed)"
+
+[[item]]
+key = "front.bump_n_s_per_m"
+min = 2650.0
+max = 5310.0
+step = 10.0
+source = "ASSUMPTION: no FC damper figures in N.s/m are published. The car's own (0.35 of critical) scaled with the square root of the spring range above, 0.87 to 1.22 times, then widened to 0.75 to 1.5 times for the clicks of an adjustable damper"
+
+[[item]]
+key = "front.rebound_n_s_per_m"
+min = 4550.0
+max = 9110.0
+step = 10.0
+source = "ASSUMPTION: as front bump, from the car's own 0.6 of critical"
+
+[[item]]
+key = "rear.bump_n_s_per_m"
+min = 2540.0
+max = 5090.0
+step = 10.0
+source = "ASSUMPTION: as front bump"
+
+[[item]]
+key = "rear.rebound_n_s_per_m"
+min = 4360.0
+max = 8720.0
+step = 10.0
+source = "ASSUMPTION: as front bump"
+
+# Presets. Each is applied over the baseline (the safe drift setup) and
+# says which way it should move the steady drift angle on the test circle
+# (crates/qts-sim/tests/drift_sheet.rs): "more" or "less" angle.
+
+[[preset]]
+name = "Street coilovers 8k/6k"
+group = "Springs and dampers"
+expect = "same"
+note = "the car as built: Silver's FC3S default rates, dampers at 0.35 / 0.6 of critical"
+values = { "front.spring_n_per_mm" = 78.5, "rear.spring_n_per_mm" = 58.8, "front.bump_n_s_per_m" = 3540.0, "front.rebound_n_s_per_m" = 6070.0, "rear.bump_n_s_per_m" = 3390.0, "rear.rebound_n_s_per_m" = 5810.0 }
+
+[[preset]]
+name = "Drift coilovers 10k/8k"
+group = "Springs and dampers"
+expect = "same"
+note = "stiffer at both ends (an E36-style drift setup, SLR Speed), dampers kept at the same share of critical: the front's share of the spring stiffness barely moves (57 to 56 %), so the steady angle stays; it answers quicker in transitions"
+values = { "front.spring_n_per_mm" = 98.1, "rear.spring_n_per_mm" = 78.5, "front.bump_n_s_per_m" = 3960.0, "front.rebound_n_s_per_m" = 6790.0, "rear.bump_n_s_per_m" = 3920.0, "rear.rebound_n_s_per_m" = 6710.0 }
+
+[[preset]]
+name = "Front-biased 12k/5k"
+group = "Springs and dampers"
+expect = "less"
+note = "stiff front, soft rear (a 350Z-style drift setup, SLR Speed): the rear carries less of the roll and grips more"
+values = { "front.spring_n_per_mm" = 117.7, "rear.spring_n_per_mm" = 49.0, "front.bump_n_s_per_m" = 4340.0, "front.rebound_n_s_per_m" = 7440.0, "rear.bump_n_s_per_m" = 3100.0, "rear.rebound_n_s_per_m" = 5310.0 }
+
+[[preset]]
+name = "Loose rear: 275 kPa"
+group = "Tyre pressures"
+expect = "more"
+note = "40 psi rear, the top of the range: a smaller, stiffer contact patch gives the rear away"
+values = { "rear.pressure_kpa" = 275.0 }
+
+[[preset]]
+name = "Planted rear: 180 kPa"
+group = "Tyre pressures"
+expect = "less"
+note = "26 psi rear: a softer, longer contact patch grips more"
+values = { "rear.pressure_kpa" = 180.0 }
+
+[[preset]]
+name = "Clutch-pack 2-way, light"
+group = "Differential"
+expect = "same"
+note = "a clutch-pack 2-way at the Cusco end, 39 N.m preload and 45 deg ramps, in place of the locked differential: under drift power the ramps lock it like the locked diff, so the steady angle stays; it lets the rears differ on entry and off the throttle"
+values = { "diff.mode" = 1.0, "diff.preload_nm" = 39.0, "diff.power_ramp_deg" = 45.0, "diff.coast_ramp_deg" = 45.0 }
+
+[[preset]]
+name = "Rear camber -2.0"
+group = "Alignment"
+expect = "less"
+note = "the FC's factory limit: more rear camber gives more side grip in the slide at the cost of drive"
+values = { "rear.camber_deg" = -2.0 }

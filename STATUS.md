@@ -59,6 +59,12 @@ Open bugs and notes:
   missed), 50 to 55 ms on Harrow in the exported demo. Open: the menu
   backdrop at launch still takes one long frame, a drive started the
   instant the menu shows one of about 200 ms; no headset tested.
+- **Drift setup sheet for the Kestrel RC (D-197).** A "Drift sheet" view in
+  the garage: camber, caster, toe, Ackermann, diff, pressures, springs and
+  dampers limited to sourced FC drift-build ranges (docs/SETUP.md), and
+  seven presets. `tests/drift_sheet.rs` checks each preset moves the steady
+  drift angle the way it says (held on a 20 m circle at 36 km/h, compared
+  through rear wheelspin). Effects are small, up to a quarter degree.
 - **Surface texture through the wheel (D-196).** Kerb rumble at the rate
   the ridges pass, stronger higher up the kerb's profile; rumble on gravel,
   dirt and grass; tarmac carries only its fine road detail. One Road feel

@@ -14,6 +14,7 @@
 //! ([`Setup::to_text`]) and a replay is rebuilt with it.
 
 use crate::session::SessionAssets;
+use qts_core::math::fm;
 use qts_core::snapshot::fnv1a64;
 use qts_tire::TireParams;
 use qts_vehicle::params::{DifferentialKind, DrivetrainParams};
@@ -129,6 +130,29 @@ pub fn setup_items(
             a.static_toe_rad.to_degrees(),
         );
     }
+    // Caster and Ackermann (D-197): angle kits and adjustable knuckles set
+    // both; the model always had them, the garage now offers them.
+    let st = &car.steering;
+    push(
+        "front.caster_deg",
+        "Alignment",
+        "Front caster",
+        "deg",
+        2.0,
+        9.0,
+        0.25,
+        st.caster_rad.to_degrees(),
+    );
+    push(
+        "steering.ackermann_pct",
+        "Alignment",
+        "Ackermann (0 = parallel steer)",
+        "%",
+        0.0,
+        100.0,
+        5.0,
+        100.0 * st.ackermann_fraction,
+    );
     for (axle, name, a) in [
         ("front", "Front", &car.suspension.front),
         ("rear", "Rear", &car.suspension.rear),
@@ -321,6 +345,12 @@ pub fn setup_effect(key: &str) -> &'static str {
             "more front toe-out (lower) = quicker turn-in, twitchier on the straight"
         }
         "rear.toe_deg" => "more rear toe-in = more stable, less rotation",
+        "front.caster_deg" => {
+            "more caster = heavier steering that self-centres harder, more camber at lock"
+        }
+        "steering.ackermann_pct" => {
+            "more Ackermann = smoother angle changes, more scrub and less speed at full lock"
+        }
         "front.spring_n_per_mm" => "stiffer front springs = less front grip, more understeer",
         "rear.spring_n_per_mm" => "stiffer rear springs = less rear grip, more rotation",
         "front.bump_n_s_per_m" => "more front bump = quicker weight transfer to the front on entry",
@@ -530,6 +560,21 @@ impl Setup {
             if let Some(v) = get(&format!("{axle}.arb_n_per_mm")) {
                 a.anti_roll_bar_n_per_m = v * 1000.0;
             }
+        }
+        if let Some(v) = get("front.caster_deg") {
+            // The mechanical trail follows the caster: trail is the wheel
+            // radius times tan(caster) less the kingpin offset, so scale it
+            // by the change in tan(caster).
+            let st = &mut car.steering;
+            let new = v.to_radians();
+            let (t0, t1) = (fm::tan(st.caster_rad), fm::tan(new));
+            if t0.abs() > 1e-6 {
+                st.mechanical_trail_m *= t1 / t0;
+            }
+            st.caster_rad = new;
+        }
+        if let Some(v) = get("steering.ackermann_pct") {
+            car.steering.ackermann_fraction = v / 100.0;
         }
         if let Some(v) = get("brake_bias_pct") {
             let b = &mut car.brakes;
