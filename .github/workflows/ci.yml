@@ -211,6 +211,15 @@ jobs:
           $out | Write-Host
           if (-not ($out -match 'vr menu: PASS')) { exit 1 }
 
+      # The performance overlay's 1 % low and the Shift+F6 report (D-198).
+      - name: Performance report check
+        shell: pwsh
+        run: |
+          $godot = (Get-ChildItem "$env:RUNNER_TEMP\godot" -Recurse -Filter "*_console.exe" | Select-Object -First 1).FullName
+          $out = & $godot --headless --path godot --script res://tests/perf_report.gd 2>&1
+          $out | Write-Host
+          if (-not ($out -match 'perf report: PASS')) { exit 1 }
+
       # What ships (D-163): the 20 biggest files, nothing from out/ or the
       # store kit, and the zip within 5 % of the last release.
       - name: Export audit

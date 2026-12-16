@@ -163,7 +163,8 @@ wheel setup** first: assign and calibrate the axes, choose the wheel under
 | Force-feedback tuning meter | F4 |
 | While the meter shows: gain down, up / minimum force down, up | [ ] / ; ' |
 | Log the force feedback for the next full lap | F5 |
-| Frame time and physics step overlay | F6 |
+| Performance overlay (frame times, 1% low, CPU/GPU, physics, RAM/VRAM) | F6 |
+| Save a 60 s performance report to the save folder's `perf` | Shift+F6 |
 | Coach: last lap corner by corner against the best | F7 |
 | Drift judging: last lap corner by corner (drift tracks) | F9 |
 | Starter (engine stalled: clutch down first) | I |

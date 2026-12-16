@@ -447,6 +447,7 @@ func _self_test() -> void:
 # The render bench (D-117, D-122, D-125). Started with
 #   -- --render-bench=Low|High|all [--bench-low-end] [--bench-seconds=N]
 #      [--bench-3d-height=N] [--bench-cap=N] [--bench-soak] [--bench-vsync] [--bench-track=ID]
+#      [--bench-overlay]
 # The computer drives the Kestrel RC round Harrow from a standing start,
 # sliding through the judged zones, seen from the chase camera with vsync
 # and the frame cap off. Frame times are recorded from 5 s in until the lap
@@ -530,6 +531,10 @@ func _bench_one(preset: String, low_end: bool, limit: float) -> Dictionary:
 	sim.set_ai_driver("drift", 0.9)
 	while warming:
 		await get_tree().process_frame
+	# --bench-overlay runs with the performance overlay up (D-198), to
+	# measure what it costs.
+	var overlay_on := "--bench-overlay" in OS.get_cmdline_user_args()
+	hud.perf_overlay.visible = overlay_on
 	var rid := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(rid, true)
 	var frames := PackedFloat32Array()
@@ -695,6 +700,12 @@ func _bench_one(preset: String, low_end: bool, limit: float) -> Dictionary:
 	}
 	proc_timing = false
 	r.merge(_spike_report(rec, count))
+	if overlay_on:
+		r["overlay_cost_ms"] = "%.3f ms a frame (its own script work, smoothed); overlay 1%% low %.1f ms" % [hud.perf_overlay.cost_us / 1000.0, hud.perf_overlay.low_ms()]
+		print("render bench: overlay costs %.3f ms a frame" % (hud.perf_overlay.cost_us / 1000.0))
+		# And the Shift+F6 report, as a player would save it.
+		_save_perf_report()
+		hud.perf_overlay.visible = false
 	r["mem_sample_ms"] = "worst %.2f ms, mean %.2f ms over %d samples" % [mem_cost[0], mem_cost[1] / maxf(mem_cost[2], 1), mem_cost[2]]
 	print("render bench %s memory sampling: %s" % [preset, r.mem_sample_ms])
 	for line in r.spikes:
@@ -1184,6 +1195,8 @@ func _write_bench_results(results: Array, low_end: bool) -> String:
 		lines.append("1%% low     causes of its %d frames: %s" % [maxi(r.frames / 100, 1), r.spike_causes])
 		lines.append("medians     %s" % r.spike_medians)
 		lines.append("mem sample  %s (the bench's own, twice a second)" % r.mem_sample_ms)
+		if r.has("overlay_cost_ms"):
+			lines.append("overlay     %s (D-198)" % r.overlay_cost_ms)
 		for sl in r.spikes:
 			lines.append("  spike     %s" % sl)
 		lines.append("RAM       working set peak %.0f MB, %.0f MB at the end; Godot's own allocations peak %.0f MB" % [r.ram_peak_mb, r.ram_mb, r.godot_static_mb])
@@ -2086,7 +2099,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_F11:
 			_toggle_tyre_page()
 		KEY_F6:
-			hud.toggle_perf_overlay()
+			if Input.is_key_pressed(KEY_SHIFT):
+				_save_perf_report()
+			else:
+				hud.toggle_perf_overlay()
 		KEY_F7:
 			hud.toggle_coach()
 		KEY_F9:
@@ -2223,6 +2239,21 @@ func _apply_peak_gain() -> void:
 
 # Photo mode: the session is paused while it is open and resumes after,
 # unless it was paused already.
+# Shift+F6 (D-198): the last 60 s of frame times, spikes, settings and
+# hardware, to the save folder's perf/.
+func _save_perf_report() -> void:
+	var extra := {
+		"car": sim.car_info().get("name", ""),
+		"track": sim.track_info().get("name", ""),
+		"vr": vr != null,
+		"demo": OS.has_feature("demo"),
+	}
+	var path: String = hud.perf_overlay.save_report(settings.values, extra)
+	hud.flash(("Performance report saved: " + path) if path != "" else "Performance report not saved", 4.0)
+	if path != "":
+		print("perf report: ", path)
+
+
 func _open_photo_mode() -> void:
 	if photo_mode:
 		return

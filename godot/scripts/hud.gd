@@ -51,6 +51,8 @@ var sim_ref
 
 func setup(sim) -> void:
 	sim_ref = sim
+	if perf_overlay != null:
+		perf_overlay.setup(sim)
 	var info: Dictionary = sim.track_info()
 	surface_names = info.get("surface_names", PackedStringArray())
 	surface_tuned = info.get("surface_tuned", PackedByteArray())
@@ -178,6 +180,7 @@ func _ready() -> void:
 	perf_overlay.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 12)
 	perf_overlay.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	perf_overlay.visible = false
+	perf_overlay.setup(sim_ref)
 	add_child(perf_overlay)
 
 

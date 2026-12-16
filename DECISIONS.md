@@ -6323,3 +6323,41 @@ reason in their notes.
 most; a driver notices these changes more in transitions and on entry,
 which this test does not cover. No FC-specific Ackermann or damper figures
 were found.
+
+## D-198: Performance overlay and a saved performance report
+
+F6 shows a performance overlay (top centre): a graph of the last 120
+frame times against 60/90/120 Hz lines; the frame time, the worst in the
+last second and the 1 % low over the last 10 s; Godot's own render CPU and
+GPU time for the frame; the physics step (mean and worst, tick rate);
+process RAM and dedicated video memory (read twice a second, the D-192
+reading); and the overlay's own cost. Shift+F6 saves a report to the save
+folder's `perf/`: a summary (mean, median, 99th percentile, 1 % and 0.1 %
+lows, worst), every spike (over twice the median and over 20 ms) with its
+time, hardware (OS, CPU, GPU, API, RAM, screen and window), the physics
+step, the session (car, track, VR, demo), every setting, and all frame
+times of the last 60 s. Frames are recorded even while the overlay is
+hidden, so the report always covers the last minute. The demo has both
+(its export leaves out only tests and car assets).
+
+**Cost.** The 1 % low comes from a histogram of 0.1 ms bins kept as frames
+enter and leave the 10 s window, not a sort; the text is laid out four
+times a second; memory is read twice a second; Godot's render timers run
+only while the overlay is shown. The render bench measures the cost with
+`--bench-overlay` (the overlay times its own work every frame and smooths
+it): 0.020 ms a frame on High and 0.023 ms on Low at 1600x900 (RTX 3060,
+Ryzen 5 5600X), under the 0.1 ms budget. With and without it, High's mean
+frame was 3.90 and 3.96 ms and the GPU time 3.29 ms both: within the
+run-to-run spread. A memory read costs about 0.15 ms on its frame (the
+bench's own sampling, D-192), twice a second.
+
+**Test.** `godot/tests/perf_report.gd` (headless, in CI) feeds the overlay
+more frames than its ring holds, then a minute with 2 % slow frames and
+one 80 ms spike: the 1 % low must be the slow frames' 20 ms, and the saved
+report must have every section, the one spike, the settings and every
+frame of the minute. The bench run with `--bench-overlay` also saves a
+report the way Shift+F6 does.
+
+**Open:** the render CPU figure is Godot's measure of its own render
+thread work, not the whole frame; GPU time needs a driver that supports
+timestamp queries (it reads 0 otherwise).

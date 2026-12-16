@@ -59,6 +59,11 @@ Open bugs and notes:
   missed), 50 to 55 ms on Harrow in the exported demo. Open: the menu
   backdrop at launch still takes one long frame, a drive started the
   instant the menu shows one of about 200 ms; no headset tested.
+- **Performance overlay and report (D-198).** F6: frame-time graph, 1 %
+  low, render CPU and GPU time, physics step, RAM and VRAM; 0.02 ms a frame
+  measured. Shift+F6 saves a 60 s report (frame times, spikes, settings,
+  hardware) to the save folder's `perf/`. In the demo too;
+  `tests/perf_report.gd` checks it in CI.
 - **Drift setup sheet for the Kestrel RC (D-197).** A "Drift sheet" view in
   the garage: camber, caster, toe, Ackermann, diff, pressures, springs and
   dampers limited to sourced FC drift-build ranges (docs/SETUP.md), and
