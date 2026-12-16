@@ -6403,3 +6403,39 @@ Three faults showed in the first renders and are fixed:
 **Open:** capsule art, logo, tags, price, date and the Steamworks steps are
 the owner's (checklist). System requirements need a run on a real low-end
 PC before the page goes live.
+
+## D-200: The demo is a free test drive of every car on every track
+
+The demo was a slice: two cars on Harrow and Brackenfold Hill (D-146,
+D-190). It now ships every car and track, still single-player only: time
+trial and drift school, no computer car and no championship (D-190). Its
+saves stay apart from the full game's: the "demo" feature gives it its own
+user folder, "Quick Turn Sim Demo" (project.godot); a perf report saved by
+the packaged demo went to `AppData\Roaming\Quick Turn Sim Demo\perf` and
+says `demo = true`. The drive menu says, at the top, that it is a test
+drive and that saves are kept apart.
+
+**Size.** The limit was the demo's size then plus 10 %: 31.7 MB x 1.1 =
+34.9 MB zipped. Shipping the other car and tracks as they were made it
+35.9 MB. Each car's pack carried the whole baked shader cache (85 files,
+3.9 MB) because every car export preset had the shader baker on (D-193);
+the game pack carries the same 85 files, same names and sizes, and is
+always loaded first. The car presets now bake nothing.
+
+| build (CI's slimmed template) | download (zip) | installed |
+| --- | --- | --- |
+| demo before (D-195): 2 cars, 2 tracks | 31.7 MB | 66.5 MB |
+| demo, every car and track, car packs as before | 35.9 MB | 71.2 MB |
+| demo, every car and track (this) | 25.4 MB | 59.6 MB |
+| full game before (D-195) | 35.9 MB | 71.1 MB |
+| full game (this) | 25.4 MB | 59.6 MB |
+
+Car packs went from 4.5 to 4.7 MB to 0.7 to 0.9 MB. The packaged demo was
+run on the render bench (High, 1600x900) with each car (`--bench-car`,
+new): 12 or 13 pipelines compiled in the warm-up before driving and none
+while driving, the same as with the old baked car packs swapped in (13 and
+13). So the shaders still come from the game's cache.
+
+**Open:** the demo and the full game now differ only in the computer car,
+the championship and the donate link; whether the demo should keep every
+track once the game has many is a later choice.

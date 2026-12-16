@@ -13,7 +13,7 @@
 # should be shipped.
 
 #
-# -Demo builds the demo slice (D-115): two cars, two tracks, the first-run
+# -Demo builds the demo (D-115, D-200): every car and track, the first-run
 # wizard, the library from the stripped "dist" profile and the "Windows
 # Demo" export preset. It zips the folder and prints the download and
 # install sizes (as it does for the full game). With -CheckBudget it fails if the parts this project
@@ -41,10 +41,11 @@ param(
     [string]$PackCache = ""
 )
 
-# The demo slice: a drift car and a road car on Harrow and Brackenfold Hill
-# (D-146); no circuit since D-190.
-$demoCars = @("coupe_kestrel_rc", "hatch_tern_gt")
-$demoTracks = @("harrow_drift_park", "brackenfold_hill")
+# The demo (D-200): a free test drive of every car on every track, in time
+# trial and drift school. Before, a slice of two cars on two tracks (D-146,
+# D-190). Empty lists mean every car and track in data/.
+$demoCars = @()
+$demoTracks = @()
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -153,7 +154,7 @@ if (-not (Test-Path (Join-Path $dist "$name.pck"))) {
 # Each car's model is its own pack in packs/ (D-152), loaded by main.gd at
 # start: a change to one car or to the game's code leaves the rest of the
 # build byte for byte as it was, so a Steam update stays small.
-$packCars = if ($Demo) { $demoCars } else {
+$packCars = if ($Demo -and $demoCars.Count -gt 0) { $demoCars } else {
     Get-ChildItem (Join-Path $project "assets/cars") -Filter *.glb | ForEach-Object { $_.BaseName }
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $dist "packs") | Out-Null
@@ -189,6 +190,7 @@ if ($Demo) {
     # Only the demo's cars and tracks; the validation targets are for tests.
     Remove-Item -Recurse -Force -Confirm:$false (Join-Path $dist "data/validation")
     foreach ($pair in @(@("cars", $demoCars), @("tracks", $demoTracks))) {
+        if ($pair[1].Count -eq 0) { continue }
         Get-ChildItem (Join-Path $dist "data/$($pair[0])") -Filter *.toml |
             Where-Object { $pair[1] -notcontains $_.BaseName } |
             Remove-Item -Force -Confirm:$false

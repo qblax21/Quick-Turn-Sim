@@ -23,12 +23,19 @@ volume, the starting view, seat height, the ghost and the track map.
 
 **Drive** leads to car and track selection:
 
-- Cars: Tern GT, a front-drive hot hatch with a six-speed manual (also with
-  a limited-slip differential), and Halden E4, a dual-motor electric sedan.
+- The demo is a free test drive of the whole game (D-200): every car on
+  every track, in single-player time trial and drift school. It has no
+  computer-driven car and no championship, and its laps, settings and
+  replays are kept in their own save folder ("Quick Turn Sim Demo"), apart
+  from the full game's. The menu says so at the top.
+- Cars: Kestrel RC, a rear-drive rotary coupe set up for drifting; Tern GT,
+  a front-drive hot hatch with a six-speed manual (also with a limited-slip
+  differential); and Halden E4, a dual-motor electric sedan.
 - Tracks: Ridgeline Circuit (2.85 km, 38 m of elevation, banked corners,
-  kerbs, barriers), Lot Autocross (a 412 m cone course), Quarry Road Stage
-  (gravel turning to tarmac) and the Proving Ground (strip, skidpad, kerb
-  strip, gravel patch).
+  kerbs, barriers), Harrow Drift Park and Brackenfold Hill (judged drift
+  zones), Lot Autocross (a 412 m cone course), Quarry Road Stage (gravel
+  turning to tarmac) and the Proving Ground (strip, skidpad, kerb strip,
+  gravel patch).
 - Automatic clutch, automatic gears and traction control can each be
   switched off. The force-feedback preset and wheel are chosen here.
 - **Garage...** opens the car's setup for that track: tire pressures,

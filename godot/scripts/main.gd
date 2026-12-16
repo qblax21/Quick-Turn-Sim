@@ -447,6 +447,7 @@ func _self_test() -> void:
 # The render bench (D-117, D-122, D-125). Started with
 #   -- --render-bench=Low|High|all [--bench-low-end] [--bench-seconds=N]
 #      [--bench-3d-height=N] [--bench-cap=N] [--bench-soak] [--bench-vsync] [--bench-track=ID]
+#      [--bench-car=ID]
 #      [--bench-overlay]
 # The computer drives the Kestrel RC round Harrow from a standing start,
 # sliding through the judged zones, seen from the chase camera with vsync
@@ -499,6 +500,15 @@ func _bench_track() -> String:
 	return "harrow_drift_park"
 
 
+# --bench-car=ID drives that car instead of the Kestrel RC (D-200), to check
+# each car's pack loads its shaders from the game's cache.
+func _bench_car() -> String:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--bench-car="):
+			return arg.get_slice("=", 1)
+	return "coupe_kestrel_rc"
+
+
 func _bench_one(preset: String, low_end: bool, limit: float) -> Dictionary:
 	settings.apply_graphics_preset(preset)
 	# --bench-vsync keeps vsync on, as players have it by default (D-138).
@@ -513,7 +523,7 @@ func _bench_one(preset: String, low_end: bool, limit: float) -> Dictionary:
 	# The computer drives a real drift lap of Harrow (D-122), with no assists,
 	# as a player would have to.
 	settings.values["menu/traction_control"] = false
-	await _start_driving("coupe_kestrel_rc", _bench_track(), false, false, sim.list_ids("ffb")[0], "", false)
+	await _start_driving(_bench_car(), _bench_track(), false, false, sim.list_ids("ffb")[0], "", false)
 	if not sim.is_running():
 		printerr("render bench: session did not start: " + sim.last_error())
 		return {}

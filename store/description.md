@@ -47,7 +47,7 @@ pressure; how their force builds up and how braking takes away cornering
 grip are tested on every build against published tyre measurements
 (D-194). Every replay re-simulates exactly from your inputs.
 
-**Small and quick.** A 36 MB download (D-195), on track about 3 seconds
+**Small and quick.** A 26 MB download (D-200), on track about 3 seconds
 after launch, and a performance overlay and report built in (F6, D-198).
 
 **Try before you buy.** The free demo lets you test-drive every car on

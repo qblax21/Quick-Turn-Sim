@@ -29,5 +29,5 @@ full.
 | Recommended memory | **estimate** | Twice the minimum, for High and VR |
 | Minimum graphics | **estimate** (D-148) | The RTX 3060 held to 405 MHz with integrated-GPU memory bandwidth ran Very Low at 248 fps; a UHD 620 has about a seventh of its shader throughput, so about 35 to 50 fps |
 | Recommended graphics | **estimate** (D-148) | The same card as a GTX 1050 Ti stand-in ran Medium at 1080p at 90 fps (1 % low 69); the real card has about 0.7 of its shader throughput and half its bandwidth, so about 50 to 65 fps |
-| Storage | **measured** install, line rounded up | 71.1 MB installed (D-195) |
+| Storage | **measured** install, line rounded up | 59.6 MB installed (D-200) |
 | OS | **estimate** | Only Windows 11 has run on hardware; the Windows demo also runs under Wine on Linux (D-141, CI) |

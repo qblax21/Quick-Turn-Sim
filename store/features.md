@@ -30,5 +30,5 @@ or measured.
   GPU and memory; one key saves a 60 s report (D-198).
 - **VR** (OpenXR), with loading that keeps the headset smooth (D-195).
 - **Four cars, six tracks**, all original and fictional.
-- **Small**: a 36 MB download, 71 MB installed (D-195).
+- **Small**: a 26 MB download, 60 MB installed (D-200).
 - **Free demo** with every car on every track in time trial (D-200).

@@ -59,6 +59,10 @@ Open bugs and notes:
   missed), 50 to 55 ms on Harrow in the exported demo. Open: the menu
   backdrop at launch still takes one long frame, a drive started the
   instant the menu shows one of about 200 ms; no headset tested.
+- **Demo: free test drive of every car on every track (D-200).** Time
+  trial and drift school, saves in their own folder. The car packs no
+  longer repeat the game's shader cache, so the demo and the full game are
+  each 25.4 MB zipped (were 31.7 and 35.9 MB).
 - **Steam Coming Soon kit (D-199).** `store/`: short description, About
   text, features, system requirements from D-187/D-192 (each line measured
   or estimate), five photo-mode screenshots, a 38 s trailer from the

@@ -55,6 +55,13 @@ func _ready() -> void:
 	title.text = "Choose car and track"
 	title.add_theme_font_size_override("font_size", 28)
 	box.add_child(title)
+	# The demo (D-200): a free test drive of every car on every track.
+	if OS.has_feature("demo"):
+		var demo_note := Label.new()
+		demo_note.text = "Demo: test-drive every car on every track in time trial. Your laps, settings and replays are kept apart from the full game's."
+		demo_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		demo_note.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+		box.add_child(demo_note)
 
 	car_ids = sim.list_ids("cars")
 	car_list = _add_choice(box, "Car", car_ids, "cars")

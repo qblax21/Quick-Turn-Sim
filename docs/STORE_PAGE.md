@@ -15,10 +15,10 @@ text never says "realistic" or "accurate".
 
 > A physics-first driving sim you buy once. Grip laps and judged drifting
 > on fictional cars and tracks, a 1000 Hz simulation, force feedback from
-> the tyre forces, and a 36 MB download. No subscription, no paid
+> the tyre forces, and a 26 MB download. No subscription, no paid
 > DLC: every update is free.
 
-(234 characters. "A 36 MB download": the full game zips to 35.9 MB and the demo to 31.7 MB, about 10 MB of each the baked shaders (D-193) [measured: D-195, `tools\package.ps1 -Ship` and `-Demo` with CI's current slimmed runtime; Steam's own compression will differ somewhat].)
+(234 characters. "A 26 MB download": the full game and the demo each zip to 25.4 MB, the baked shaders once in the game pack, not again in each car's (D-200) [measured: D-200, `tools\package.ps1 -Ship` and `-Demo` with CI's current slimmed runtime; Steam's own compression will differ somewhat].)
 
 ## About this game
 
@@ -59,8 +59,8 @@ donation link; it unlocks nothing.
   (README: "Force feedback: before you drive with a wheel").
 
 **Small and light.**
-- The full game is a 35.9 MB download and 71.1 MB installed; the demo
-  31.7 MB and 66.5 MB **[measured: D-195, `tools\package.ps1 -Ship` and
+- The full game is a 25.4 MB download and 59.6 MB installed, and the demo
+  (every car and track) the same **[measured: D-200, `tools\package.ps1 -Ship` and
   `-Demo` with CI's current slimmed runtime, shaders baked in; the download is the
   zip, and Steam's own compression will differ somewhat]**.
 - Harrow on High at 1080p uses about 0.7 GB of RAM and 0.8 GB of video
