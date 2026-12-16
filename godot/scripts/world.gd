@@ -711,6 +711,11 @@ func _tree_mesh() -> ArrayMesh:
 
 # The trees the core placed. They are solid there: each trunk is drawn at
 # the radius the car collides with.
+# Where the trees were drawn, for cameras that keep out of them (D-199).
+var tree_spots := PackedVector3Array()
+var tree_sizes := PackedFloat32Array()
+
+
 func _build_trees() -> void:
 	if not sim_ref.has_method("track_trees"):
 		return
@@ -718,6 +723,8 @@ func _build_trees() -> void:
 	var sizes: PackedFloat32Array = sim_ref.track_tree_sizes()
 	if spots.is_empty():
 		return
+	tree_spots = spots
+	tree_sizes = sizes
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20
 	var multi := MultiMesh.new()

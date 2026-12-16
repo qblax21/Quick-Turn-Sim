@@ -198,6 +198,21 @@ func capture() -> void:
 	busy = false
 
 
+# A still at an exact size through this camera (D-199: the store kit's
+# 1920x1080 screenshots), without saving it.
+func capture_size(size: Vector2i) -> Image:
+	camera.basis = Basis.from_euler(Vector3(pitch, yaw, 0.0))
+	return await Capture.render_size(self, camera, size)
+
+
+# Puts the camera where `xform` is, for a scripted shot.
+func place(xform: Transform3D) -> void:
+	camera.global_transform = xform
+	var forward := -xform.basis.z
+	yaw = atan2(-forward.x, -forward.z)
+	pitch = asin(clampf(forward.y, -1.0, 1.0))
+
+
 func leave() -> void:
 	scene_camera.current = true
 	closed.emit()

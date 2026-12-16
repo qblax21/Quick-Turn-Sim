@@ -62,6 +62,8 @@ var camera_index := 0
 var duration := 0.0
 var prepared := false
 var posts := PackedVector3Array()
+var trees := PackedVector3Array()
+var tree_sizes := PackedFloat32Array()
 var post_index := -1
 var orbit_angle := 0.0
 var orbit_drag := false
@@ -117,6 +119,9 @@ func _place_posts() -> void:
 		side = -side
 		next = distances[i] + POST_SPACING_M
 	posts = sim.ground_heights(spots)
+	if sim.has_method("track_trees"):
+		trees = sim.track_trees()
+		tree_sizes = sim.track_tree_sizes()
 	for k in range(posts.size()):
 		posts[k] += Vector3.UP * POST_HEIGHT_M
 
@@ -218,24 +223,70 @@ func _update_camera(xform: Transform3D, delta: float) -> void:
 
 
 # The post nearest the car films it, zoomed so the car stays about the same
-# size; it changes post only when another is clearly nearer.
+# size; it changes post only when another is clearly nearer, or when a tree
+# comes between the post and the car (D-199).
 func _trackside(target: Vector3) -> void:
 	if posts.is_empty():
 		return
-	var nearest := 0
+	var nearest := -1
 	var best := INF
 	for k in range(posts.size()):
 		var d := posts[k].distance_squared_to(target)
-		if d < best:
+		if d < best and not tree_in_view(posts[k], target):
 			best = d
 			nearest = k
-	if post_index < 0 or post_index >= posts.size() or best < 0.6 * posts[post_index].distance_squared_to(target):
+	if nearest < 0:
+		nearest = post_index if post_index >= 0 and post_index < posts.size() else 0
+		best = posts[nearest].distance_squared_to(target)
+	var current_ok := post_index >= 0 and post_index < posts.size() and not tree_in_view(posts[post_index], target)
+	if not current_ok or best < 0.6 * posts[post_index].distance_squared_to(target):
 		post_index = nearest
 	var spot := posts[post_index]
 	camera.global_position = spot
 	camera.look_at(target, Vector3.UP)
 	var distance := spot.distance_to(target)
 	camera.fov = clampf(rad_to_deg(2.0 * atan(5.0 / maxf(distance, 0.1))), 6.0, 60.0)
+
+
+# Whether the shaped ground (the mounds beyond the barriers, D-181) rises
+# above the line from `from_pos` to `to_pos` anywhere between them.
+func ground_in_view(from_pos: Vector3, to_pos: Vector3) -> bool:
+	var line := PackedVector3Array()
+	for i in range(1, 16):
+		line.append(from_pos.lerp(to_pos, i / 16.0))
+	var ground: PackedVector3Array = sim.ground_heights(line)
+	for i in range(mini(ground.size(), line.size())):
+		if ground[i].y > line[i].y + 0.1:
+			return true
+	return false
+
+
+# The trees as the world drew them, if the simulation gave none here.
+func _need_trees() -> void:
+	if trees.is_empty() and world != null and "tree_spots" in world:
+		trees = world.tree_spots
+		tree_sizes = world.tree_sizes
+
+
+# Whether a tree stands between `from_pos` and `to_pos`: one whose trunk
+# passes within its crown's reach of the line between them, seen from
+# above. The reach, 2.2 m at size 1, is a little over the tree mesh's
+# widest ring (1.7 m, world.gd). Trees just behind the target do not count.
+func tree_in_view(from_pos: Vector3, to_pos: Vector3) -> bool:
+	_need_trees()
+	var a := Vector2(from_pos.x, from_pos.z)
+	var ab := Vector2(to_pos.x, to_pos.z) - a
+	var len2 := ab.length_squared()
+	if len2 < 0.01:
+		return false
+	for i in trees.size():
+		var p := Vector2(trees[i].x, trees[i].z)
+		var u := (p - a).dot(ab) / len2
+		if u <= 0.0 or u >= 0.95:
+			continue
+		if p.distance_to(a + ab * u) < 2.2 * tree_sizes[i]:
+			return true
+	return false
 
 
 func _format_time(seconds: float) -> String:
@@ -356,7 +407,11 @@ func _shot_camera(kind: String, xform: Transform3D, shot_t: float) -> void:
 			camera.look_at(target, Vector3.UP)
 			camera.fov = 50.0
 		"side_track":
-			camera.global_position = xform.origin + side * 6.0 + Vector3.UP * 0.8 + heading * (1.5 - 0.3 * shot_t)
+			# The side with no tree in the way (D-199).
+			var along := Vector3.UP * 0.8 + heading * (1.5 - 0.3 * shot_t)
+			camera.global_position = xform.origin + side * 6.0 + along
+			if tree_in_view(camera.global_position, target):
+				camera.global_position = xform.origin - side * 6.0 + along
 			camera.look_at(target, Vector3.UP)
 			camera.fov = 45.0
 		"helicopter":

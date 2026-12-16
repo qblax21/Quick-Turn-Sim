@@ -6361,3 +6361,45 @@ report the way Shift+F6 does.
 **Open:** the render CPU figure is Godot's measure of its own render
 thread work, not the whole frame; GPU time needs a driver that supports
 timestamp queries (it reads 0 otherwise).
+
+## D-199: Steam Coming Soon kit in store/
+
+`store/` holds what a Coming Soon page needs that the game itself can make:
+the short description (270 characters: a hardcore wheel sim, drifting,
+bought once with no subscription or paid DLC), the About text, a feature
+list, system requirements, five 1920x1080 screenshots, a 38 s 1080p60
+trailer and a checklist (`store/README.md`). No Steam account was made and
+nothing was uploaded; capsule art and a logo are not made (they need
+artwork beyond in-game footage) and are listed for the owner.
+
+**System requirements** come from the latest measured benches, the
+minimum-spec runs (D-187) and the slowed-CPU runs (D-192), with D-136,
+D-148 and D-195 for memory, graphics and install size. Each line says
+whether it is measured or an estimate and why; every figure was measured
+on one PC (Ryzen 5 5600X, RTX 3060), and none on a real low-end PC.
+
+**Media.** `tools\steam_kit.ps1 -Store -Crf 23` records the computer
+driver's laps and renders them with no HUD: the trailer through the replay
+viewer's trailer director (D-082, a Ridgeline hot lap then Harrow in
+tandem, with the cars' own sound, D-161), the stills through photo mode,
+focused on the car as drawn. The store copy of the trailer is x264 CRF 23
+(34 MB, under GitHub's 50 MB warning; Steam re-encodes uploads), and
+CRF 16 remains the default for a master.
+
+Three faults showed in the first renders and are fixed:
+
+- Since D-195 the menu backdrop is built a frame after launch, after the
+  kit had cleared the scene, so a second track's world stood in the
+  replays' world: its trees blocked a still and the trailer at 30 s. The
+  backdrop is not built while the kit runs.
+- The stills' depth of field focused on the replay frame's transform, and
+  the car came out blurred; they focus on the car as drawn.
+- Trackside and side cameras could look through a real track tree. The
+  replay director now skips a trackside post with a tree (or the shaped
+  ground) between it and the car and takes the side shot from the clear
+  side, in game replays too; the kit's low tandem shot does the same, and
+  a still moves on half a second at a time until its view is clear.
+
+**Open:** capsule art, logo, tags, price, date and the Steamworks steps are
+the owner's (checklist). System requirements need a run on a real low-end
+PC before the page goes live.

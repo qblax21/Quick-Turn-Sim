@@ -19,6 +19,11 @@ extends Node
 const ReplayView := preload("res://scripts/replay_view.gd")
 const CarView := preload("res://scripts/car_view.gd")
 const Capture := preload("res://scripts/capture.gd")
+const PhotoMode := preload("res://scripts/photo_mode.gd")
+# Screenshots go through photo mode (D-199): the director's shot, then
+# photo mode's depth of field focused on the car, as a player would take
+# it. Blur kept light so the track still reads.
+const STILL_BLUR := 0.08
 const EngineSound := preload("res://scripts/engine_sound.gd")
 const TyreSmoke := preload("res://scripts/tyre_smoke.gd")
 # Smoke run up before a screenshot, s (longer than the smoke lives):
@@ -158,7 +163,30 @@ func _segment(name: String, path: String, from: float, length: float, lead: Arra
 		var xform := _pose(view, lead_view, lead, s[0], t, 1.0 / FPS)
 		view.post_index = -1
 		_camera(view, s[1], xform, lead_view, 1.0)
-		var image: Image = await Capture.render_size(self, camera, SIZE)
+		# A tree between the camera and the car: go on half a second at a
+		# time (up to 3 s) until the view is clear.
+		var k: int = s[0]
+		var tries := 0
+		while _blocked(view) and tries < 6:
+			for j in range(k + 1, k + FPS / 2 + 1):
+				xform = _pose(view, lead_view, lead, j, from + float(j) / FPS, 1.0 / FPS)
+				await get_tree().process_frame
+			k += FPS / 2
+			_camera(view, s[1], xform, lead_view, 1.0)
+			tries += 1
+		if tries > 0:
+			print("steam kit: still %d moved %.1f s on for a clear view" % [still_no + 1, tries * 0.5])
+		var photo = PhotoMode.new()
+		photo.setup(camera)
+		add_child(photo)
+		photo.layer.visible = false
+		photo.place(camera.global_transform)
+		# Focus on the car as drawn (the replay car; the follower in tandem).
+		var focus: float = camera.global_position.distance_to(view.car_view.global_position)
+		print("steam kit: still %d focus %.1f m" % [still_no + 1, focus])
+		photo.set_view(camera.fov, focus, STILL_BLUR, true)
+		var image: Image = await photo.capture_size(SIZE)
+		photo.leave()
 		still_no += 1
 		image.save_png(out_dir.path_join("screenshots/screenshot_%d_%s.png" % [still_no, name]))
 	if lead_view:
@@ -292,6 +320,32 @@ func _tandem_stills(lead: Array, from: float, length: float) -> Array:
 	return picked
 
 
+# Whether the camera's view of the car is blocked: a tree or the ground
+# between them, or a tree close in the picture (D-199).
+func _blocked(view) -> bool:
+	var car: Vector3 = view.car_view.global_position + Vector3.UP * 0.6
+	return view.tree_in_view(camera.global_position, car) or view.ground_in_view(camera.global_position, car) or _tree_in_frame(view)
+
+
+# Whether a tree close to the camera (within 12 m) is in the picture: off
+# the line to the car it still fills part of the frame (D-199).
+func _tree_in_frame(view) -> bool:
+	view._need_trees()
+	var pos := camera.global_position
+	var fwd := -camera.global_transform.basis.z
+	var f2 := Vector2(fwd.x, fwd.z).normalized()
+	var half := atan(tan(deg_to_rad(camera.fov) * 0.5) * float(SIZE.x) / float(SIZE.y))
+	for i in view.trees.size():
+		var d2 := Vector2(view.trees[i].x - pos.x, view.trees[i].z - pos.z)
+		var d := d2.length()
+		if d > 12.0 or d < 0.01:
+			continue
+		var reach := atan(1.7 * view.tree_sizes[i] / d)
+		if absf(f2.angle_to(d2 / d)) < half + reach:
+			return true
+	return false
+
+
 # Places the camera for a shot: the replay director's, or one of the two
 # that keep both tandem cars in frame.
 func _camera(view, kind: String, xform: Transform3D, lead_view, shot_t: float) -> void:
@@ -310,7 +364,11 @@ func _camera(view, kind: String, xform: Transform3D, lead_view, shot_t: float) -
 	if kind == "tandem":
 		# Low behind the follower, looking up the road past it at the lead.
 		camera.global_position = follow - dir * 7.0 + side * 2.0 + Vector3.UP * 1.6
+		# The other side if a tree is in the way (D-199).
 		camera.look_at(mid + dir * 2.0, Vector3.UP)
+		if _blocked(view):
+			camera.global_position = follow - dir * 7.0 - side * 2.0 + Vector3.UP * 1.6
+			camera.look_at(mid + dir * 2.0, Vector3.UP)
 		camera.fov = 50.0
 	else:
 		# High and to the side, both cars in the frame.

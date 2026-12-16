@@ -10,7 +10,9 @@
 # -Godot / -Ffmpeg). -Step N renders every Nth trailer frame, for a quick
 # look; the video then runs N times fast. -StillsOnly renders only the
 # screenshots, and -Preset "Very Low"|Low|Medium|High (with -OpenGL for Very Low) renders with that graphics
-# preset (D-132 compares presets this way).
+# preset (D-132 compares presets this way). -Store copies the five
+# screenshots and the trailer into store\ (the Coming Soon kit, D-199) when
+# done, leaving the kit's text files there as they are.
 param(
     [string]$Out = "",
     [string]$Godot = "",
@@ -20,7 +22,12 @@ param(
     [string]$Preset = "",
     [switch]$OpenGL,
     # Only the soundtrack (D-161): trailer_audio.wav from the replays.
-    [switch]$AudioOnly
+    [switch]$AudioOnly,
+    [switch]$Store,
+    # Trailer quality: x264 CRF (lower is better and bigger). 16 for a
+    # master; the store copy uses 23 (about 34 MB, under GitHub's 50 MB
+    # warning), which Steam re-encodes anyway.
+    [int]$Crf = 16
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -105,9 +112,19 @@ $video = Join-Path $Out "trailer_1080p60.mp4"
 # same replays, AAC at 128 kbit/s.
 $audioArgs = @()
 if (Test-Path $ogg) { $audioArgs = @("-i", $ogg, "-c:a", "aac", "-b:a", "128k", "-shortest") }
-& $Ffmpeg -hide_banner -loglevel error -y -framerate $rate -i (Join-Path $Out "trailer\frame_%05d.png") @audioArgs -r 60 -c:v libx264 -preset slow -crf 16 -pix_fmt yuv420p -movflags +faststart $video
+& $Ffmpeg -hide_banner -loglevel error -y -framerate $rate -i (Join-Path $Out "trailer\frame_%05d.png") @audioArgs -r 60 -c:v libx264 -preset slow -crf $Crf -pix_fmt yuv420p -movflags +faststart $video
 if ($LASTEXITCODE -ne 0) { Write-Error "ffmpeg failed." }
 Write-Host ""
 Write-Host "Screenshots:"
 Get-ChildItem (Join-Path $Out "screenshots") -Filter *.png | ForEach-Object { Write-Host ("  {0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB)) }
 Write-Host ("Trailer: {0}  {1:N1} MB" -f $video, ((Get-Item $video).Length / 1MB))
+
+if ($Store) {
+    $storeDir = Join-Path $root "store"
+    $shots = Join-Path $storeDir "screenshots"
+    New-Item -ItemType Directory -Force -Path $shots | Out-Null
+    Get-ChildItem $shots -Filter *.png | Remove-Item -Force -Confirm:$false
+    Get-ChildItem (Join-Path $Out "screenshots") -Filter *.png | Copy-Item -Destination $shots
+    Copy-Item -Force $video (Join-Path $storeDir "trailer_1080p60.mp4")
+    Write-Host "Copied the screenshots and trailer into $storeDir"
+}

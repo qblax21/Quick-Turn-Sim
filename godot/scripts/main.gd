@@ -888,7 +888,11 @@ func _largest_textures(count: int) -> Array:
 
 # The store page kit (D-129): screenshots and trailer frames from replays;
 # see steam_kit.gd and tools\steam_kit.ps1.
+var kit_running := false
+
+
 func _steam_kit(out: String) -> void:
+	kit_running = true
 	_clear_session()
 	_close_overlays()
 	_hide_scenery()
@@ -1384,7 +1388,9 @@ func _show_scenery() -> void:
 	# second sooner, and a drive started at once never builds a backdrop
 	# it would throw away.
 	await get_tree().process_frame
-	if scenery or sim.is_running():
+	# Not under the store kit (D-199): built a frame late, the backdrop
+	# would stand in the replays' world, its trees in the shots.
+	if scenery or sim.is_running() or kit_running:
 		return
 	var tracks: PackedStringArray = sim.list_ids("tracks")
 	var cars: PackedStringArray = sim.list_ids("cars")

@@ -59,6 +59,11 @@ Open bugs and notes:
   missed), 50 to 55 ms on Harrow in the exported demo. Open: the menu
   backdrop at launch still takes one long frame, a drive started the
   instant the menu shows one of about 200 ms; no headset tested.
+- **Steam Coming Soon kit (D-199).** `store/`: short description, About
+  text, features, system requirements from D-187/D-192 (each line measured
+  or estimate), five photo-mode screenshots, a 38 s trailer from the
+  trailer director, and a checklist. Nothing uploaded; capsule art and logo
+  are the owner's.
 - **Performance overlay and report (D-198).** F6: frame-time graph, 1 %
   low, render CPU and GPU time, physics step, RAM and VRAM; 0.02 ms a frame
   measured. Shift+F6 saves a 60 s report (frame times, spikes, settings,
