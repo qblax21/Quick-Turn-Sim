@@ -6639,3 +6639,51 @@ falling from 30 to 100 C.
 **Not done.** No separate curves: with one class shipped there is nothing
 to separate. Adding a semi-slick or drift tyre (data, car or garage
 choice, and its own unverified curve) is a separate piece of work.
+
+## D-206: DirectInput's device listing off the physics and main threads
+
+**Context.** STATUS listed: selecting a wheel pauses the simulation for a
+few hundred milliseconds while DirectInput enumerates devices. One listing
+(`qts_ffb::platform::enumerate`, two `EnumDevices` calls) takes about 260 ms
+on this PC. Opening a wheel (`DInputDevice::open`) lists twice more, on the
+physics thread (`HostCommand::OpenDevice`), and the hot-plug reconnect
+(D-182) does the same there; the drive menu's wheel list called
+`ffb_devices`, a listing, on the main thread.
+
+**Decision.**
+- `OpenDevice` with the game's window opens the device on a worker thread
+  (`qts-device-open`) with the same DirectInput calls as before; the
+  physics thread keeps stepping and puts the device in when it arrives
+  (`service_link`). A newer open or a close drops the pending one. With no
+  window (the command-line tool) it opens in place as before, because the
+  hidden window it makes lives only as long as its thread.
+- The reconnect of a lost wheel runs the same way (`qts-device-relink`).
+- `ffb_devices` returns the last listing and starts a fresh one on a worker
+  thread; `ffb_devices_refresh` (called at start-up), `ffb_devices_pending`
+  and `ffb_devices_cached` let the drive menu show the last list at once and
+  fill in the fresh one, keeping the player's pick.
+- The F6 report took frame times from Godot's `delta`, which Godot clamps:
+  a 270 ms hitch was written as 150 ms. It now keeps the longer of `delta`
+  and the wall-clock time since the last frame.
+
+**Measured.** `--wheel-pick-check`: the computer drives, the menu's device
+list is read, and the hidden `probe` device is opened: the listing work of
+opening a DirectInput wheel (two full listings), then a null device, so the
+attached CSL Elite is never opened. Over the 4 s around the pick, three
+runs each:
+
+| | Simulation stood still | Worst frame (4 s) | F6 report worst (60 s, loading included) |
+|---|---|---|---|
+| Before | 533 to 567 ms | 259 to 287 ms | 273 to 279 ms |
+| After | 0 ms | 17 ms | 210 to 223 ms (the session's loading frame) |
+
+`tests/wheel_link.rs`: a 300 ms test opener with a window; the command
+returns at once, 50 ms of physics steps meanwhile, then the wheel connects
+and takes torque.
+
+**Not done.** The real wheel has not been opened this way: a DirectInput
+device now made on a worker thread and used on the physics thread (the code
+already treated it as usable from any thread). Opening the CSL Elite from
+the drive menu is the first thing to check. The Controls screen's live
+device view (`input_scan`) still lists and opens devices on the main thread
+when it opens; it is not part of picking a wheel.

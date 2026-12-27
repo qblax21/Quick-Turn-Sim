@@ -190,6 +190,11 @@ pub struct SimBridge {
     battle: qts_sim::tandem::Battle,
     championship_path: Option<std::path::PathBuf>,
     pace_table: Option<PaceTable>,
+    /// Attached devices as last listed, and a listing under way on a
+    /// worker thread (D-206): DirectInput takes about a quarter of a second
+    /// to list them, which held the frame when it ran here.
+    device_cache: Option<Vec<qts_ffb::DeviceInfo>>,
+    device_scan: Option<std::sync::mpsc::Receiver<Result<Vec<qts_ffb::DeviceInfo>, String>>>,
     base: Base<RefCounted>,
 }
 
@@ -2014,24 +2019,48 @@ impl SimBridge {
 
     // ----- force feedback -------------------------------------------------
 
-    /// Attached steering devices.
+    /// Attached steering devices, as last listed (D-206). The listing runs
+    /// on a worker thread: each call returns what the last one found and
+    /// starts a fresh one, so the list never holds the frame. Call
+    /// `ffb_devices_refresh` early (at start-up) so the first list is ready
+    /// by the time a menu asks, and `ffb_devices_pending` to know when a
+    /// fresher one has arrived.
     #[func]
     fn ffb_devices(&mut self) -> Array<VarDictionary> {
+        self.poll_device_scan();
+        self.start_device_scan();
+        self.ffb_devices_cached()
+    }
+
+    /// The devices as last listed, starting no new listing (D-206).
+    #[func]
+    fn ffb_devices_cached(&mut self) -> Array<VarDictionary> {
+        self.poll_device_scan();
         let mut out = Array::new();
-        match qts_ffb::platform::enumerate() {
-            Ok(devices) => {
-                for d in devices {
-                    out.push(&vd! {
-                        "id" => gstr(&d.id),
-                        "name" => gstr(&d.name),
-                        "force_feedback" => d.has_force_feedback,
-                        "backend" => gstr(d.backend),
-                    });
-                }
-            }
-            Err(e) => self.last_error = e.to_string(),
+        for d in self.device_cache.iter().flatten() {
+            out.push(&vd! {
+                "id" => gstr(&d.id),
+                "name" => gstr(&d.name),
+                "force_feedback" => d.has_force_feedback,
+                "backend" => gstr(d.backend),
+            });
         }
         out
+    }
+
+    /// Starts listing the attached devices on a worker thread (D-206).
+    #[func]
+    fn ffb_devices_refresh(&mut self) {
+        self.poll_device_scan();
+        self.start_device_scan();
+    }
+
+    /// True while a device listing is under way; false once its result is
+    /// in `ffb_devices`.
+    #[func]
+    fn ffb_devices_pending(&mut self) -> bool {
+        self.poll_device_scan();
+        self.device_scan.is_some()
     }
 
     /// Opens a steering device for force feedback. `window_handle` is the
@@ -2977,6 +3006,39 @@ fn ai_config(mode: &str, pace: f64) -> Result<Option<AiConfig>, String> {
 }
 
 impl SimBridge {
+    fn start_device_scan(&mut self) {
+        if self.device_scan.is_some() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let spawned = std::thread::Builder::new()
+            .name("qts-device-list".into())
+            .spawn(move || {
+                let _ = tx.send(qts_ffb::platform::enumerate().map_err(|e| e.to_string()));
+            });
+        if spawned.is_ok() {
+            self.device_scan = Some(rx);
+        }
+    }
+
+    fn poll_device_scan(&mut self) {
+        let Some(rx) = &self.device_scan else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(Ok(devices)) => {
+                self.device_cache = Some(devices);
+                self.device_scan = None;
+            }
+            Ok(Err(e)) => {
+                self.last_error = e;
+                self.device_scan = None;
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => self.device_scan = None,
+        }
+    }
+
     fn after_record(&mut self, r: Result<(), String>) -> bool {
         if let Err(e) = r {
             self.last_error = e;

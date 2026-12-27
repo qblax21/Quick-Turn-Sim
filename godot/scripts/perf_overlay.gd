@@ -90,9 +90,18 @@ func _bin(ms: float) -> int:
 	return clampi(int(ms / BIN_MS), 0, BINS)
 
 
+# Wall-clock time of the last frame (D-206): Godot's `delta` is clamped, so
+# a long hitch was recorded as no more than 150 ms. The longer of the two
+# is kept (the headless check feeds its own deltas).
+var last_frame_usec := 0
+
+
 func _process(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	var ms := delta * 1000.0
+	if last_frame_usec > 0:
+		ms = maxf(ms, (t0 - last_frame_usec) / 1000.0)
+	last_frame_usec = t0
 	# The ring is about to overwrite the histogram's oldest frame.
 	if low_n >= RING - 1:
 		var oldest := ring[low_tail]

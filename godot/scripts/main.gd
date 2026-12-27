@@ -156,6 +156,10 @@ func _ready() -> void:
 		_fatal("The simulation library is not loaded.\nBuild it first (see README), then restart.")
 		return
 	sim = ClassDB.instantiate("SimBridge")
+	# The wheel list is read on a worker thread (D-206): start now, so it
+	# is ready before the drive menu asks.
+	if sim.has_method("ffb_devices_refresh"):
+		sim.ffb_devices_refresh()
 	get_window().title = sim.product_name()
 	var data_dir := _find_data_dir()
 	if data_dir == "" or not sim.set_data_dir(data_dir):
@@ -259,6 +263,8 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--render-bench="):
 			_render_bench.call_deferred(arg.get_slice("=", 1))
+		elif arg == "--wheel-pick-check":
+			_wheel_pick_check.call_deferred()
 		elif arg == "--practice-check":
 			_practice_check.call_deferred()
 		elif arg == "--ffb-ab-check":
@@ -2299,6 +2305,52 @@ func _ffb_ab_check() -> void:
 	if fails.is_empty():
 		print("ffb ab check: PASS")
 	get_tree().quit(0 if fails.is_empty() else 1)
+
+
+# --wheel-pick-check (D-206): what picking a wheel costs, without opening a
+# real one. While the computer drives, the menu's device list is read and
+# the `probe` device is opened: the listing work of opening a DirectInput
+# wheel, then a null device. Reports the longest stretch the simulation's
+# tick stood still and the F6 report's worst frame over the 4 s.
+func _wheel_pick_check() -> void:
+	self_testing = true
+	await _start_driving("hatch_tern_gt", "test_track", true, true, sim.list_ids("ffb")[0], "", false)
+	while warming:
+		await get_tree().process_frame
+	sim.set_ai_driver("grip", 0.6)
+	await get_tree().create_timer(2.0).timeout
+	hud.perf_overlay.visible = true
+	await get_tree().create_timer(1.0).timeout
+	var t_end := Time.get_ticks_usec() + 4_000_000
+	var last_tick: int = sim.hud().tick
+	var last_change := Time.get_ticks_usec()
+	var longest := 0.0
+	var frame_worst := 0.0
+	var last_frame := Time.get_ticks_usec()
+	var listed := -1
+	var opened := false
+	while Time.get_ticks_usec() < t_end:
+		if listed < 0 and Time.get_ticks_usec() > t_end - 3_500_000:
+			listed = sim.ffb_devices().size()
+		if not opened and Time.get_ticks_usec() > t_end - 2_500_000:
+			opened = true
+			sim.ffb_open("probe", DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE))
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		frame_worst = maxf(frame_worst, (now - last_frame) / 1000.0)
+		last_frame = now
+		var tick: int = sim.hud().tick
+		if tick != last_tick:
+			last_tick = tick
+			last_change = now
+		longest = maxf(longest, (now - last_change) / 1000.0)
+	var path: String = hud.perf_overlay.save_report(settings.values, {"check": "wheel pick"})
+	var worst := ""
+	for line in FileAccess.get_file_as_string(path).split("\n"):
+		if line.begins_with("worst_ms"):
+			worst = line
+	print("wheel pick check: sim tick stood still for up to %.0f ms; worst frame over the 4 s %.1f ms; F6 report (last 60 s, loading included) %s (%s); %d devices listed; link %s" % [longest, frame_worst, worst, path, listed, sim.status().get("wheel", "?")])
+	get_tree().quit(0)
 
 
 # --practice-check (D-202): B and Backspace through the key handler, with

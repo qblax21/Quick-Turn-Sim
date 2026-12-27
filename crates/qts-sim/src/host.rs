@@ -29,6 +29,7 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -57,6 +58,45 @@ pub struct HostOptions {
     /// at start if it exists and fits the session, and rewritten whenever
     /// a faster lap is driven. `None` keeps the ghost in memory only.
     pub ghost_path: Option<PathBuf>,
+}
+
+/// A device opened on a worker thread, or why not (D-206).
+type OpenedFfb = Result<Box<dyn FfbDevice>, qts_ffb::FfbError>;
+/// A lost wheel and directly read controls found again, or `None`.
+type Relinked = Option<(Option<Box<dyn FfbDevice>>, Option<Box<DirectInputs>>)>;
+
+/// Finds a lost wheel again (D-182): by its identifier, then by its name
+/// among the attached devices, and reopens directly read controls. Runs on
+/// a worker thread when the game has a window (D-206).
+fn find_again(
+    opener: &DeviceOpener,
+    target: Option<(String, Option<isize>, String)>,
+    map: Option<crate::direct_input::DirectInputMap>,
+) -> Relinked {
+    let mut device = None;
+    if let Some((id, window, name)) = target {
+        let by_name = || {
+            (opener.list)()
+                .into_iter()
+                .find(|d| d.name == name)
+                .ok_or_else(|| qts_ffb::FfbError::NotFound(name.clone()))
+                .and_then(|d| (opener.ffb)(&d.id, window))
+        };
+        match (opener.ffb)(&id, window).or_else(|_| by_name()) {
+            Ok(d) => device = Some(d),
+            Err(_) => return None,
+        }
+    }
+    let mut direct = None;
+    if let Some(map) = map {
+        let open = &opener.input;
+        let (d, errors) = DirectInputs::open(map, |id| open(id).map_err(|e| e.to_string()));
+        if !errors.is_empty() {
+            return None;
+        }
+        direct = Some(Box::new(d));
+    }
+    Some((device, direct))
 }
 
 /// Pose of one wheel for drawing.
@@ -996,6 +1036,12 @@ struct SimThread {
     /// The last tick's direct read found a silent device (D-173).
     input_silent: bool,
     retry_at: Option<Instant>,
+    /// A device being opened on a worker thread (D-206): DirectInput's
+    /// device listing takes about a quarter of a second, which stood the
+    /// simulation still when it ran here.
+    opening: Option<(String, Option<isize>, Receiver<OpenedFfb>)>,
+    /// A lost wheel being found again on a worker thread (D-206).
+    relinking: Option<Receiver<Relinked>>,
     /// Set when a device failed during a tick.
     wheel_failed: Option<String>,
     ffb_enabled: bool,
@@ -1201,6 +1247,8 @@ impl SimThread {
             direct_map: None,
             input_silent: false,
             retry_at: None,
+            opening: None,
+            relinking: None,
             wheel_failed: None,
         }
     }
@@ -1223,7 +1271,36 @@ impl SimThread {
     /// device by identifier and then by name, and the input devices of the
     /// map. The pipeline's preset and the map's calibration were kept.
     fn service_link(&mut self) {
+        // A device opened on its worker thread (D-206) goes in here.
+        if let Some((id, window, rx)) = &self.opening {
+            match rx.try_recv() {
+                Ok(result) => {
+                    let (id, window) = (id.clone(), *window);
+                    self.opening = None;
+                    self.install_device(id, window, result);
+                }
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => {
+                    self.opening = None;
+                    self.last_error = Some("opening the device failed".into());
+                }
+            }
+        }
         if self.link != WheelLink::Lost {
+            self.relinking = None;
+            return;
+        }
+        if let Some(rx) = &self.relinking {
+            match rx.try_recv() {
+                Ok(found) => {
+                    self.relinking = None;
+                    if let Some((device, direct)) = found {
+                        self.relinked(device, direct);
+                    }
+                }
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => self.relinking = None,
+            }
             return;
         }
         let now = Instant::now();
@@ -1231,29 +1308,31 @@ impl SimThread {
             return;
         }
         self.retry_at = Some(now + Duration::from_millis(500));
-        let mut device = None;
-        if let Some((id, window, name)) = self.ffb_target.clone() {
-            let by_name = || {
-                (self.opener.list)()
-                    .into_iter()
-                    .find(|d| d.name == name)
-                    .ok_or_else(|| qts_ffb::FfbError::NotFound(name.clone()))
-                    .and_then(|d| (self.opener.ffb)(&d.id, window))
-            };
-            match (self.opener.ffb)(&id, window).or_else(|_| by_name()) {
-                Ok(d) => device = Some(d),
-                Err(_) => return,
+        let opener = self.opener.clone();
+        let target = self.ffb_target.clone();
+        let map = self.direct_map.clone();
+        // A wheel opened with no window of the game's gets a hidden window
+        // of its own, which lives only as long as the thread that made it:
+        // that case is found here, as before.
+        if target.as_ref().is_some_and(|t| t.1.is_none()) {
+            if let Some((device, direct)) = find_again(&opener, target, map) {
+                self.relinked(device, direct);
             }
+            return;
         }
-        let mut direct = None;
-        if let Some(map) = self.direct_map.clone() {
-            let open = &self.opener.input;
-            let (d, errors) = DirectInputs::open(map, |id| open(id).map_err(|e| e.to_string()));
-            if !errors.is_empty() {
-                return;
-            }
-            direct = Some(Box::new(d));
+        let (tx, rx) = mpsc::channel();
+        let spawned = std::thread::Builder::new()
+            .name("qts-device-relink".into())
+            .spawn(move || {
+                let _ = tx.send(find_again(&opener, target, map));
+            });
+        if spawned.is_ok() {
+            self.relinking = Some(rx);
         }
+    }
+
+    /// Puts a found-again wheel and directly read controls back.
+    fn relinked(&mut self, device: Option<Box<dyn FfbDevice>>, direct: Option<Box<DirectInputs>>) {
         if let Some(d) = device {
             self.wheel_name = d.info().name.clone();
             self.device = Some(d);
@@ -1270,19 +1349,35 @@ impl SimThread {
         match command {
             HostCommand::OpenDevice { id, window } => {
                 self.close_device();
-                match (self.opener.ffb)(&id, window) {
-                    Ok(device) => {
-                        self.wheel_name = device.info().name.clone();
-                        self.ffb_target = Some((id, window, self.wheel_name.clone()));
-                        self.device = Some(device);
-                        self.link = WheelLink::Connected;
-                        self.last_error = None;
+                self.opening = None;
+                let open = self.opener.ffb.clone();
+                // With the game's window, the device is opened on a worker
+                // thread and put in by `service_link` (D-206); the same
+                // DirectInput calls, off the physics thread. Without one,
+                // here: the hidden window it makes must outlive the call.
+                match window {
+                    Some(_) => {
+                        let (tx, rx) = mpsc::channel();
+                        let worker_id = id.clone();
+                        let spawned = std::thread::Builder::new()
+                            .name("qts-device-open".into())
+                            .spawn(move || {
+                                let _ = tx.send(open(&worker_id, window));
+                            });
+                        match spawned {
+                            Ok(_) => self.opening = Some((id, window, rx)),
+                            Err(e) => self.last_error = Some(format!("opening the device: {e}")),
+                        }
                     }
-                    Err(e) => self.last_error = Some(e.to_string()),
+                    None => {
+                        let result = open(&id, window);
+                        self.install_device(id, window, result);
+                    }
                 }
             }
             HostCommand::CloseDevice => {
                 self.close_device();
+                self.opening = None;
                 self.ffb_target = None;
                 if self.direct_map.is_none() {
                     self.link = WheelLink::None;
@@ -1450,6 +1545,20 @@ impl SimThread {
     fn silence_device(&mut self) {
         if let Some(device) = self.device.as_mut() {
             let _ = device.stop();
+        }
+    }
+
+    /// Takes a device that was opened, or the error opening it gave.
+    fn install_device(&mut self, id: String, window: Option<isize>, result: OpenedFfb) {
+        match result {
+            Ok(device) => {
+                self.wheel_name = device.info().name.clone();
+                self.ffb_target = Some((id, window, self.wheel_name.clone()));
+                self.device = Some(device);
+                self.link = WheelLink::Connected;
+                self.last_error = None;
+            }
+            Err(e) => self.last_error = Some(e.to_string()),
         }
     }
 

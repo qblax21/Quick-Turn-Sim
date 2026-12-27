@@ -43,6 +43,13 @@ Open bugs and notes:
   (hardware, four 60 s bench runs, one results zip);
   `tools\minspec_results.py` reads it. Waiting on a real low-end PC: the
   store's minimum CPU and GPU lines stay estimates until then.
+- **Picking a wheel no longer pauses (D-206).** DirectInput's device
+  listing (about 260 ms here) ran on the physics thread when a wheel was
+  opened and on the main thread for the menu's list. Opening now runs on a
+  worker thread and the list is read in the background. Measured with a
+  stand-in that does the same listing (no real wheel opened): the
+  simulation stood still 533 to 567 ms and the worst frame was 259 to
+  287 ms; now 0 ms and 17 ms. Not yet tried on the CSL Elite itself.
 - **Tyre heat by class (D-205).** Only summer road tyres ship (no
   semi-slick or drift tyre). Their curve is Goodyear's 30 to 70 C data;
   below 30 C and the 0.85 floor are UNVERIFIED, the fade above 70 C is from
@@ -735,8 +742,6 @@ Everything numeric. In particular:
 
 ## Known issues and caveats
 
-- Selecting a wheel pauses the simulation for a few hundred milliseconds
-  while DirectInput enumerates devices.
 - Input read through Godot arrives once per frame and is ramped across the
   frame interval, adding up to one frame of latency. Controls assigned to
   be read on the physics thread avoid this; controls mapped before D-070

@@ -199,3 +199,72 @@ fn a_lost_wheel_pauses_stops_the_force_and_comes_back_with_its_preset() {
     assert!(host.session().car().output().speed > speed);
     assert_eq!(host.ffb_config().gain, preset_gain);
 }
+
+/// D-206: opening a wheel with the game's window runs on a worker thread,
+/// so the simulation keeps stepping while DirectInput lists the devices
+/// (here a test opener that takes 300 ms), and the wheel comes in once it
+/// is open.
+#[test]
+fn opening_a_wheel_does_not_stop_the_simulation() {
+    let log = Arc::new(Mutex::new(Log::default()));
+    let opened = log.clone();
+    let opener = DeviceOpener {
+        ffb: Arc::new(move |id, _window| {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            opened.lock().unwrap().opens += 1;
+            Ok(Box::new(Wheel {
+                info: DeviceInfo {
+                    id: id.to_string(),
+                    name: "Slow Wheel".into(),
+                    has_force_feedback: true,
+                    backend: "test",
+                },
+                log: opened.clone(),
+            }) as Box<dyn FfbDevice>)
+        }),
+        ..DeviceOpener::default()
+    };
+    let mut host = SteppedHost::new(
+        session("hatch_tern_gt", "test_track"),
+        HostOptions {
+            ffb: data().load_ffb("generic_wheel").unwrap().value,
+            max_catch_up_ticks: 100,
+            interpolate_inputs: false,
+            ghost_path: None,
+        },
+    )
+    .unwrap();
+    host.set_device_opener(opener);
+    let started = std::time::Instant::now();
+    host.command(HostCommand::OpenDevice {
+        id: "slow".into(),
+        window: Some(1),
+    });
+    // The command returned at once; the simulation steps on meanwhile.
+    assert!(
+        started.elapsed().as_millis() < 100,
+        "{:?}",
+        started.elapsed()
+    );
+    let tick0 = host.session().tick();
+    host.set_input(InputFrame::default());
+    host.advance(0.05);
+    assert!(
+        host.session().tick() >= tick0 + 40,
+        "stepped {}",
+        host.session().tick() - tick0
+    );
+    assert_ne!(host.wheel().0, WheelLink::Connected, "not open yet");
+    // Then the wheel comes in.
+    let mut waited = 0;
+    while host.wheel().0 != WheelLink::Connected && waited < 200 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        host.advance(0.01);
+        waited += 1;
+    }
+    assert_eq!(host.wheel().0, WheelLink::Connected);
+    assert_eq!(log.lock().unwrap().opens, 1);
+    // Torque reaches it.
+    host.advance(0.05);
+    assert!(!log.lock().unwrap().torques.is_empty());
+}

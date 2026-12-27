@@ -140,15 +140,7 @@ func _ready() -> void:
 	preset_list = _add_choice(box, "Force-feedback preset", preset_ids, "ffb")
 	_restore(preset_list, preset_ids, "menu/ffb_preset")
 	device_list = OptionButton.new()
-	device_list.add_item("No force-feedback device")
-	device_ids = [""]
-	for device in sim.ffb_devices():
-		var suffix := "" if device.force_feedback else "  (no force feedback)"
-		device_list.add_item("%s%s" % [device.name, suffix])
-		device_ids.append(device.id)
-		# Preselect the first wheel that supports force feedback.
-		if device.force_feedback and device_list.selected == 0:
-			device_list.select(device_ids.size() - 1)
+	_fill_devices(sim.ffb_devices())
 	_add_row(box, "Wheel", device_list)
 	direct_steering = CheckBox.new()
 	direct_steering.text = "Read steering straight from the wheel at the physics rate (untested)"
@@ -291,6 +283,46 @@ func show_error(message: String) -> void:
 
 func _show_ab() -> void:
 	ab_button.visible = _selected(preset_ids, preset_list).begins_with("fanatec_csl_elite") and not OS.has_feature("demo")
+
+
+# The device list (D-206) comes from a listing on a worker thread: the menu
+# shows the last one at once and fills in the fresh one when it arrives,
+# keeping the player's pick if it is still attached.
+func _fill_devices(devices: Array) -> void:
+	var kept: String = device_ids[device_list.selected] if device_ids.size() > device_list.selected and device_list.selected >= 0 else ""
+	var picked := kept != ""
+	device_list.clear()
+	device_list.add_item("No force-feedback device")
+	device_ids = [""]
+	for device in devices:
+		var suffix := "" if device.force_feedback else "  (no force feedback)"
+		device_list.add_item("%s%s" % [device.name, suffix])
+		device_ids.append(device.id)
+		if picked and device.id == kept:
+			device_list.select(device_ids.size() - 1)
+		# Preselect the first wheel that supports force feedback.
+		elif not picked and device.force_feedback and device_list.selected == 0:
+			device_list.select(device_ids.size() - 1)
+	device_list.disabled = false
+
+
+var device_wait := 0.0
+
+
+func _process(delta: float) -> void:
+	if device_list == null or sim == null:
+		return
+	device_wait -= delta
+	if device_wait > 0.0:
+		return
+	device_wait = 0.1
+	if not sim.ffb_devices_pending() and not devices_filled:
+		devices_filled = true
+		# The listing that finished: read without starting another.
+		_fill_devices(sim.ffb_devices_cached())
+
+
+var devices_filled := false
 
 
 func _show_school() -> void:

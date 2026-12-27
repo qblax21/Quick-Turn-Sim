@@ -37,6 +37,15 @@ impl Default for DeviceOpener {
                 if id == "null" {
                     return Ok(Box::new(NullDevice::default()) as Box<dyn FfbDevice>);
                 }
+                // `probe` (D-206): the listing work opening a DirectInput
+                // device does (every attached controller, twice), then a
+                // null device. Measures where opening stalls without
+                // touching a real wheel.
+                if id == "probe" {
+                    let _ = qts_ffb::platform::enumerate();
+                    let _ = qts_ffb::platform::enumerate();
+                    return Ok(Box::new(NullDevice::default()) as Box<dyn FfbDevice>);
+                }
                 qts_ffb::platform::open(id, window)
             }),
             input: Arc::new(qts_ffb::platform::open_input),
