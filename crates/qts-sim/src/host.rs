@@ -350,6 +350,10 @@ pub struct HostStatus {
     pub ffb_clipped_ticks: u64,
     /// See [`HostStatus::ffb_ticks`].
     pub ffb_abs_output_sum: f64,
+    /// A practice save point is held (D-202).
+    pub has_save_point: bool,
+    /// Times the car was put back at the save point in this session.
+    pub restores: u32,
     /// The gain that keeps clipping under [`GAIN_TARGET_CLIP_PERCENT`] on
     /// this lap (D-123), once there are enough samples.
     pub suggested_gain: Option<f64>,
@@ -525,6 +529,13 @@ pub enum HostCommand {
     /// Read the mapped controls from their devices every tick, or stop
     /// (`None`) and use only what the front end sends.
     SetDirectInputs(Option<Box<DirectInputs>>),
+    /// Keep the session's state as the practice save point (D-202).
+    SavePoint,
+    /// Put the car back at the save point (D-202). Refused with another
+    /// car on the track or a drill running. From then on no lap of this
+    /// session is kept as a time-trial record or ghost, and the replay
+    /// restarts from the restored state.
+    RestorePoint,
 }
 
 impl std::fmt::Debug for HostCommand {
@@ -550,6 +561,8 @@ impl std::fmt::Debug for HostCommand {
             HostCommand::StartFfbLog { .. } => "StartFfbLog",
             HostCommand::StopFfbLog => "StopFfbLog",
             HostCommand::SetDirectInputs(_) => "SetDirectInputs",
+            HostCommand::SavePoint => "SavePoint",
+            HostCommand::RestorePoint => "RestorePoint",
         };
         f.write_str(name)
     }
@@ -942,6 +955,12 @@ impl SteppedHost {
         self.sim.handle(command);
     }
 
+    /// Times the car was put back at the save point (D-202), and the last
+    /// command error.
+    pub fn restores(&self) -> (u32, Option<&str>) {
+        (self.sim.restores, self.sim.last_error.as_deref())
+    }
+
     /// The wheel's state and whether the session is paused.
     pub fn wheel(&self) -> (WheelLink, bool) {
         (self.sim.link, self.sim.paused)
@@ -1026,6 +1045,8 @@ struct SimThread {
     ffb_ticks: u64,
     ffb_clipped_ticks: u64,
     ffb_abs_output_sum: f64,
+    save_point: Option<Vec<u8>>,
+    restores: u32,
     clip_lap: crate::lap_telemetry::LapClipMeter,
     gain_helper: crate::lap_telemetry::GainHelper,
     // Peak requested force: the current and previous one-second windows.
@@ -1153,6 +1174,8 @@ impl SimThread {
             ffb_ticks: 0,
             ffb_clipped_ticks: 0,
             ffb_abs_output_sum: 0.0,
+            save_point: None,
+            restores: 0,
             clip_lap: Default::default(),
             gain_helper: Default::default(),
             peak_now: 0.0,
@@ -1381,6 +1404,8 @@ impl SimThread {
                     }
                 }
             }
+            HostCommand::SavePoint => self.save_point = Some(self.session.save_point()),
+            HostCommand::RestorePoint => self.restore_point(),
             HostCommand::StartFfbLog { path } => {
                 self.ffb_log = Some(FfbLogger::arm(path, &self.session));
             }
@@ -1589,7 +1614,8 @@ impl SimThread {
         if let Some(d) = self.drill.as_mut() {
             d.observe(&crate::drift_school::DrillSample::of(&self.session));
         }
-        let solo = self.ai.is_none() && self.opponent.is_none();
+        // After a restore (D-202) no lap of the session is a record.
+        let solo = self.ai.is_none() && self.opponent.is_none() && self.restores == 0;
         self.trials.observe(&self.session, frame, solo);
         self.last_frame = frame;
         let stepped = Instant::now();
@@ -1713,12 +1739,16 @@ impl SimThread {
                 r.observe(&self.session, &o.session);
             }
         }
-        self.zone_ghosts
-            .observe(&self.session, &self.drift, &self.current);
+        // Restored sessions (D-202) leave the saved ghosts alone.
+        if self.restores == 0 {
+            self.zone_ghosts
+                .observe(&self.session, &self.drift, &self.current);
+        }
         let score = self.drift.just_counted();
         if self
             .ghost
             .observe_scored(&self.session, &self.current, score)
+            && self.restores == 0
         {
             self.save_ghost();
         }
@@ -1737,6 +1767,38 @@ impl SimThread {
         self.step_n = 0;
         self.step_worst_s = 0.0;
         report
+    }
+
+    /// Puts the car back at the practice save point (D-202).
+    fn restore_point(&mut self) {
+        let Some(point) = self.save_point.as_ref() else {
+            self.last_error = Some("no save point: press Save point first".into());
+            return;
+        };
+        if self.opponent.is_some() || self.drill.is_some() {
+            self.last_error = Some(
+                "restore points are for practice alone, not with another car or a drill".into(),
+            );
+            return;
+        }
+        if let Err(e) = self.session.restore_point(point) {
+            self.last_error = Some(format!("save point: {e}"));
+            return;
+        }
+        self.restores += 1;
+        self.last_error = None;
+        // No blur from the old place to the new one.
+        let pose = RenderPose::of(&self.session);
+        self.previous = pose;
+        self.current = pose;
+        // The force filters start again from the restored car.
+        self.pipeline.reset();
+        // The replay goes on from here: a recording is exact from its first
+        // snapshot, so it restarts from the restored state, and verifies.
+        if let Some(old) = self.recorder.take() {
+            let header = self.session.replay_header(old.header().hash_interval);
+            self.recorder = Some(ReplayRecorder::start(header, &self.session));
+        }
     }
 
     /// Writes the best lap to the ghost file, if one was asked for.
@@ -1855,6 +1917,8 @@ impl SimThread {
                 s.ffb_ticks = self.ffb_ticks;
                 s.ffb_clipped_ticks = self.ffb_clipped_ticks;
                 s.ffb_abs_output_sum = self.ffb_abs_output_sum;
+                s.has_save_point = self.save_point.is_some();
+                s.restores = self.restores;
                 s.clip_last_lap_percent = self.clip_lap.last_lap_percent;
                 let cfg = self.pipeline.config();
                 s.suggested_gain = self.gain_helper.suggest(

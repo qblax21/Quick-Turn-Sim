@@ -12,6 +12,8 @@ const DeltaBar := preload("res://scripts/delta_bar.gd")
 const CoachPanel := preload("res://scripts/coach_panel.gd")
 const DriftHud := preload("res://scripts/drift_hud.gd")
 
+# Set once the car was put back at a save point (D-202).
+var practice := false
 var main_label: Label
 var time_label: Label
 var debug_label: Label
@@ -306,6 +308,9 @@ func update(hud: Dictionary, status: Dictionary, input: Dictionary, telemetry_on
 	if Time.get_ticks_msec() < flash_until:
 		notices.append(flash_text)
 	limits_label.text = "TRACK LIMITS: this lap will not count" if hud.get("limits_broken", false) else ""
+	# D-202: after a restore the session is practice.
+	if practice:
+		limits_label.text = "PRACTICE: restored from a save point; laps are not records"
 	if Time.get_ticks_msec() < invalid_shown_until and not hud.get("limits_broken", false):
 		notices.append("LAP NOT COUNTED: off the track or part of the course was missed")
 	var hits: int = hud.get("alignment_hits", 0)

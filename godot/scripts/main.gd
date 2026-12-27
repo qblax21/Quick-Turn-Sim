@@ -173,6 +173,9 @@ func _ready() -> void:
 	reader.sim_bridge = sim
 	add_child(reader)
 	reader.pause_pressed.connect(_on_pause_button)
+	reader.point_pressed.connect(func(action: String) -> void:
+		if sim and sim.is_running() and not loading and not photo_mode:
+			_practice_point(action == "restore_point"))
 	audio = Audio.new()
 	add_child(audio)
 
@@ -256,6 +259,8 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--render-bench="):
 			_render_bench.call_deferred(arg.get_slice("=", 1))
+		elif arg == "--practice-check":
+			_practice_check.call_deferred()
 		elif arg == "--ffb-ab-check":
 			_ffb_ab_check.call_deferred()
 		elif arg.begins_with("--steam-kit="):
@@ -2137,6 +2142,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			else:
 				sim.ffb_log_start(_recording_path("ffb_" + session_car + "_" + session_track, "csv"))
 				hud.flash("FFB log armed: it records the next full lap")
+		KEY_B:
+			_practice_point(false)
+		KEY_BACKSPACE:
+			_practice_point(true)
 		KEY_K:
 			_apply_suggested_gain()
 		KEY_J:
@@ -2149,6 +2158,31 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_nudge_ffb("min_force", -0.01, 0.0, 0.3)
 		KEY_APOSTROPHE:
 			_nudge_ffb("min_force", 0.01, 0.0, 0.3)
+
+
+# Practice save points (D-202): B keeps the car's whole state, tyre heat
+# and wear included; Backspace puts it back. Once restored, the session's
+# laps are practice: no record or ghost is kept. Not in a championship,
+# battle or drill, where the core refuses it anyway.
+func _practice_point(restore: bool) -> void:
+	if champ_index >= 0 or school_panel or ab_panel:
+		hud.flash("Save points are for practice sessions")
+		return
+	if not restore:
+		sim.save_point()
+		hud.flash("Save point kept: Backspace puts the car back here")
+		return
+	if not sim.status().get("has_save_point", false):
+		hud.flash("No save point yet: press B to keep one")
+		return
+	var before: int = sim.status().get("restores", 0)
+	sim.restore_point()
+	await get_tree().create_timer(0.05).timeout
+	if sim.is_running() and sim.status().get("restores", 0) > before:
+		hud.practice = true
+		hud.flash("Back at the save point: laps from here are practice, not records")
+	elif sim.is_running():
+		hud.flash(sim.status().get("error", "Could not restore"))
 
 
 # Live force-feedback adjustment while the tuning meter is showing. The
@@ -2264,6 +2298,46 @@ func _ffb_ab_check() -> void:
 		printerr("ffb ab check: FAIL ", f)
 	if fails.is_empty():
 		print("ffb ab check: PASS")
+	get_tree().quit(0 if fails.is_empty() else 1)
+
+
+# --practice-check (D-202): B and Backspace through the key handler, with
+# the computer driving and no wheel opened: the car goes back, the HUD says
+# practice.
+func _practice_check() -> void:
+	self_testing = true
+	await _start_driving("hatch_tern_gt", "ridgeline_circuit", true, true, sim.list_ids("ffb")[0], "", false)
+	while warming:
+		await get_tree().process_frame
+	sim.set_ai_driver("grip", 0.8)
+	await get_tree().create_timer(3.0).timeout
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.physical_keycode = KEY_B
+	_unhandled_key_input(key)
+	await get_tree().create_timer(0.1).timeout
+	var at_point: Dictionary = sim.hud()
+	await get_tree().create_timer(3.0).timeout
+	var later: Dictionary = sim.hud()
+	key.physical_keycode = KEY_BACKSPACE
+	_unhandled_key_input(key)
+	await get_tree().create_timer(0.3).timeout
+	var back: Dictionary = sim.hud()
+	var st: Dictionary = sim.status()
+	var fails := PackedStringArray()
+	if st.get("restores", 0) != 1:
+		fails.append("restores %s, error %s" % [st.get("restores"), st.get("error")])
+	if not hud.practice:
+		fails.append("the HUD does not say practice")
+	# The computer drove on for 0.2 s after the restore; well short of the
+	# 3 s that took the car on.
+	print("practice check: speed at point %.1f, later %.1f, back %.1f m/s; ticks %d %d %d" % [at_point.speed, later.speed, back.speed, at_point.tick, later.tick, back.tick])
+	if back.tick < later.tick:
+		fails.append("the clock went back")
+	for f in fails:
+		printerr("practice check: FAIL ", f)
+	if fails.is_empty():
+		print("practice check: PASS")
 	get_tree().quit(0 if fails.is_empty() else 1)
 
 

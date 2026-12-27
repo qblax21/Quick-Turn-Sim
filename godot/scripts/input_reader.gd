@@ -10,7 +10,8 @@ const AXIS_ACTIONS := ["steer", "throttle", "brake", "clutch", "handbrake"]
 const BUTTON_ACTIONS := ["shift_up", "shift_down", "reset", "handbrake_button", "starter",
 	"bias_forward", "bias_rearward",
 	"gear_1", "gear_2", "gear_3", "gear_4", "gear_5", "gear_6", "gear_r",
-	"pause_menu", "menu_up", "menu_down", "menu_left", "menu_right", "menu_select", "menu_back"]
+	"pause_menu", "menu_up", "menu_down", "menu_left", "menu_right", "menu_select", "menu_back",
+	"save_point", "restore_point"]
 # Menu buttons (D-183): read here, not by the core, and turned into Godot's
 # own ui actions, so a wheel's buttons move through every menu and page
 # (and the VR panel, which takes the same events). A gamepad's D-pad, A and
@@ -23,6 +24,8 @@ const NO_GEAR := -128
 
 # The bound Pause button was pressed (D-183).
 signal pause_pressed
+# A bound Save point or Restore point button was pressed (D-202).
+signal point_pressed(action)
 
 # Bit values defined by the simulation core (qts_core::input::buttons).
 const BUTTON_SHIFT_UP := 1
@@ -92,11 +95,13 @@ var menu_held := {}
 # press only; holding one does not repeat.
 func _process(_delta: float) -> void:
 	_begin_scan()
-	for action in MENU_UI.keys() + ["pause_menu"]:
+	for action in MENU_UI.keys() + ["pause_menu", "save_point", "restore_point"]:
 		var down := buttons.has(action) and _button(action)
 		if down and not menu_held.get(action, false):
 			if action == "pause_menu":
 				pause_pressed.emit()
+			elif action == "save_point" or action == "restore_point":
+				point_pressed.emit(action)
 			else:
 				for pressed in [true, false]:
 					var e := InputEventAction.new()
@@ -156,7 +161,7 @@ func direct_map() -> Dictionary:
 		if m.device == "":
 			continue
 		# Menu buttons are read here (D-183), not by the core.
-		if action == "pause_menu" or MENU_UI.has(action):
+		if action == "pause_menu" or MENU_UI.has(action) or action == "save_point" or action == "restore_point":
 			continue
 		# Shifter gates only in H-pattern mode.
 		if GEAR_GATES.has(action) and shift_mode != "h_pattern":

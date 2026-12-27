@@ -17,6 +17,8 @@ const BUTTON_LABELS := {
 	"shift_up": "Shift up",
 	"shift_down": "Shift down",
 	"reset": "Reset car",
+	"save_point": "Save point (practice)",
+	"restore_point": "Restore point (practice)",
 	"handbrake_button": "Handbrake (button)",
 	"starter": "Starter",
 	"bias_forward": "Brake bias forward",

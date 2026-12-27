@@ -6474,3 +6474,52 @@ opened; six rows, preset restored. The proposer has a self-test (in CI).
 
 **Not done.** No preset value is changed: that waits for the user's picks on
 the real wheel. The computer's run in the check cannot judge feel.
+
+## D-202: Practice save points
+
+**Context.** Asked: can practice restart from a saved point? It could not.
+The session could already snapshot its whole state (replays start from one,
+D-167 records too), but nothing let the player save or restore one, and
+restarting meant a fresh session from the start line.
+
+**Decision.** B keeps a save point, Backspace puts the car back there; both
+can also be bound to wheel buttons ("Save point", "Restore point"). The
+point is the session's full snapshot: car pose and velocities, suspension,
+engine and gearbox, tyre deflection, all four tyre temperatures (surface,
+core, carcass, gas) and wear, timing state and cones
+(`Session::save_point`, `Session::restore_point`, host commands `SavePoint`
+and `RestorePoint`).
+
+Restoring puts all of that back except:
+- the clock: the tick stays monotonic, and the run in progress keeps the
+  time it had at the point (its start tick moves by the gap);
+- the session's tallies (runs, invalid runs, last and best time, breaches),
+  which stay as they are now;
+- the run in progress, which is marked as not counting (`limits_broken`,
+  with no breach added), so it can never set a time.
+
+**Records.** From the first restore to the end of the session, no lap is
+kept as a time-trial record, a lap ghost or a zone ghost; the HUD says
+"PRACTICE". A new session (pause menu Restart, or the menu) is eligible
+again. Refused with another car on the track (battles, championship) or a
+drill running; the front end also refuses in the championship, the drift
+school and the A/B test.
+
+**Replays.** A replay is exact from its first snapshot, so on a restore the
+session's recording restarts from the restored state: the saved replay (and
+F3's copy) covers the drive from the last restore, and verifies. Nothing in
+the replay or record formats changed, so old replays and records read and
+verify as before. The force-feedback filters reset, and the drawn pose
+jumps without a blur.
+
+**Checks.** `tests/practice_restore.rs`: the car, tyre temperatures and
+wear come back bit for bit after 15 s more driving; the clock and tallies
+run on; the restored run finishes invalid; a point from later in the
+session or a damaged one is refused with the session untouched; the same
+inputs from the same point give the same car, and a replay recorded from a
+restore verifies; with the stepped host, the first lap is kept as a record,
+and after a restore two more laps keep none and leave the ghost file
+unchanged (without the guard, 3 records). `--practice-check` drives B and
+Backspace through the key handler (local).
+
+**Not done.** One save point per session, held in memory only.

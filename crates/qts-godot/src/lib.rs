@@ -2244,6 +2244,9 @@ impl SimBridge {
             "ffb_ticks" => s.ffb_ticks as i64,
             "ffb_clipped_ticks" => s.ffb_clipped_ticks as i64,
             "ffb_abs_output_sum" => s.ffb_abs_output_sum,
+            // D-202: practice save points.
+            "has_save_point" => s.has_save_point,
+            "restores" => i64::from(s.restores),
             // D-189: the drift-school drill's clipped share, -1 with none.
             "clip_drill_percent" => host.drill().map_or(-1.0, |(_, d)| d.ffb_clip_percent),
             "suggested_gain" => s.suggested_gain.unwrap_or(-1.0),
@@ -2909,6 +2912,20 @@ impl SimBridge {
     #[func]
     fn replay_start(&self) {
         self.send(HostCommand::StartReplay { hash_interval: 100 });
+    }
+
+    /// Keeps the session's whole state as the practice save point (D-202).
+    #[func]
+    fn save_point(&self) {
+        self.send(HostCommand::SavePoint);
+    }
+
+    /// Puts the car back at the save point (D-202). From then on the
+    /// session keeps no time-trial record or ghost; `status()` has
+    /// `restores` and, if refused, `error`.
+    #[func]
+    fn restore_point(&self) {
+        self.send(HostCommand::RestorePoint);
     }
 
     /// Writes the replay recorded so far to a file and keeps recording.

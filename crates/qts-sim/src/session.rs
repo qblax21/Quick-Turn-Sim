@@ -9,7 +9,9 @@ use qts_core::input::{buttons, InputFrame, GEAR_NO_REQUEST};
 use qts_core::math::{fm, Vec3};
 use qts_core::provenance::Provenance;
 use qts_core::replay::ReplayHeader;
-use qts_core::snapshot::{fnv1a64, Snapshot, SnapshotError, StateReader, StateWriter};
+use qts_core::snapshot::{
+    fnv1a64, restore_bytes, snapshot_bytes, Snapshot, SnapshotError, StateReader, StateWriter,
+};
 use qts_core::step::Simulation;
 use qts_tire::{SurfaceParams, TireParams};
 use qts_vehicle::{Assists, Car, CarParams, DriverControls, Environment};
@@ -471,6 +473,59 @@ impl Session {
     /// Timing state.
     pub fn timing(&self) -> &Timing {
         &self.timing
+    }
+
+    /// A practice save point (D-202): the whole session state, car, tyre
+    /// temperatures and wear, engine, timing and cones included.
+    pub fn save_point(&self) -> Vec<u8> {
+        snapshot_bytes(self)
+    }
+
+    /// Puts the car and everything about it back as it was at a save
+    /// point (D-202). What is not put back: the clock runs on (the tick
+    /// stays monotonic and the run in progress keeps the time it had at
+    /// the point), and the session's tallies (runs, invalid runs, last and
+    /// best time, breaches) stay as they are now. A run in progress is
+    /// marked as not counting, as if the limits were broken without a
+    /// breach. A bad point leaves the session unchanged.
+    pub fn restore_point(&mut self, bytes: &[u8]) -> Result<(), SnapshotError> {
+        let now = snapshot_bytes(self);
+        let tick = self.tick;
+        let t = &self.timing;
+        let tallies = (
+            t.runs,
+            t.invalid_runs,
+            t.last_ticks,
+            t.best_ticks,
+            t.last_cones_hit,
+            t.limit_breaches,
+        );
+        if let Err(e) = restore_bytes(self, bytes) {
+            restore_bytes(self, &now).expect("the session's own state loads");
+            return Err(e);
+        }
+        if self.tick > tick {
+            restore_bytes(self, &now).expect("the session's own state loads");
+            return Err(SnapshotError::Invalid(
+                "save point from later in the session",
+            ));
+        }
+        let shift = tick - self.tick;
+        self.tick = tick;
+        let t = &mut self.timing;
+        t.start_tick += shift;
+        (
+            t.runs,
+            t.invalid_runs,
+            t.last_ticks,
+            t.best_ticks,
+            t.last_cones_hit,
+            t.limit_breaches,
+        ) = tallies;
+        if t.running {
+            t.limits_broken = true;
+        }
+        Ok(())
     }
 
     /// Session settings.

@@ -38,6 +38,10 @@ person at the wheel.
 
 Open bugs and notes:
 
+- **Practice save points (D-202).** B keeps the car's whole state (tyre
+  temperatures and wear included), Backspace puts it back; bindable to
+  wheel buttons. After a restore the session keeps no records or ghosts,
+  and its replay restarts from the restored state. One point, in memory.
 - **Blind FFB A/B test (D-201).** Drive menu, CSL Elite presets: six
   blind pairs (preset against one change) on a fixed route, picks and each
   run's clipping logged to `ffb_ab\`; `tools\ffb_ab_propose.py` proposes

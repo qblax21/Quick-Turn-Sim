@@ -149,6 +149,11 @@ impl ReplayRecorder {
         }
     }
 
+    /// The recording's header.
+    pub fn header(&self) -> &ReplayHeader {
+        &self.replay.header
+    }
+
     /// Number of frames recorded so far.
     pub fn len(&self) -> usize {
         self.replay.frames.len()

@@ -151,6 +151,7 @@ wheel setup** first: assign and calibrate the axes, choose the wheel under
 | Shift up, down | E / Q |
 | Clutch | Shift |
 | Reset to the start (also repairs an over-revved engine) | R |
+| Practice save point / put the car back there (laps after are not records) | B / Backspace |
 | Pause menu | Esc |
 | Camera | C |
 | Track map: whole track, zoomed, heading up, off | N |
