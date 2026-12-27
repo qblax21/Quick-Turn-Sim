@@ -6560,3 +6560,45 @@ low-end PC's results come back, and change from those only.
 **Checks.** The kit ran end to end here with 10 s runs (`-Seconds 10`): all
 four runs, Very Low on `opengl3`, one results zip; the reader parsed it.
 The reader's self-test is in CI.
+
+## D-204: Track limits judged by the tyre's edge
+
+**Context.** Asked: does track-limits judging use the wheel centre or the
+contact patch's edge? It used the wheel centre: a run broke once all four
+wheel centres had been beyond the road and kerbs for 20 ms
+(`Session::update_limits`, `Track::within_limits` at each centre). A car
+whose inner tyres still sat on the white line or the kerb, centres just
+beyond, lost its lap.
+
+**Decision.** A wheel is off only once its whole tread is beyond the limit:
+the wheel is on while either edge of its tread, half the section width
+either side of the centre along the steered wheel's axle, is on the road or
+a kerb. That is the rule most series use (no part of the tyre in contact
+with the track, white lines and kerbs counting as track). This reads the
+request's "tyre's outside edge" as the edge of the tread on the track's
+side, the last part of the tyre to leave it. The grace (20 ms) and
+everything else are unchanged.
+
+The rule is a session setting, `LimitsRule` (`TyreEdge` for new sessions,
+`WheelCentre` before), not state:
+- Replay format 4 stores it in the header (one byte after the setup);
+  formats 1 to 3 read as `WheelCentre`.
+- Time-trial records version 2 store it the same way; version 1 reads as
+  `WheelCentre`.
+- `Session::for_replay` takes it from the header, so an old replay plays
+  back, verifies and reports its laps exactly as it did, and an old record
+  still verifies.
+
+**Checks.** `tests/limits_tyre_edge.rs`, on Ridgeline with the Tern GT
+(track half-width 0.731 m, tread half-width 0.098 m), parked and braked for
+3 s on a timed lap with the four wheel centres 0.03 m or more beyond the
+limit and the inner tread edges 0.067 m inside it:
+- start straight, on the white line (limit 6 m): tyre edge keeps the lap,
+  wheel centre loses it;
+- the 500 m kerb (limit 7.2 m): the same;
+- whole treads beyond: both lose it;
+- new sessions write rule 1; a rule-0 header rebuilds a wheel-centre
+  session; a recording of the straddle under each rule verifies exactly and
+  reports the lap lost under the old rule, kept under the new.
+The replay codec test now builds version 3, 2 and 1 files from a version 4
+one and reads them back.

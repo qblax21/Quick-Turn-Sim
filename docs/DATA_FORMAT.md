@@ -213,8 +213,11 @@ path = "circuit"
 half_width_m = 6.0             # either side of the path; kerbs also count
 ```
 
-With track limits, a lap with all four wheel centres beyond the road and
-kerbs for 20 ms does not count.
+With track limits, a lap with all four tyres wholly beyond the road and
+kerbs for 20 ms does not count: a wheel is still on while either edge of
+its tread, across the wheel, is on the road or a kerb (D-204). Replays and
+time-trial records made before D-204 are judged, when played back or
+verified, by the wheel centres as they were recorded.
 
 Rolling ground away from the paths is optional (D-181). It only raises the
 ground, it is solid, and it fades back to level near the edge of the drawn

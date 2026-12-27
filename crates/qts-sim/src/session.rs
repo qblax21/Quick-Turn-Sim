@@ -242,6 +242,41 @@ pub struct Session {
     alignment_on: bool,
     alignment_hits: u32,
     alignment: [[f64; 2]; 4],
+    /// How track limits judge a wheel off (D-204). Configuration, not
+    /// state: replays carry it in their header.
+    limits_rule: LimitsRule,
+}
+
+/// How track limits judge a wheel off (D-204).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LimitsRule {
+    /// Off once the wheel centre is beyond the limits: every session
+    /// before D-204, and replays and records made then.
+    WheelCentre,
+    /// Off only once the whole contact patch is beyond them: on while
+    /// either edge of the tread, across the wheel, is still on the road or
+    /// a kerb. New sessions.
+    #[default]
+    TyreEdge,
+}
+
+impl LimitsRule {
+    /// The value stored in replay and record headers.
+    pub fn code(self) -> u8 {
+        match self {
+            Self::WheelCentre => 0,
+            Self::TyreEdge => 1,
+        }
+    }
+
+    /// From a header's value; anything unknown is the old rule.
+    pub fn from_code(code: u8) -> Self {
+        if code == 1 {
+            Self::TyreEdge
+        } else {
+            Self::WheelCentre
+        }
+    }
 }
 
 /// Highest average speed a timed run may have and still count, m/s. Well
@@ -356,6 +391,7 @@ impl Session {
             alignment_on: false,
             alignment_hits: 0,
             alignment: [[0.0; 2]; 4],
+            limits_rule: LimitsRule::default(),
         })
     }
 
@@ -370,7 +406,9 @@ impl Session {
         let assets = SessionAssets::load(root, &header.car_id, &header.track_id)
             .map_err(|e| e.to_string())?
             .with_setup(&setup)?;
-        let session = Self::new(assets, config)?;
+        let mut session = Self::new(assets, config)?;
+        // A recording judges limits as it was recorded (D-204).
+        session.limits_rule = LimitsRule::from_code(header.limits_rule);
         if session.content_hash() != header.content_hash {
             return Err(format!(
                 "the car or track files have changed since this was recorded (content hash {:016x}, recording has {:016x})",
@@ -568,7 +606,19 @@ impl Session {
             hash_interval,
             start_tick: self.tick,
             setup: self.setup.to_text(),
+            limits_rule: self.limits_rule.code(),
         }
+    }
+
+    /// How track limits judge a wheel off (D-204).
+    pub fn limits_rule(&self) -> LimitsRule {
+        self.limits_rule
+    }
+
+    /// Judges track limits the old way or the new (D-204). For replays and
+    /// comparisons; new sessions use the tyre edge.
+    pub fn set_limits_rule(&mut self, rule: LimitsRule) {
+        self.limits_rule = rule;
     }
 
     /// Puts the car back at the spawn point and clears the current run.
@@ -601,10 +651,21 @@ impl Session {
             return;
         }
         let state = &self.car.state;
-        let all_off = self.car.output().wheels.iter().all(|w| {
+        let rule = self.limits_rule;
+        let all_off = self.car.output().wheels.iter().enumerate().all(|(i, w)| {
             let [x, y, z] = w.center_body;
             let c = state.pos + state.rot.rotate(Vec3::new(x, y, z));
-            !self.track.within_limits(c.x, c.y)
+            match rule {
+                LimitsRule::WheelCentre => !self.track.within_limits(c.x, c.y),
+                LimitsRule::TyreEdge => {
+                    // Both edges of the tread, across the steered wheel.
+                    let half = 0.5 * self.car.tire_params(i / 2).geometry.width_m;
+                    let (s, k) = (fm::sin(w.steer_angle), fm::cos(w.steer_angle));
+                    let a = state.rot.rotate(Vec3::new(-s * half, k * half, 0.0));
+                    !self.track.within_limits(c.x + a.x, c.y + a.y)
+                        && !self.track.within_limits(c.x - a.x, c.y - a.y)
+                }
+            }
         });
         if !all_off {
             self.timing.off_limits_ticks = 0;

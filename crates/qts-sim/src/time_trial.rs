@@ -21,7 +21,9 @@ use qts_core::snapshot::{StateReader, StateWriter};
 use std::path::{Path, PathBuf};
 
 const MAGIC: &[u8; 4] = b"QTTR";
-const VERSION: u32 = 1;
+/// Version 2 adds the limits rule (D-204); version 1 records were all
+/// judged by the wheel centres.
+const VERSION: u32 = 2;
 /// A state hash every this many ticks: a quarter of a second.
 pub const HASH_INTERVAL: u32 = 250;
 /// Records kept per car and track on this computer.
@@ -56,6 +58,7 @@ impl TrialRecord {
         w.write_u32(h.hash_interval);
         w.write_u64(h.start_tick);
         w.write_str(&h.setup);
+        w.write_u8(h.limits_rule);
         w.write_u64(self.lap_ticks);
         w.write_bytes(&miniz_oxide::deflate::compress_to_vec(
             &self.replay.initial_snapshot,
@@ -80,10 +83,11 @@ impl TrialRecord {
         if r.read_raw(4).map_err(e)? != MAGIC {
             return Err("not a time-trial record".into());
         }
-        if r.read_u32().map_err(e)? != VERSION {
+        let version = r.read_u32().map_err(e)?;
+        if !(1..=VERSION).contains(&version) {
             return Err("unsupported time-trial record version".into());
         }
-        let header = ReplayHeader {
+        let mut header = ReplayHeader {
             tick_rate_hz: r.read_u32().map_err(e)?,
             car_id: r.read_string().map_err(e)?,
             track_id: r.read_string().map_err(e)?,
@@ -92,7 +96,11 @@ impl TrialRecord {
             hash_interval: r.read_u32().map_err(e)?,
             start_tick: r.read_u64().map_err(e)?,
             setup: r.read_string().map_err(e)?,
+            limits_rule: 0,
         };
+        if version >= 2 {
+            header.limits_rule = r.read_u8().map_err(e)?;
+        }
         let lap_ticks = r.read_u64().map_err(e)?;
         let inflate = |b: &[u8]| {
             miniz_oxide::inflate::decompress_to_vec(b).map_err(|_| "corrupt record".to_string())

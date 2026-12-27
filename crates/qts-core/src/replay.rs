@@ -18,7 +18,7 @@ use std::fmt;
 pub const REPLAY_MAGIC: [u8; 4] = *b"SRPL";
 
 /// Version of the replay container layout.
-pub const REPLAY_FORMAT_VERSION: u32 = 3;
+pub const REPLAY_FORMAT_VERSION: u32 = 4;
 
 /// Metadata stored at the start of a replay.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,6 +40,10 @@ pub struct ReplayHeader {
     /// Car setup the session was built with, as canonical text (empty for
     /// the car as in its data file). Added in format version 2.
     pub setup: String,
+    /// How the session judged track limits (D-204): 0 by the wheel
+    /// centres, as every recording before format version 4 did; 1 by the
+    /// tyre contact patches' edges. Added in format version 4.
+    pub limits_rule: u8,
 }
 
 /// A complete recorded run.
@@ -184,6 +188,7 @@ impl Replay {
         w.write_u32(self.header.hash_interval);
         w.write_u64(self.header.start_tick);
         w.write_str(&self.header.setup);
+        w.write_u8(self.header.limits_rule);
         w.write_bytes(&self.initial_snapshot);
         w.write_u64(self.frames.len() as u64);
         for f in &self.frames {
@@ -222,9 +227,13 @@ impl Replay {
             hash_interval: r.read_u32()?.max(1),
             start_tick: r.read_u64()?,
             setup: String::new(),
+            limits_rule: 0,
         };
         if version >= 2 {
             header.setup = r.read_string()?;
+        }
+        if version >= 4 {
+            header.limits_rule = r.read_u8()?;
         }
         let initial_snapshot = r.read_bytes()?.to_vec();
         let frame_count = r.read_u64()? as usize;
@@ -374,6 +383,7 @@ mod tests {
             hash_interval: 10,
             start_tick: 0,
             setup: String::new(),
+            limits_rule: 0,
         }
     }
 
@@ -466,14 +476,11 @@ front.camber_deg = -1.5
         let back = Replay::from_bytes(&replay.to_bytes()).unwrap();
         assert_eq!(back, replay);
 
-        // A version 2 file is a version 3 one without the push list (here
-        // empty: its 8-byte count), and version 1 is that without the
-        // setup string.
+        // A version 3 file is a version 4 one without the limits-rule byte
+        // (D-204), and reads as the wheel-centre rule; version 2 is version
+        // 3 without the push list (here empty: its 8-byte count), and
+        // version 1 is that without the setup string.
         replay.header.setup = String::new();
-        let v3 = replay.to_bytes();
-        let mut v2 = v3[..v3.len() - 8].to_vec();
-        v2[4..8].copy_from_slice(&2u32.to_le_bytes());
-        assert_eq!(Replay::from_bytes(&v2).unwrap(), replay);
         let mut w = StateWriter::recording();
         w.write_str(&replay.header.build_id);
         let build_len = w.into_bytes().len();
@@ -487,6 +494,20 @@ front.camber_deg = -1.5
         let mut w = StateWriter::recording();
         w.write_str("");
         let empty_len = w.into_bytes().len();
+        let rule_at = setup_at + empty_len;
+
+        replay.header.limits_rule = 1;
+        let v4 = replay.to_bytes();
+        assert_eq!(v4[rule_at], 1);
+        assert_eq!(Replay::from_bytes(&v4).unwrap(), replay);
+        replay.header.limits_rule = 0;
+        let mut v3 = v4[..rule_at].to_vec();
+        v3.extend_from_slice(&v4[rule_at + 1..]);
+        v3[4..8].copy_from_slice(&3u32.to_le_bytes());
+        assert_eq!(Replay::from_bytes(&v3).unwrap(), replay);
+        let mut v2 = v3[..v3.len() - 8].to_vec();
+        v2[4..8].copy_from_slice(&2u32.to_le_bytes());
+        assert_eq!(Replay::from_bytes(&v2).unwrap(), replay);
         let mut v1 = v2[..setup_at].to_vec();
         v1.extend_from_slice(&v2[setup_at + empty_len..]);
         v1[4..8].copy_from_slice(&1u32.to_le_bytes());

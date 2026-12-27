@@ -43,6 +43,12 @@ Open bugs and notes:
   (hardware, four 60 s bench runs, one results zip);
   `tools\minspec_results.py` reads it. Waiting on a real low-end PC: the
   store's minimum CPU and GPU lines stay estimates until then.
+- **Track limits by the tyre's edge (D-204).** A wheel was off once its
+  centre crossed the limit; now only once its whole tread has. A car with
+  its wheel centres just beyond Ridgeline's white line or kerb, inner tyre
+  edges still on them, keeps its lap. Replays (format 4) and records
+  (version 2) carry the rule; older ones are judged by wheel centres, as
+  they were recorded.
 - **Practice save points (D-202).** B keeps the car's whole state (tyre
   temperatures and wear included), Backspace puts it back; bindable to
   wheel buttons. After a restore the session keeps no records or ghosts,
@@ -595,9 +601,10 @@ understeer data was found for either car.
 - Ghost of the best lap per car and track, saved between sessions (D-051).
   A live time difference to that lap is shown while driving (D-063).
 - A run counts only if it passes every checkpoint in order with a plausible
-  distance and time, and on Ridgeline never has all four wheels beyond the
-  road and kerbs (D-064, D-072); a HUD warning shows the moment a lap is
-  lost to track limits. Invalid saved ghosts are ignored.
+  distance and time, and on Ridgeline never has all four tyres wholly
+  beyond the road and kerbs (D-064, D-072; by the tread's edge since
+  D-204, by the wheel centre before); a HUD warning shows the moment a lap
+  is lost to track limits. Invalid saved ghosts are ignored.
 - Garage (D-071): pressures, camber, toe, springs, dampers, bars, brake
   bias, limited-slip differential and gearing within club-car ranges,
   saved per car and track and stored in every replay and best lap.
