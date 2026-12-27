@@ -6439,3 +6439,38 @@ while driving, the same as with the old baked car packs swapped in (13 and
 **Open:** the demo and the full game now differ only in the computer car,
 the championship and the donate link; whether the demo should keep every
 track once the game has many is a later choice.
+
+## D-201: A blind A/B test for the CSL Elite presets
+
+**Context.** The CSL Elite grip and drift presets are first guesses (D-079,
+D-166, D-196), never tuned on the wheel. A blind comparison on a fixed route
+gives picks that are not swayed by knowing which setting is which.
+
+**Decision.** An **FFB A/B test** button in the drive menu, for the two CSL
+Elite presets only (`godot/scripts/ffb_ab.gd`). The route is fixed per
+preset: the Tern GT on Lot Autocross for grip, the Kestrel RC on the Proving
+Ground skidpad for drift. Six trials, each the preset as written against one
+change (gain x1.2, gain x0.8, damping 0.08, low-pass 30 Hz, road feel 1.5,
+friction 0.15 N.m), driven as "Setting 1" and "Setting 2" in a seeded random
+order and side. Each 30 s run starts when the car moves and restarts the
+session from the start, so both settings get the same road. The driver picks
+1, 2 or no difference. Each trial is a CSV row in `user://ffb_ab/`: the pick,
+and each run's clipped share and mean force, from new running totals in the
+host status (`ffb_ticks`, `ffb_clipped_ticks`, `ffb_abs_output_sum`), read
+by difference. The test sets force-feedback values only, through `ffb_set`,
+and reloads the preset with the player's own changes when it ends or is left;
+the physics is untouched, and its sessions save no replay.
+
+`tools/ffb_ab_propose.py` reads the files and prints proposed TOML lines,
+writing nothing. A change is proposed only with at least two picks and more
+picks than the preset, never when it clipped over 2 % (D-189's line), and
+gain stays when both directions win.
+
+**Checks.** `godot/tests/ffb_ab.gd` (in CI): every change once, each changes
+the value, the order and sides vary with the seed (49 orders in 50 seeds,
+variant first about half the time). `--ffb-ab-check` (local; needs a window):
+the computer drives the drift preset's six trials with 3 s runs and no wheel
+opened; six rows, preset restored. The proposer has a self-test (in CI).
+
+**Not done.** No preset value is changed: that waits for the user's picks on
+the real wheel. The computer's run in the check cannot judge feel.

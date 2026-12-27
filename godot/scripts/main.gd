@@ -36,6 +36,7 @@ const SoundPanel := preload("res://scripts/sound_panel.gd")
 const TyrePage := preload("res://scripts/tyre_page.gd")
 const Records := preload("res://scripts/records.gd")
 const DriftSchool := preload("res://scripts/drift_school.gd")
+const FfbAb := preload("res://scripts/ffb_ab.gd")
 # Automatically saved session replays kept; older ones are deleted.
 const KEEP_SESSION_REPLAYS := 20
 # Sessions shorter than this are not kept, s.
@@ -255,6 +256,8 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--render-bench="):
 			_render_bench.call_deferred(arg.get_slice("=", 1))
+		elif arg == "--ffb-ab-check":
+			_ffb_ab_check.call_deferred()
 		elif arg.begins_with("--steam-kit="):
 			_steam_kit.call_deferred(arg.get_slice("=", 1))
 		elif arg.begins_with("--track-look="):
@@ -1240,6 +1243,7 @@ func _fatal(message: String) -> void:
 # The title screen is where every other screen returns to.
 func _show_menu() -> void:
 	champ_index = -1
+	_end_ffb_ab()
 	_clear_session()
 	_close_overlays()
 	_show_scenery()
@@ -1386,6 +1390,7 @@ func _show_select() -> void:
 		_start_driving(car_id, track_id, auto_clutch, auto_shift, ffb_preset, device_id, direct_steering))
 	menu.back_requested.connect(_show_menu)
 	menu.drift_school_requested.connect(_start_drift_school)
+	menu.ffb_ab_requested.connect(_start_ffb_ab)
 	_show_overlay(menu)
 
 
@@ -1689,7 +1694,7 @@ func _clear_session() -> void:
 	if sim and sim.is_running():
 		# The bench and the checks drive sessions of their own: none of them
 		# belongs among the player's replays.
-		if not self_testing:
+		if not self_testing and ab_panel == null:
 			_log_input_delay()
 			_save_session_replay()
 		sim.stop_session()
@@ -2189,6 +2194,92 @@ func _start_drift_school(car_id: String, ffb_preset: String, device_id: String, 
 	add_child(school_panel)
 
 
+# The blind force-feedback A/B test (D-201): a fixed route per preset, the
+# grip preset on the autocross with the Tern GT, the drift preset on the
+# skidpad with the Kestrel RC. The panel restarts the session between runs.
+var ab_panel = null
+
+
+func _start_ffb_ab(ffb_preset: String, device_id: String, direct_steering: bool) -> void:
+	var drift := ffb_preset.contains("drift")
+	sim.battle_reset()
+	if drift:
+		await _start_driving("coupe_kestrel_rc", "test_track", false, true, ffb_preset, device_id, direct_steering)
+	else:
+		await _start_driving("hatch_tern_gt", "autocross_lot", true, true, ffb_preset, device_id, direct_steering)
+	if not sim.is_running():
+		return
+	ab_panel = FfbAb.new()
+	ab_panel.setup(sim, settings, ffb_preset, "drift" if drift else "grip")
+	ab_panel.restart_requested.connect(_ab_restart)
+	add_child(ab_panel)
+
+
+# --ffb-ab-check (D-201): the computer drives the whole drift-preset test
+# with 3 s runs and no wheel opened, picking setting 1 each time; checks the
+# log has a row per trial and the preset comes back as it was.
+func _ffb_ab_check() -> void:
+	self_testing = true
+	var preset := "fanatec_csl_elite_drift"
+	sim.ffb_load_preset(preset)
+	var before: Dictionary = sim.ffb_config()
+	await _start_ffb_ab(preset, "", false)
+	if ab_panel == null:
+		printerr("ffb ab check: FAIL, the test did not start: " + sim.last_error())
+		get_tree().quit(1)
+		return
+	var ab_mode := "grip"  # the drift law needs a drift line the skidpad lacks
+	ab_panel.run_s = 3.0
+	ab_panel.auto_pick = true
+	ab_panel.run_ready.connect(func() -> void: sim.set_ai_driver(ab_mode, 0.6))
+	ab_panel.session_ready()
+	var got: Array = []
+	ab_panel.finished.connect(func(p: String) -> void: got.append(p))
+	var waited := 0.0
+	while got.is_empty() and waited < 240.0:
+		await get_tree().process_frame
+		waited += get_process_delta_time()
+	var fails := PackedStringArray()
+	var path: String = got[0] if not got.is_empty() else ""
+	if path == "":
+		fails.append("did not finish in 240 s (state %s, trial %d)" % [ab_panel.state if ab_panel else "gone", ab_panel.trial if ab_panel else -1])
+	else:
+		var data: Array = []
+		for r in FileAccess.get_file_as_string(path).split("\n", false):
+			if not r.begins_with("#") and not r.begins_with("trial"):
+				data.append(r)
+		if data.size() != FfbAb.VARIANTS.size():
+			fails.append("%d rows, expected %d" % [data.size(), FfbAb.VARIANTS.size()])
+		for r in data:
+			var c: PackedStringArray = r.split(",")
+			if c.size() != 11 or not (c[6] in ["variant", "base"]):
+				fails.append("bad row: " + r)
+		print("ffb ab check: log ", path)
+		print(FileAccess.get_file_as_string(path))
+	var after: Dictionary = sim.ffb_config()
+	for v in FfbAb.VARIANTS:
+		if absf(float(after.get(v[0], 0.0)) - float(before.get(v[0], 0.0))) > 1e-6:
+			fails.append("%s not restored: %s, was %s" % [v[0], after.get(v[0]), before.get(v[0])])
+	for f in fails:
+		printerr("ffb ab check: FAIL ", f)
+	if fails.is_empty():
+		print("ffb ab check: PASS")
+	get_tree().quit(0 if fails.is_empty() else 1)
+
+
+func _ab_restart() -> void:
+	await _start_driving.callv(last_drive.duplicate())
+	if ab_panel and sim.is_running():
+		ab_panel.session_ready()
+
+
+func _end_ffb_ab() -> void:
+	if ab_panel:
+		ab_panel.restore()
+		ab_panel.queue_free()
+		ab_panel = null
+
+
 # Time-trial records (D-167).
 var records_screen = null
 
@@ -2452,6 +2543,7 @@ func _track_pressures() -> void:
 
 # Leaves the session and shows what happened in it.
 func _end_session() -> void:
+	_end_ffb_ab()
 	if last_drive.size() > 1 and hot_pressure_peak[0] > 0.0:
 		settings.set_value("garage/pressures/" + last_drive[0], {
 			"track": sim.track_info().get("name", ""),

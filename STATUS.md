@@ -27,7 +27,7 @@ The original definition of done is met: the project owner has driven it
 with a wheel and force feedback, and all tests pass on CI. What a player
 sees in the demo is described in `DEMO.md`.
 
-## Current state (2026-12-05)
+## Current state (2026-12-27)
 
 Done and green on CI through D-170: startup gate (D-160), export audit and
 zip budget (D-163), tick-time budget (D-164), tyre rig and tyre page
@@ -38,6 +38,11 @@ person at the wheel.
 
 Open bugs and notes:
 
+- **Blind FFB A/B test (D-201).** Drive menu, CSL Elite presets: six
+  blind pairs (preset against one change) on a fixed route, picks and each
+  run's clipping logged to `ffb_ab\`; `tools\ffb_ab_propose.py` proposes
+  values. The presets are unchanged until the test is run on the wheel
+  (`docs/FFB_AB_TEST.md`).
 - **Heavy rim hands-off (D-191), open.** With the CSL Elite's estimated
   rim (0.02 kg.m2) the wheel let go settles everywhere tested. A heavier
   rim (0.05) can still swing on a straight at 90 to 125 km/h (9 of 36

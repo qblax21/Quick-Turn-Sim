@@ -220,6 +220,17 @@ jobs:
           $out | Write-Host
           if (-not ($out -match 'perf report: PASS')) { exit 1 }
 
+      # The blind force-feedback A/B test's plan and the proposal rules (D-201).
+      - name: FFB A/B test check
+        shell: pwsh
+        run: |
+          $godot = (Get-ChildItem "$env:RUNNER_TEMP\godot" -Recurse -Filter "*_console.exe" | Select-Object -First 1).FullName
+          $out = & $godot --headless --path godot --script res://tests/ffb_ab.gd 2>&1
+          $out | Write-Host
+          if (-not ($out -match 'ffb ab: PASS')) { exit 1 }
+          python tools/ffb_ab_propose.py --self-test
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       # What ships (D-163): the 20 biggest files, nothing from out/ or the
       # store kit, and the zip within 5 % of the last release.
       - name: Export audit

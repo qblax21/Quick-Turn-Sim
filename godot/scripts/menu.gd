@@ -6,11 +6,14 @@ signal drive_requested(car_id, track_id, auto_clutch, auto_shift, ffb_preset, de
 signal back_requested
 # Drift school (D-169), for the drift car only.
 signal drift_school_requested(car_id, ffb_preset, device_id, direct_steering)
+# The blind force-feedback A/B test (D-201), for the CSL Elite presets.
+signal ffb_ab_requested(ffb_preset, device_id, direct_steering)
 
 var sim
 var settings
 var car_list: OptionButton
 var school_button: Button
+var ab_button: Button
 var track_list: OptionButton
 var preset_list: OptionButton
 var device_list: OptionButton
@@ -170,6 +173,16 @@ func _ready() -> void:
 		drift_school_requested.emit(_selected(car_ids, car_list), _selected(preset_ids, preset_list),
 			device_ids[device_list.selected], direct_steering.button_pressed))
 	buttons.add_child(school_button)
+	ab_button = Button.new()
+	ab_button.text = "FFB A/B test"
+	ab_button.tooltip_text = "A blind test of this force-feedback preset: six pairs of settings on a fixed route, about 8 minutes. Your picks and each run's clipping go to a file; the preset is put back after."
+	ab_button.custom_minimum_size = Vector2(160, 44)
+	ab_button.pressed.connect(func() -> void:
+		_apply_setup()
+		ffb_ab_requested.emit(_selected(preset_ids, preset_list), device_ids[device_list.selected], direct_steering.button_pressed))
+	buttons.add_child(ab_button)
+	_show_ab()
+	preset_list.item_selected.connect(func(_i: int) -> void: _show_ab())
 	_show_school()
 	car_list.item_selected.connect(func(_i: int) -> void: _show_school())
 	var back := Button.new()
@@ -274,6 +287,10 @@ func _describe() -> void:
 
 func show_error(message: String) -> void:
 	error_label.text = message
+
+
+func _show_ab() -> void:
+	ab_button.visible = _selected(preset_ids, preset_list).begins_with("fanatec_csl_elite") and not OS.has_feature("demo")
 
 
 func _show_school() -> void:

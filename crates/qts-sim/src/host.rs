@@ -342,6 +342,14 @@ pub struct HostStatus {
     pub clip_lap_percent: f64,
     /// Share of the last finished lap spent clipping, percent.
     pub clip_last_lap_percent: Option<f64>,
+    /// Force-feedback ticks since the host started, those clipping and
+    /// the sum of the output's size (full scale 1), for measuring clipping
+    /// over any stretch by difference (the blind A/B test, D-201).
+    pub ffb_ticks: u64,
+    /// See [`HostStatus::ffb_ticks`].
+    pub ffb_clipped_ticks: u64,
+    /// See [`HostStatus::ffb_ticks`].
+    pub ffb_abs_output_sum: f64,
     /// The gain that keeps clipping under [`GAIN_TARGET_CLIP_PERCENT`] on
     /// this lap (D-123), once there are enough samples.
     pub suggested_gain: Option<f64>,
@@ -1015,6 +1023,9 @@ struct SimThread {
     last_sample: FfbSample,
     last_error: Option<String>,
     clip_fraction: f64,
+    ffb_ticks: u64,
+    ffb_clipped_ticks: u64,
+    ffb_abs_output_sum: f64,
     clip_lap: crate::lap_telemetry::LapClipMeter,
     gain_helper: crate::lap_telemetry::GainHelper,
     // Peak requested force: the current and previous one-second windows.
@@ -1139,6 +1150,9 @@ impl SimThread {
             last_sample: FfbSample::default(),
             last_error: None,
             clip_fraction: 0.0,
+            ffb_ticks: 0,
+            ffb_clipped_ticks: 0,
+            ffb_abs_output_sum: 0.0,
             clip_lap: Default::default(),
             gain_helper: Default::default(),
             peak_now: 0.0,
@@ -1607,6 +1621,9 @@ impl SimThread {
             0.0
         };
         self.clip_fraction += (clipping - self.clip_fraction) / rate;
+        self.ffb_ticks += 1;
+        self.ffb_clipped_ticks += clipping as u64;
+        self.ffb_abs_output_sum += sample.output.abs();
         {
             let t = self.session.timing();
             self.clip_lap
@@ -1835,6 +1852,9 @@ impl SimThread {
                 s.ffb = self.last_sample;
                 s.clip_fraction = self.clip_fraction;
                 s.clip_lap_percent = self.clip_lap.this_lap_percent();
+                s.ffb_ticks = self.ffb_ticks;
+                s.ffb_clipped_ticks = self.ffb_clipped_ticks;
+                s.ffb_abs_output_sum = self.ffb_abs_output_sum;
                 s.clip_last_lap_percent = self.clip_lap.last_lap_percent;
                 let cfg = self.pipeline.config();
                 s.suggested_gain = self.gain_helper.suggest(

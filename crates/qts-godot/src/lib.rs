@@ -2240,6 +2240,10 @@ impl SimBridge {
             "clip_fraction" => s.clip_fraction,
             "clip_lap_percent" => s.clip_lap_percent,
             "clip_last_lap_percent" => s.clip_last_lap_percent.unwrap_or(-1.0),
+            // D-201: running totals, for clipping over a stretch by difference.
+            "ffb_ticks" => s.ffb_ticks as i64,
+            "ffb_clipped_ticks" => s.ffb_clipped_ticks as i64,
+            "ffb_abs_output_sum" => s.ffb_abs_output_sum,
             // D-189: the drift-school drill's clipped share, -1 with none.
             "clip_drill_percent" => host.drill().map_or(-1.0, |(_, d)| d.ffb_clip_percent),
             "suggested_gain" => s.suggested_gain.unwrap_or(-1.0),
