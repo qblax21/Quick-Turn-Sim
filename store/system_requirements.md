@@ -8,6 +8,17 @@ low-end PC yet. Each line says **measured** or **estimate**. Before the page
 goes live, re-check against `docs/STORE_PAGE.md`, which has every bench in
 full.
 
+## Not yet measured on a low-end PC (D-203)
+
+The minimum processor and graphics lines below are still bounds and
+estimates from this one fast PC. The minimum-spec bench kit
+(`tools\minspec_kit.ps1`, which makes `out\QuickTurnSim_MinSpecBench.zip`)
+is one double-click on a real low-end or integrated-GPU PC; the results zip
+it leaves is read by `py tools\minspec_results.py <zip>`. Replace these two
+lines from that output only, naming the PC, and do not put the page live
+before then. No figure on this page has changed since D-200: there are no
+low-end results yet.
+
 ## As it goes on the page
 
 | | Minimum | Recommended |

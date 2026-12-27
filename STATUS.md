@@ -38,6 +38,11 @@ person at the wheel.
 
 Open bugs and notes:
 
+- **Minimum-spec bench kit (D-203).** `tools\minspec_kit.ps1` makes
+  `out\QuickTurnSim_MinSpecBench.zip`: one double-click on a low-end PC
+  (hardware, four 60 s bench runs, one results zip);
+  `tools\minspec_results.py` reads it. Waiting on a real low-end PC: the
+  store's minimum CPU and GPU lines stay estimates until then.
 - **Practice save points (D-202).** B keeps the car's whole state (tyre
   temperatures and wear included), Backspace puts it back; bindable to
   wheel buttons. After a restore the session keeps no records or ghosts,

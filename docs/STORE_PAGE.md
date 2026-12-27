@@ -81,6 +81,19 @@ GPU lines are scaled from it by FP32 throughput, which is crude.
 | Storage | 100 MB | 100 MB | The full game installs in 71.1 MB [measured, D-195]; the line leaves room for settings, replays and updates |
 | Input | Keyboard, gamepad or a DirectInput wheel | A force-feedback wheel | Wheels **[UNMEASURED]** on hardware |
 
+### Minimum-spec bench kit (D-203)
+
+`tools\minspec_kit.ps1` makes `out\QuickTurnSim_MinSpecBench.zip`: the
+Windows demo and one `Run min-spec bench.bat`. On a real low-end or
+integrated-GPU PC it records the hardware (no names or serials), runs the
+render bench for 60 s each at Very Low (OpenGL) 720p on Harrow, Low 720p on
+Harrow and on Brackenfold Hill, and Medium at the window size, and leaves
+one `QTS_minspec_results_<date>.zip`. `py tools\minspec_results.py <zip>`
+tabulates it. Checked end to end on the RTX 3060 PC with 10 s runs (all
+four ran; not min-spec figures). **The minimum CPU and GPU lines above stay
+[ESTIMATE] until a low-end PC's results come back**; then they change from
+those results only.
+
 ### Low-end and Linux checks (D-141)
 
 None of these is a real low-end PC or a Steam Deck. They bound the claims

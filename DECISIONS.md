@@ -6523,3 +6523,40 @@ unchanged (without the guard, 3 records). `--practice-check` drives B and
 Backspace through the key handler (local).
 
 **Not done.** One save point per session, held in memory only.
+
+## D-203: A one-step minimum-spec bench kit
+
+**Context.** The store page's minimum processor line is a bound from a
+slowed 5600X (D-192) and its graphics line an estimate from a throttled
+RTX 3060 (D-148). Nothing has run on a real low-end PC. Asked: a one-step
+package to run on one, then the minimum spec from measured results only.
+
+**Decision.** `tools\minspec_kit.ps1 [-Build]` copies the Windows demo to
+`out\QuickTurnSim_MinSpecBench`, adds `Run min-spec bench.bat`,
+`minspec_bench.ps1` and a short readme, and zips it (43.7 MB with the stock
+runtime). The batch file, double-clicked:
+1. writes `system.txt`: Windows version, CPU (cores, threads, clock), RAM
+   (size, modules, speed), each GPU with its dedicated memory from the
+   registry (AdapterRAM stops at 4 GB) and driver, the screen, battery or
+   mains and the power plan. No computer name, user name or serial.
+2. runs the render bench four times, 60 s of frames each, the computer
+   driving and no wheel opened: Very Low on OpenGL with the 3D at 720p on
+   Harrow; Low at 720p on Harrow and on Brackenfold Hill (D-187's two
+   tracks); Medium at the window size on Harrow. A failed run is noted and
+   the rest go on.
+3. zips `system.txt`, `runs.txt` and the four results into one
+   `QTS_minspec_results_<date>.zip` beside it and shows it in Explorer.
+
+`tools\minspec_results.py <zip>` tabulates the runs (mean and 1 % low fps,
+worst frame, GPU busy, physics tick, RAM, video memory) and says what each
+preset did: holds 60 (1 % low at least 55 fps), playable (1 % low at least
+30 and mean at least 45) or too slow. It ignores a laptop on battery for the
+store lines. It writes nothing.
+
+**Store page.** Unchanged figures: there are no low-end results yet. Both
+store files now say the minimum CPU and GPU lines stay estimates until a
+low-end PC's results come back, and change from those only.
+
+**Checks.** The kit ran end to end here with 10 s runs (`-Seconds 10`): all
+four runs, Very Low on `opengl3`, one results zip; the reader parsed it.
+The reader's self-test is in CI.

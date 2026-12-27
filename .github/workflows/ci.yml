@@ -230,6 +230,9 @@ jobs:
           if (-not ($out -match 'ffb ab: PASS')) { exit 1 }
           python tools/ffb_ab_propose.py --self-test
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          # The minimum-spec results reader (D-203).
+          python tools/minspec_results.py --self-test
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       # What ships (D-163): the 20 biggest files, nothing from out/ or the
       # store kit, and the zip within 5 % of the last release.
