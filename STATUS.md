@@ -43,6 +43,11 @@ Open bugs and notes:
   (hardware, four 60 s bench runs, one results zip);
   `tools\minspec_results.py` reads it. Waiting on a real low-end PC: the
   store's minimum CPU and GPU lines stay estimates until then.
+- **Tyre heat by class (D-205).** Only summer road tyres ship (no
+  semi-slick or drift tyre). Their curve is Goodyear's 30 to 70 C data;
+  below 30 C and the 0.85 floor are UNVERIFIED, the fade above 70 C is from
+  a drift car's tyre (`docs/TYRE_HEAT.md`). Every car: 0.90 of its 30 C
+  grip at 70 C, 0.99 at 20 C, 0.77 at 100 C.
 - **Track limits by the tyre's edge (D-204).** A wheel was off once its
   centre crossed the limit; now only once its whole tread has. A car with
   its wheel centres just beyond Ridgeline's white line or kerb, inner tyre

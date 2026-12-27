@@ -6602,3 +6602,40 @@ limit and the inner tread edges 0.067 m inside it:
   reports the lap lost under the old rule, kept under the new.
 The replay codec test now builds version 3, 2 and 1 files from a version 4
 one and reads them back.
+
+## D-205: Tyre heat curves by class, sourced and measured per car
+
+**Context.** Asked: published temperature-grip data for each tyre class we
+ship (street summer, semi-slick, drift tyre), a curve each, a cold-to-hot
+grip test per car, and anything guessed marked unverified.
+
+**Finding.** Only one class ships. All five tyre files are summer road
+tyres; the four cars use three of them (Tern GT and LSD 195/55 R16,
+Kestrel RC 205/55 R16, Halden E4 performance 235/40 R19). There is no
+semi-slick and no drift tyre: the Kestrel drifts on summer tyres. A search
+found no measured temperature-grip curve for a 200-treadwear semi-slick or
+a drift tyre, only track tests without figures; so none was invented.
+
+**The shipped class's curve** is already the one published source fits:
+Goodyear's Flat-Trac data for one high-performance summer tyre, 30 to 70 C
+(Singh and Sivaramakrishnan, arXiv:2305.18422; D-109): grip 10 % lower and
+cornering stiffness 20 to 25 % lower at 70 than at 30. Measured for the
+class: 30 to 70 C. **UNVERIFIED**: grip below 30 C (the data start there;
+the window's other side is extrapolated) and the 0.85 floor. **Estimated
+from another tyre**: the fade above 70 C (a drifting Supra's rear tyres,
+D-150). All of it is in `docs/TYRE_HEAT.md`. The tyre files are not
+edited: their text is in the content hash, and changing it would stop every
+existing replay, record and ghost from reproducing.
+
+**Per-car test.** `tests/tyre_heat_per_car.rs`: peak lateral friction of
+each car's front and rear tyre over a 0 to 15 degree sweep at nominal load
+and pressure on tarmac, through the car's own Magic Formula and thermal
+model. Every car gives the same figures, because the files share
+placeholder coefficients (peak 1.120 at 30 C): relative to 30 C, 10 C
+0.964, 20 C 0.990, 50 C 0.964, 70 C 0.900, 100 C 0.774. The test holds each
+to the published 30-to-70 drop (7 to 13 %; it is 10.0 %) and to grip
+falling from 30 to 100 C.
+
+**Not done.** No separate curves: with one class shipped there is nothing
+to separate. Adding a semi-slick or drift tyre (data, car or garage
+choice, and its own unverified curve) is a separate piece of work.
