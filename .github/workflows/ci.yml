@@ -234,6 +234,17 @@ jobs:
           python tools/minspec_results.py --self-test
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      # The guided input delay test (D-207): both parts run with the computer
+      # driving and a stand-in device read on the physics thread, and the
+      # file has both.
+      - name: Input delay test check
+        shell: pwsh
+        run: |
+          $godot = (Get-ChildItem "$env:RUNNER_TEMP\godot" -Recurse -Filter "*_console.exe" | Select-Object -First 1).FullName
+          $out = & $godot --headless --path godot -- --input-delay-check 2>&1
+          $out | Write-Host
+          if (-not ($out -match 'input delay check: PASS')) { exit 1 }
+
       # What ships (D-163): the 20 biggest files, nothing from out/ or the
       # store kit, and the zip within 5 % of the last release.
       - name: Export audit

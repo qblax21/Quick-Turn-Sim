@@ -218,6 +218,33 @@ fn number(v: &Variant) -> Option<f64> {
 }
 
 /// The front end's map of directly read controls, as bindings.
+/// An input device that reads centred (D-207).
+struct NullInput {
+    info: qts_ffb::DeviceInfo,
+}
+
+impl Default for NullInput {
+    fn default() -> Self {
+        Self {
+            info: qts_ffb::DeviceInfo {
+                id: "null".into(),
+                name: "No device".into(),
+                has_force_feedback: false,
+                backend: "null",
+            },
+        }
+    }
+}
+
+impl qts_ffb::InputSource for NullInput {
+    fn info(&self) -> &qts_ffb::DeviceInfo {
+        &self.info
+    }
+    fn read_state(&mut self) -> Result<qts_ffb::RawInputState, qts_ffb::FfbError> {
+        Ok(qts_ffb::RawInputState::default())
+    }
+}
+
 fn parse_direct_map(map: &VarDictionary) -> DirectInputMap {
     {
         let get_f = |d: &VarDictionary, k: &str, default: f64| -> f64 {
@@ -2310,6 +2337,9 @@ impl SimBridge {
             "input_delay_direct_max_ms" => s.input_delay.direct_max_ms,
             "steer_lag_measured" => s.input_delay.frame_steer_lag_ms.is_some(),
             "steer_lag_ms" => s.input_delay.frame_steer_lag_ms.unwrap_or(0.0),
+            // D-207: the input delay test's file.
+            "input_to_ffb_ms" => s.input_delay.input_to_ffb_mean_ms,
+            "ffb_write_rate_hz" => s.input_delay.ffb_write_rate_hz,
         }
     }
 
@@ -2847,6 +2877,11 @@ impl SimBridge {
         // The Controls screen's readers are no longer needed.
         self.scan.clear();
         let (direct, errors) = DirectInputs::open(parsed, |id| {
+            // `null` (D-207): a device that reads centred, for the input
+            // delay test's own check on a computer with no wheel.
+            if id == "null" {
+                return Ok(Box::new(NullInput::default()) as Box<dyn qts_ffb::InputSource>);
+            }
             qts_ffb::platform::open_input(id).map_err(|e| e.to_string())
         });
         self.send(HostCommand::SetDirectInputs(Some(Box::new(direct))));

@@ -37,6 +37,7 @@ const TyrePage := preload("res://scripts/tyre_page.gd")
 const Records := preload("res://scripts/records.gd")
 const DriftSchool := preload("res://scripts/drift_school.gd")
 const FfbAb := preload("res://scripts/ffb_ab.gd")
+const InputDelayTest := preload("res://scripts/input_delay_test.gd")
 # Automatically saved session replays kept; older ones are deleted.
 const KEEP_SESSION_REPLAYS := 20
 # Sessions shorter than this are not kept, s.
@@ -265,6 +266,8 @@ func _ready() -> void:
 			_render_bench.call_deferred(arg.get_slice("=", 1))
 		elif arg == "--wheel-pick-check":
 			_wheel_pick_check.call_deferred()
+		elif arg == "--input-delay-check":
+			_input_delay_check.call_deferred()
 		elif arg == "--practice-check":
 			_practice_check.call_deferred()
 		elif arg == "--ffb-ab-check":
@@ -1253,6 +1256,7 @@ func _fatal(message: String) -> void:
 
 # The title screen is where every other screen returns to.
 func _show_menu() -> void:
+	_end_input_delay_test()
 	champ_index = -1
 	_end_ffb_ab()
 	_clear_session()
@@ -1402,6 +1406,7 @@ func _show_select() -> void:
 	menu.back_requested.connect(_show_menu)
 	menu.drift_school_requested.connect(_start_drift_school)
 	menu.ffb_ab_requested.connect(_start_ffb_ab)
+	menu.input_delay_requested.connect(_start_input_delay_test)
 	_show_overlay(menu)
 
 
@@ -1705,7 +1710,7 @@ func _clear_session() -> void:
 	if sim and sim.is_running():
 		# The bench and the checks drive sessions of their own: none of them
 		# belongs among the player's replays.
-		if not self_testing and ab_panel == null:
+		if not self_testing and ab_panel == null and delay_panel == null:
 			_log_input_delay()
 			_save_session_replay()
 		sim.stop_session()
@@ -2399,6 +2404,84 @@ func _ab_restart() -> void:
 		ab_panel.session_ready()
 
 
+# Guided input delay test (D-207).
+var delay_panel = null
+
+
+func _start_input_delay_test(ffb_preset: String, device_id: String, device_name: String) -> void:
+	sim.battle_reset()
+	await _start_driving("hatch_tern_gt", "test_track", true, true, ffb_preset, device_id, false)
+	if not sim.is_running():
+		return
+	# Steering from the force-feedback device's own read would stand in for
+	# the per-frame path in part 1.
+	sim.ffb_set_direct_steering(false)
+	delay_panel = InputDelayTest.new()
+	delay_panel.setup(sim, reader, ffb_preset, device_name if device_id != "" else "none")
+	add_child(delay_panel)
+
+
+func _end_input_delay_test() -> void:
+	if delay_panel:
+		delay_panel.queue_free()
+		delay_panel = null
+
+
+# --input-delay-check (D-207): the whole test with 4 s parts, the computer
+# driving, no wheel opened and a stand-in device read on the physics thread.
+# Checks the file has both parts and the physics-thread read was timed.
+func _input_delay_check() -> void:
+	self_testing = true
+	await _start_input_delay_test(sim.list_ids("ffb")[0], "", "")
+	if delay_panel == null:
+		printerr("input delay check: FAIL, the test did not start: " + sim.last_error())
+		get_tree().quit(1)
+		return
+	delay_panel.intro_s = 0.5
+	delay_panel.left = 0.5
+	delay_panel.phase_s = 4.0
+	delay_panel.null_device = true
+	sim.set_ai_driver("grip", 0.6)
+	var got: Array = []
+	delay_panel.finished.connect(func(p: String) -> void: got.append(p))
+	var waited := 0.0
+	while got.is_empty() and waited < 60.0:
+		await get_tree().process_frame
+		waited += get_process_delta_time()
+	var fails := PackedStringArray()
+	var path: String = got[0] if not got.is_empty() else ""
+	if path == "":
+		fails.append("no file written")
+	else:
+		var text := FileAccess.get_file_as_string(path)
+		for key in ["[setup]", "[summary]", "[samples]", "frame_handover_ms", "direct_read_ms", "frame_path_total_ms"]:
+			if not text.contains(key):
+				fails.append("missing " + key)
+		var sm: Dictionary = delay_panel.summary()
+		if sm.direct_read_ms <= 0.0:
+			fails.append("physics-thread read not timed (%.3f)" % sm.direct_read_ms)
+		if _count_part(text, "frame") < 1 or _count_part(text, "direct") < 1:
+			fails.append("samples missing a part")
+		if delay_panel.direct_note != "":
+			fails.append("direct note: " + delay_panel.direct_note)
+	if not sim.status().get("direct_inputs", true) == false:
+		fails.append("direct inputs left on after the test")
+	if fails.is_empty():
+		print("input delay check: PASS (%s)" % path)
+		get_tree().quit(0)
+	else:
+		printerr("input delay check: FAIL, " + "; ".join(fails))
+		get_tree().quit(1)
+
+
+func _count_part(text: String, part: String) -> int:
+	var n := 0
+	for line in text.split("\n"):
+		if line.begins_with(part + ","):
+			n += 1
+	return n
+
+
 func _end_ffb_ab() -> void:
 	if ab_panel:
 		ab_panel.restore()
@@ -2670,6 +2753,7 @@ func _track_pressures() -> void:
 # Leaves the session and shows what happened in it.
 func _end_session() -> void:
 	_end_ffb_ab()
+	_end_input_delay_test()
 	if last_drive.size() > 1 and hot_pressure_peak[0] > 0.0:
 		settings.set_value("garage/pressures/" + last_drive[0], {
 			"track": sim.track_info().get("name", ""),

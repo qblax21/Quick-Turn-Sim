@@ -8,6 +8,7 @@ signal back_requested
 signal drift_school_requested(car_id, ffb_preset, device_id, direct_steering)
 # The blind force-feedback A/B test (D-201), for the CSL Elite presets.
 signal ffb_ab_requested(ffb_preset, device_id, direct_steering)
+signal input_delay_requested(ffb_preset, device_id, device_name)
 
 var sim
 var settings
@@ -173,6 +174,16 @@ func _ready() -> void:
 		_apply_setup()
 		ffb_ab_requested.emit(_selected(preset_ids, preset_list), device_ids[device_list.selected], direct_steering.button_pressed))
 	buttons.add_child(ab_button)
+	# D-207: about two minutes timing both input paths on the wheel picked.
+	if not OS.has_feature("demo"):
+		var delay_button := Button.new()
+		delay_button.text = "Input delay test"
+		delay_button.tooltip_text = "About 2 minutes on the open test track: times the per-frame and physics-thread input paths on the wheel picked above and saves one file to send back."
+		delay_button.custom_minimum_size = Vector2(160, 44)
+		delay_button.pressed.connect(func() -> void:
+			_apply_setup()
+			input_delay_requested.emit(_selected(preset_ids, preset_list), device_ids[device_list.selected], device_list.get_item_text(device_list.selected)))
+		buttons.add_child(delay_button)
 	_show_ab()
 	preset_list.item_selected.connect(func(_i: int) -> void: _show_ab())
 	_show_school()

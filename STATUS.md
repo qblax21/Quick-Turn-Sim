@@ -43,6 +43,13 @@ Open bugs and notes:
   (hardware, four 60 s bench runs, one results zip);
   `tools\minspec_results.py` reads it. Waiting on a real low-end PC: the
   store's minimum CPU and GPU lines stay estimates until then.
+- **Guided input delay test (D-207).** Drive menu, Input delay test: about
+  two minutes weaving on the open test track, 50 s on the per-frame path and
+  50 s with steering also read on the physics thread, then one file
+  (`input_delay/input_delay_<time>.txt`) with both paths' timings, the
+  per-frame path's whole lag behind the direct read, and the setup. Checked
+  here with the computer driving and a stand-in device; not yet run on the
+  CSL Elite.
 - **Picking a wheel no longer pauses (D-206).** DirectInput's device
   listing (about 260 ms here) ran on the physics thread when a wheel was
   opened and on the main thread for the menu's list. Opening now runs on a
@@ -769,9 +776,9 @@ Everything numeric. In particular:
    clipping and the fall in torque past the front tires' peak reaches the
    wheel. The steering model of D-075 sends less torque than the one
    the preset gain was set against, so expect the gain to go up.
-2. **Measure the input delay on the wheel.** With steering assigned both
-   ways, the F1 overlay and `recordings/input_delay.log` give the real lag
-   of the per-frame path; confirm the physics-thread path on hardware.
+2. **Measure the input delay on the wheel.** The guided test is ready
+   (D-207, `docs/INPUT_DELAY_TEST.md`): Drive menu, Input delay test, about
+   2 minutes, one file in `input_delay/` to send back.
 3. **Measure understeer.** Neither published source gives an understeer
    gradient; a measured steady-state run (`docs/TELEMETRY_IMPORT.md`) or a
    magazine steering sweep would replace the two guessed targets.

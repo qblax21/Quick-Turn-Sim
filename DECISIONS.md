@@ -6687,3 +6687,36 @@ already treated it as usable from any thread). Opening the CSL Elite from
 the drive menu is the first thing to check. The Controls screen's live
 device view (`input_scan`) still lists and opens devices on the main thread
 when it opens; it is not part of picking a wheel.
+
+## D-207: Guided input delay test
+
+**Context.** STATUS asked for the input delay to be measured on the wheel,
+both the per-frame path (the front end reads the wheel once a frame and
+hands the value to the physics thread) and the physics-thread path (the
+core reads the device itself each tick). The core already timed both
+(`InputDelay`), and with steering read both ways measures how far the front
+end's steering trails the direct read (`frame_steer_lag_ms`), but reading
+them meant the F1 overlay and a log line at the end of a session.
+
+**Decision.** A guided test from the Drive menu (`input_delay_test.gd`),
+not in the demo: hatch on the open test track, automatic gearbox.
+- 8 s of instructions, then part 1 (50 s) with directly read inputs off,
+  a 3 s switch, and part 2 (50 s) with only the steering axis read
+  directly, so both paths read the same wheel. Force-feedback-device
+  steering (`ffb_set_direct_steering`) stays off throughout: it would stand
+  in for the per-frame path in part 1.
+- The driver weaves about a quarter turn each way once a second; the lag
+  estimate needs steering movement.
+- One sample a second after each part's first 3 s (the core's window is
+  about one second). One text file in `user://input_delay/`: setup,
+  summary (medians), samples.
+- The player's own direct bindings are restored at the end; no replay is
+  saved.
+- The bridge's `set_direct_inputs` accepts the device `null`, which reads
+  centred, so `--input-delay-check` (in CI) runs both parts with no wheel.
+- The status gains `input_to_ffb_ms` and `ffb_write_rate_hz` (already
+  measured by D-155) for the file.
+
+**Not measured.** The real wheel's numbers wait on the driver's run. The
+per-frame path's total in part 2 is measured against the physics thread's
+read, so neither includes the USB and the base's own loop.
