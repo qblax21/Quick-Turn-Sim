@@ -210,7 +210,7 @@ fn circle_run(root: &DataRoot, set: &TargetSet) -> Result<CircleRun, String> {
         let mean_y = linear.iter().map(|p| p.1).sum::<f64>() / n;
         let sxx: f64 = linear.iter().map(|p| (p.0 - mean_x).powi(2)).sum();
         let sxy: f64 = linear.iter().map(|p| (p.0 - mean_x) * (p.1 - mean_y)).sum();
-        (sxx > 1e-9).then(|| sxy / sxx)
+        (sxx > 1e-9).then_some(sxy / sxx)
     } else {
         None
     };
